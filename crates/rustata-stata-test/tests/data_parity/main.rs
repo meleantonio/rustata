@@ -42,6 +42,7 @@ mod old_version_dates;
 mod order_of_ties;
 mod over_groups;
 mod power_of_means;
+mod power_proportion_print;
 mod preserved_frames;
 mod printed_tables;
 mod program_calls;

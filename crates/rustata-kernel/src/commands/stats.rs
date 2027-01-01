@@ -4366,7 +4366,15 @@ fn eval_power_row(inp: &PowerRowInput<'_>) -> Result<PowerRowOutput, SessionErro
                 table_cols,
                 r_macros,
                 r_scalars,
-                summary_line: None,
+                summary_line: Some(format!(
+                    "One-sample proportion test: N = {:.0}, alpha = {:.4}, power = {:.4}, delta = {:.4}, p0 = {:.4}, pa = {:.4}",
+                    n,
+                    alpha,
+                    power,
+                    pa - p0,
+                    p0,
+                    pa
+                )),
             })
         }
         "twoproportions" | "twoproportion" | "twoprop" => {
@@ -4631,7 +4639,17 @@ fn eval_power_row(inp: &PowerRowInput<'_>) -> Result<PowerRowOutput, SessionErro
                 table_cols,
                 r_macros,
                 r_scalars,
-                summary_line: None,
+                summary_line: Some(format!(
+                    "Two-sample proportions test: N = {:.0} (N1 = {:.0}, N2 = {:.0}), alpha = {:.4}, power = {:.4}, delta = {:.4}, p1 = {:.4}, p2 = {:.4}",
+                    n_tot,
+                    n1,
+                    n2,
+                    alpha,
+                    power,
+                    p2 - p1,
+                    p1,
+                    p2
+                )),
             })
         }
         other
