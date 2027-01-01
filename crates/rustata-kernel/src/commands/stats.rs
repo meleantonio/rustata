@@ -4362,13 +4362,17 @@ fn eval_power_row(inp: &PowerRowInput<'_>) -> Result<PowerRowOutput, SessionErro
             if pos_nums.len() == 1 && diff_opt.is_none() {
                 r_macros.push(("direction", if direction_lower { "lower" } else { "upper" }));
             }
+            let n_text = if nfractional {
+                format!("{n:.4}")
+            } else {
+                format!("{n:.0}")
+            };
             Ok(PowerRowOutput {
                 table_cols,
                 r_macros,
                 r_scalars,
                 summary_line: Some(format!(
-                    "One-sample proportion test: N = {:.0}, alpha = {:.4}, power = {:.4}, delta = {:.4}, p0 = {:.4}, pa = {:.4}",
-                    n,
+                    "One-sample proportion test: N = {n_text}, alpha = {:.4}, power = {:.4}, delta = {:.4}, p0 = {:.4}, pa = {:.4}",
                     alpha,
                     power,
                     pa - p0,
@@ -4635,15 +4639,25 @@ fn eval_power_row(inp: &PowerRowInput<'_>) -> Result<PowerRowOutput, SessionErro
             if pos_nums.len() == 1 && diff_opt.is_none() {
                 r_macros.push(("direction", if direction_lower { "lower" } else { "upper" }));
             }
+            let (n_text, n1_text, n2_text) = if nfractional {
+                (
+                    format!("{n_tot:.4}"),
+                    format!("{n1:.4}"),
+                    format!("{n2:.4}"),
+                )
+            } else {
+                (
+                    format!("{n_tot:.0}"),
+                    format!("{n1:.0}"),
+                    format!("{n2:.0}"),
+                )
+            };
             Ok(PowerRowOutput {
                 table_cols,
                 r_macros,
                 r_scalars,
                 summary_line: Some(format!(
-                    "Two-sample proportions test: N = {:.0} (N1 = {:.0}, N2 = {:.0}), alpha = {:.4}, power = {:.4}, delta = {:.4}, p1 = {:.4}, p2 = {:.4}",
-                    n_tot,
-                    n1,
-                    n2,
+                    "Two-sample proportions test: N = {n_text} (N1 = {n1_text}, N2 = {n2_text}), alpha = {:.4}, power = {:.4}, delta = {:.4}, p1 = {:.4}, p2 = {:.4}",
                     alpha,
                     power,
                     p2 - p1,

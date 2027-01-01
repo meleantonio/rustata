@@ -3,4 +3,3 @@
 # Remove the line once the golden is recorded. On master this list is empty.
 power_oneproportion_prints_single_scenario
 power_twoproportions_prints_single_scenario
-
