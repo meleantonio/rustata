@@ -249,9 +249,9 @@ quietly log close
 scalar tp_fisher_power = `tp_fisher_power'
 scan_power_print tp_fisher
 
-* nfractional prints fractional N, N1 and N2
+* Unbalanced nfractional so both programs print N1 and N2, not N per group
 quietly log using printed_tp_frac.txt, text replace
-power twoproportions 0.3 0.5, nfractional
+power twoproportions 0.3 0.5, nratio(2) nfractional
 local tp_frac_N = r(N)
 local tp_frac_N1 = r(N1)
 local tp_frac_N2 = r(N2)
