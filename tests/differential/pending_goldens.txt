@@ -1,3 +1,5 @@
 # Test cases that still wait for a golden recorded from StataNow/SE 19.5.
 # One case_id per line. Offline, a listed case runs Rustata only and is reported as PENDING.
 # Remove the line once the golden is recorded. On master this list is empty.
+esttab_indicate_empty_rhs
+esttab_indicate_unmatched_coefficient

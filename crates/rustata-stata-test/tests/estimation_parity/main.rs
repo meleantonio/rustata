@@ -24,6 +24,7 @@ mod crater_m3b_est_parity;
 mod estimates_estout;
 mod estimates_table_text_parity;
 mod estimators_v2_parity;
+mod esttab_indicate_empty;
 mod factor_as_number_parity;
 mod factors_of_many_variables;
 mod fuzz_s1_factor_ols_parity;
