@@ -290,6 +290,102 @@ pub(crate) fn t_test(r: &ReturnStore, form: &TTestForm) -> String {
 }
 
 // =============================================================================================
+// esize, esizei
+// =============================================================================================
+
+/// What the mean-comparison effect-size table reports above the estimates.
+pub(crate) enum EsizeMeanForm<'a> {
+    /// `esize twosample`, with the two group names.
+    Groups { names: [&'a str; 2] },
+    /// `esize unpaired`.
+    Unpaired,
+    /// `esizei` with two-sample summaries.
+    Immediate,
+}
+
+fn esize_row(label: &str, estimate: f64, bounds: Option<(f64, f64)>) -> String {
+    let mut line = format!("{} | {}", right(label, 16), show(estimate, "%9.0g"));
+    if let Some((lb, ub)) = bounds {
+        line += &format!(" {} {}", show(lb, "%9.0g"), show(ub, "%9.0g"));
+    }
+    line + "\n"
+}
+
+/// The table of `esize` and of two-sample `esizei` from their results in `r`.
+pub(crate) fn esize_means(r: &ReturnStore, form: &EsizeMeanForm) -> String {
+    let get = |name: &str| scalar_of(r, name);
+    let mut out = String::from("\nEffect size based on mean comparison\n");
+    match form {
+        EsizeMeanForm::Groups { names } => {
+            out += "Obs per group:\n";
+            for (name, n) in names.iter().zip(["N_1", "N_2"]) {
+                out += &format!("{} = {}\n", right(name, 16), show_trimmed(get(n), "%9.0g"));
+            }
+        }
+        EsizeMeanForm::Unpaired => {
+            out += &format!(
+                "{}Number of obs = {}\n",
+                " ".repeat(16),
+                show_trimmed(get("N_1"), "%9.0g")
+            );
+        }
+        EsizeMeanForm::Immediate => {
+            out += "Obs per group:\n";
+            out += &format!(
+                "{} = {}\n{} = {}\n",
+                right("Group 1", 16),
+                show_trimmed(get("N_1"), "%9.0g"),
+                right("Group 2", 16),
+                show_trimmed(get("N_2"), "%9.0g")
+            );
+        }
+    }
+    out += &format!("{}\n", rule(78));
+    out += &format!(
+        "{} |   Estimate{}\n",
+        right("Effect Size", 16),
+        interval_title(get("level"), 23)
+    );
+    out += &format!("{}+{}\n", rule(17), rule(60));
+    let measures = [
+        ("d", "lb_d", "ub_d", "Cohen's d"),
+        ("g", "lb_g", "ub_g", "Hedges's g"),
+        ("delta1", "lb_delta1", "ub_delta1", "Glass's Delta 1"),
+        ("delta2", "lb_delta2", "ub_delta2", "Glass's Delta 2"),
+        ("r_pb", "lb_r_pb", "ub_r_pb", "Point-biserial r"),
+    ];
+    for (est, lb, ub, label) in measures {
+        if r.get_scalar(est).is_some() {
+            out += &esize_row(label, get(est), Some((get(lb), get(ub))));
+        }
+    }
+    out += &rule(78);
+    out
+}
+
+/// The table of `esizei` for an F statistic after ANOVA.
+pub(crate) fn esize_f(r: &ReturnStore) -> String {
+    let get = |name: &str| scalar_of(r, name);
+    let mut out = String::from("\nEffect sizes for linear models\n");
+    out += &format!("{}\n", rule(78));
+    out += &format!(
+        "{} |   Estimate{}\n",
+        right("Effect Size", 16),
+        interval_title(get("level"), 23)
+    );
+    out += &format!("{}+{}\n", rule(17), rule(60));
+    out += &esize_row(
+        "Eta-squared",
+        get("eta2"),
+        Some((get("lb_eta2"), get("ub_eta2"))),
+    );
+    out += &esize_row("Epsilon-squared", get("epsilon2"), None);
+    out += &esize_row("Omega-squared", get("omega2"), None);
+    out += &rule(78);
+    out
+}
+
+// =============================================================================================
 // pwcorr
 // =============================================================================================
 

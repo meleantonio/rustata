@@ -18,7 +18,7 @@ use rustata_mata::stdlib::{Numeric, numeric_function};
 use statrs::distribution::{ChiSquared, ContinuousCDF, Normal, StudentsT};
 
 use crate::commands::inspect::first_columns;
-use crate::commands::result_tables::{TTestForm, t_test};
+use crate::commands::result_tables::{EsizeMeanForm, TTestForm, esize_f, esize_means, t_test};
 use crate::commands::stats::UsedRows;
 use crate::commands::vars_egen::lookup_value_label;
 use crate::commands::{RowSelection, eval_row_selection};
@@ -27,7 +27,7 @@ use crate::dataset::{
     ColumnData, FxBuildHasher, StataDataset, StataNum, StataValue, StataVariable,
 };
 use crate::estimation::factor::{FittedColumnSpec, FittedComponent, LevelTag, UnseenLevelPolicy};
-use crate::estimation::ml_common::in_key_order;
+use crate::estimation::ml_common::{abbrev, in_key_order};
 use crate::estimation::ols_direct::is_exact_fit;
 use crate::estimation::pair_sums::{PairSums, WeightOrder};
 use crate::estimation::result::{
@@ -13792,35 +13792,133 @@ fn compute_esize_twosample(
     store
 }
 
-/// Immediate effect-size command: `esizei #obs1 #mean1 #sd1 #obs2 #mean2 #sd2 [, options]`.
-pub fn exec_esizei(session: &mut StataSession, rest: &str) -> Result<(), SessionError> {
-    let (main, opts) = crate::commands::split_options(rest);
-    let mut unequal = false;
-    let mut welch = false;
-    let mut all = false;
-    let mut cohensd = false;
-    let mut hedgesg = false;
-    let mut glassd = false;
-    let mut pbcorr = false;
-    for opt in crate::runtime::ado_loader::split_option_tokens(opts) {
-        match opt.name.to_ascii_lowercase().as_str() {
-            "une" | "uneq" | "unequ" | "unequa" | "unequal" => unequal = true,
-            "w" | "we" | "wel" | "welc" | "welch" => {
-                welch = true;
-                unequal = true;
-            }
-            "all" => all = true,
-            "cohensd" | "cohen" => cohensd = true,
-            "hedgesg" | "hedges" => hedgesg = true,
-            "glassd" | "glass" => glassd = true,
-            "pbcorr" => pbcorr = true,
-            "l" | "le" | "lev" | "leve" | "level" => {}
-            other => {
-                return Err(SessionError::option_not_allowed(other));
-            }
+/// Whether `name` is `glassdelta`, a prefix of it down to `glassd`, or the existing `glass` alias.
+fn is_glassdelta_option(name: &str) -> bool {
+    name == "glass" || abbrev(name, "glassdelta", 6)
+}
+
+/// Noncentral F CDF `P(F <= f | df1, df2, ncp)` as a Poisson mixture of beta cdfs.
+fn noncentral_f_cdf(df1: f64, df2: f64, ncp: f64, f: f64) -> f64 {
+    use statrs::function::beta::beta_reg;
+    use statrs::function::gamma::ln_gamma;
+
+    if !(df1.is_finite()
+        && df2.is_finite()
+        && ncp.is_finite()
+        && f.is_finite()
+        && df1 > 0.0
+        && df2 > 0.0
+        && ncp >= 0.0)
+    {
+        return f64::NAN;
+    }
+    if f <= 0.0 {
+        return 0.0;
+    }
+    let x = (df1 * f) / (df1 * f + df2);
+    let central = |j: f64| beta_reg(0.5 * df1 + j, 0.5 * df2, x);
+    if ncp == 0.0 {
+        return central(0.0);
+    }
+    let lambda = 0.5 * ncp;
+    let j0 = lambda.floor().max(0.0);
+    let pois0 = (-lambda + j0 * lambda.ln() - ln_gamma(j0 + 1.0)).exp();
+    let mut sum = pois0 * central(j0);
+    let mut weight = pois0;
+
+    let mut pois = pois0;
+    let mut j = j0;
+    while j > 0.0 {
+        pois *= j / lambda;
+        j -= 1.0;
+        sum += pois * central(j);
+        weight += pois;
+        if pois < 1e-16 {
+            break;
         }
     }
-    let level = parse_level(session, opts)?;
+
+    pois = pois0;
+    j = j0;
+    loop {
+        j += 1.0;
+        pois *= lambda / j;
+        sum += pois * central(j);
+        weight += pois;
+        if j > j0 + 1.0 && pois < 1e-16 && weight > 1.0 - 1e-12 {
+            break;
+        }
+        if j > 100_000.0 {
+            break;
+        }
+    }
+    sum.clamp(0.0, 1.0)
+}
+
+/// Invert the noncentral-F cdf for `ncp` such that `P(F <= f | df1, df2, ncp) == p`.
+fn inv_noncentral_f_ncp(df1: f64, df2: f64, f: f64, p: f64) -> f64 {
+    if !(df1 > 0.0 && df2 > 0.0 && f.is_finite() && p > 0.0 && p < 1.0) {
+        return f64::NAN;
+    }
+    let g = |ncp: f64| noncentral_f_cdf(df1, df2, ncp, f) - p;
+    let mut lo = 0.0;
+    let mut hi = (1.0 + f).max(1.0) * (df1 + df2 + 1.0);
+    if g(lo) <= 0.0 {
+        return 0.0;
+    }
+    let mut step = hi;
+    while g(hi) > 0.0 && step < 1e12 {
+        lo = hi;
+        hi += step;
+        step *= 2.0;
+    }
+    if g(hi) > 0.0 {
+        return f64::NAN;
+    }
+    for _ in 0..80 {
+        let mid = 0.5 * (lo + hi);
+        if g(mid) > 0.0 {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+        if (hi - lo).abs() <= 1e-12 * (1.0 + mid.abs()) {
+            break;
+        }
+    }
+    0.5 * (lo + hi)
+}
+
+/// Effect sizes for an F statistic: `esizei #df1 #df2 #F`.
+fn compute_esize_f(df1: f64, df2: f64, f_stat: f64, level: f64) -> ReturnStore {
+    let mut store = ReturnStore::default();
+    let eta2 = f_stat / (f_stat + df2 / df1);
+    let epsilon2 = (f_stat - 1.0) / (f_stat + df2 / df1);
+    let omega2 = (f_stat - 1.0) / (f_stat + (df2 + 1.0) / df1);
+    let alpha = (1.0 - level / 100.0) / 2.0;
+    let n = df1 + df2 + 1.0;
+    let ncp_lo = inv_noncentral_f_ncp(df1, df2, f_stat, 1.0 - alpha);
+    let ncp_hi = inv_noncentral_f_ncp(df1, df2, f_stat, alpha);
+    let to_eta = |ncp: f64| {
+        if ncp.is_finite() && ncp > 0.0 {
+            ncp / (ncp + n)
+        } else {
+            f64::NAN
+        }
+    };
+    store.set_scalar("eta2", scalar(eta2));
+    store.set_scalar("lb_eta2", scalar(to_eta(ncp_lo)));
+    store.set_scalar("ub_eta2", scalar(to_eta(ncp_hi)));
+    store.set_scalar("epsilon2", scalar(epsilon2));
+    store.set_scalar("omega2", scalar(omega2));
+    store.set_scalar("level", scalar(level));
+    store
+}
+
+/// Immediate effect-size command: `esizei #obs1 #mean1 #sd1 #obs2 #mean2 #sd2 [, options]` or
+/// `esizei #df1 #df2 #F [, level(#)]`.
+pub fn exec_esizei(session: &mut StataSession, rest: &str) -> Result<(), SessionError> {
+    let (main, opts) = crate::commands::split_options(rest);
     let nums: Vec<f64> = main
         .split_whitespace()
         .map(|tok| {
@@ -13829,9 +13927,58 @@ pub fn exec_esizei(session: &mut StataSession, rest: &str) -> Result<(), Session
             })
         })
         .collect::<Result<_, _>>()?;
+    if nums.len() == 3 {
+        for opt in crate::runtime::ado_loader::split_option_tokens(opts) {
+            match opt.name.to_ascii_lowercase().as_str() {
+                "l" | "le" | "lev" | "leve" | "level" => {}
+                other => {
+                    return Err(SessionError::option_not_allowed(other));
+                }
+            }
+        }
+        let level = parse_level(session, opts)?;
+        let [df1, df2, f_stat] = nums.as_slice() else {
+            unreachable!("length checked");
+        };
+        if !(*df1 > 0.0 && *df2 > 0.0 && f_stat.is_finite() && *f_stat >= 0.0) {
+            return Err(SessionError::runtime(198, "esizei: invalid arguments"));
+        }
+        let store = compute_esize_f(*df1, *df2, *f_stat, level);
+        let table = esize_f(&store);
+        *session.r_returns_mut() = store;
+        session.write_output_line(&table);
+        return Ok(());
+    }
+    let mut unequal = false;
+    let mut welch = false;
+    let mut all = false;
+    let mut cohensd = false;
+    let mut hedgesg = false;
+    let mut glassd = false;
+    let mut pbcorr = false;
+    for opt in crate::runtime::ado_loader::split_option_tokens(opts) {
+        let name = opt.name.to_ascii_lowercase();
+        match name.as_str() {
+            "une" | "uneq" | "unequ" | "unequa" | "unequal" => unequal = true,
+            "w" | "we" | "wel" | "welc" | "welch" => {
+                welch = true;
+                unequal = true;
+            }
+            "all" => all = true,
+            "cohensd" | "cohen" => cohensd = true,
+            "hedgesg" | "hedges" => hedgesg = true,
+            "pbcorr" => pbcorr = true,
+            "l" | "le" | "lev" | "leve" | "level" => {}
+            other if is_glassdelta_option(other) => glassd = true,
+            other => {
+                return Err(SessionError::option_not_allowed(other));
+            }
+        }
+    }
+    let level = parse_level(session, opts)?;
     let [n1, m1, sd1, n2, m2, sd2] = nums.as_slice() else {
         return Err(SessionError::syntax(
-            "esizei requires 6 numeric arguments: #obs1 #mean1 #sd1 #obs2 #mean2 #sd2",
+            "esizei requires 6 numeric arguments: #obs1 #mean1 #sd1 #obs2 #mean2 #sd2, or 3 for an F statistic",
         ));
     };
     if *n1 < 2.0
@@ -13847,7 +13994,9 @@ pub fn exec_esizei(session: &mut StataSession, rest: &str) -> Result<(), Session
         *n1, *m1, *sd1, *n2, *m2, *sd2, unequal, welch, all, cohensd, hedgesg, glassd, pbcorr,
         level,
     );
+    let table = esize_means(&store, &EsizeMeanForm::Immediate);
     *session.r_returns_mut() = store;
+    session.write_output_line(&table);
     Ok(())
 }
 
@@ -13885,9 +14034,9 @@ pub fn exec_esize(session: &mut StataSession, rest: &str) -> Result<(), SessionE
             "all" => all = true,
             "cohensd" | "cohen" => cohensd = true,
             "hedgesg" | "hedges" => hedgesg = true,
-            "glassd" | "glass" => glassd = true,
             "pbcorr" => pbcorr = true,
             "l" | "le" | "lev" | "leve" | "level" => {}
+            other if is_glassdelta_option(other) => glassd = true,
             other => {
                 return Err(SessionError::option_not_allowed(other));
             }
@@ -13896,7 +14045,9 @@ pub fn exec_esize(session: &mut StataSession, rest: &str) -> Result<(), SessionE
     let level = parse_level(session, opts)?;
     let (body, if_expr, in_range) = crate::commands::extract_if_in(main)?;
     let mask = crate::commands::eval_row_mask(session, if_expr.as_deref(), in_range.as_ref())?;
-    let (a, b) = if sub_l.starts_with("unp") {
+    let unpaired = sub_l.starts_with("unp");
+    let mut group_names = ["Group 1".to_string(), "Group 2".to_string()];
+    let (a, b) = if unpaired {
         let Some((lhs, rhs)) = body
             .trim()
             .split_once("==")
@@ -13969,6 +14120,10 @@ pub fn exec_esize(session: &mut StataSession, rest: &str) -> Result<(), SessionE
         } else {
             (&groups[0], &groups[1])
         };
+        group_names = [
+            first.title(session.dataset(), g_col),
+            second.title(session.dataset(), g_col),
+        ];
         (pick(first), pick(second))
     };
     if a.len() < 2 || b.len() < 2 {
@@ -13979,7 +14134,16 @@ pub fn exec_esize(session: &mut StataSession, rest: &str) -> Result<(), SessionE
         ma.n, ma.mean, ma.sd, mb.n, mb.mean, mb.sd, unequal, welch, all, cohensd, hedgesg, glassd,
         pbcorr, level,
     );
+    let form = if unpaired {
+        EsizeMeanForm::Unpaired
+    } else {
+        EsizeMeanForm::Groups {
+            names: [&group_names[0], &group_names[1]],
+        }
+    };
+    let table = esize_means(&store, &form);
     *session.r_returns_mut() = store;
+    session.write_output_line(&table);
     Ok(())
 }
 

@@ -1,3 +1,8 @@
 # Test cases that still wait for a golden recorded from StataNow/SE 19.5.
 # One case_id per line. Offline, a listed case runs Rustata only and is reported as PENDING.
 # Remove the line once the golden is recorded. On master this list is empty.
+esize_twosample_prints_mean_comparison_table
+esize_unpaired_prints_mean_comparison_table
+esize_glassdelta_option_accepted
+esizei_twosample_prints_and_accepts_glassdelta
+esizei_f_statistic_effect_sizes
