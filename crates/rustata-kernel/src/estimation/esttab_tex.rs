@@ -2721,6 +2721,10 @@ fn parse_indicate(raw: &str) -> Result<Vec<IndicateGroup>, SessionError> {
     }
     let (yes, no) = texts.unwrap_or_else(|| ("Yes".to_string(), "No".to_string()));
     let groups = match named_group(main)? {
+        // An `=` outside quotes with nothing after it is still `r(101)`.
+        Some((_, patterns)) if patterns.is_empty() => {
+            return Err(SessionError::runtime(101, "varlist required"));
+        }
         Some(group) => vec![group],
         None => (words(main)?.into_iter())
             .map(|text| {
@@ -2759,10 +2763,8 @@ fn named_group(text: &str) -> Result<Option<(String, Vec<String>)>, SessionError
         name = after.trim_start();
     }
     parts.extend(Some(name).filter(|name| !name.is_empty()));
+    // A quoted group may have an empty right-hand side: `"Candidate FE = "` is a No row.
     let coefs = words(coefs)?;
-    if coefs.is_empty() {
-        return Err(SessionError::runtime(101, "varlist required"));
-    }
     Ok(Some((parts.join(" "), coefs)))
 }
 
