@@ -44,8 +44,11 @@ program define scan_frac_token
         if substr(`"`line'"', 1, 2) != ". " {
             local p = strpos(`"`line'"', "`label'")
             if `p' {
-                local rest = substr(`"`line'"', `p' + length("`label'"), .)
-                if strpos("`rest'", ".") scalar frac_`scalartag' = 1
+                local boundary = (`p' == 1) | (substr(`"`line'"', `p' - 1, 1) == " ")
+                if `boundary' {
+                    local rest = substr(`"`line'"', `p' + length("`label'"), .)
+                    if strpos("`rest'", ".") scalar frac_`scalartag' = 1
+                }
             }
         }
         file read `f' line
@@ -175,6 +178,8 @@ scan_has op_onesided "H0: p = p0  versus  Ha: p > p0"
 scalar ha_op_onesided = has_op_onesided
 scan_has op_onesided "Estimated sample size for a one-sample proportion test"
 scalar title_op_onesided = has_op_onesided
+scan_has op_onesided "Performing iteration ..."
+scalar iter_op_onesided = has_op_onesided
 
 * example 8: target proportion
 quietly log using printed_op_pa.txt, text replace
@@ -261,6 +266,7 @@ scalar n_op_quiet = has_op_quiet
             "scalar(iter_op_bin)",
             "scalar(ha_op_onesided)",
             "scalar(title_op_onesided)",
+            "scalar(iter_op_onesided)",
             "scalar(iter_op_pa)",
             "scalar(title_op_pa)",
             "scalar(ha_op_pa)",
@@ -312,6 +318,7 @@ scalar n_op_quiet = has_op_quiet
     flag(&seen, "iter_op_bin", 0.0);
     flag(&seen, "ha_op_onesided", 1.0);
     flag(&seen, "title_op_onesided", 1.0);
+    flag(&seen, "iter_op_onesided", 0.0);
     flag(&seen, "iter_op_pa", 1.0);
     flag(&seen, "title_op_pa", 1.0);
     flag(&seen, "ha_op_pa", 1.0);
@@ -355,7 +362,7 @@ scan_has tp_n "H0: p2 = p1  versus  Ha: p2 != p1"
 scalar ha_tp_n = has_tp_n
 scan_has tp_n "Study parameters:"
 scalar study_tp_n = has_tp_n
-scan_has tp_n "delta =   -0.0140 (difference)"
+scan_has tp_n "delta =   -0.0140  (difference)"
 scalar delta_tp_n = has_tp_n
 scan_has tp_n "Estimated sample sizes:"
 scalar est_tp_n = has_tp_n
@@ -429,8 +436,10 @@ scan_has tp_onesided "H0: p2 = p1  versus  Ha: p2 > p1"
 scalar ha_tp_onesided = has_tp_onesided
 scan_has tp_onesided "Estimated sample sizes for a two-sample proportions test"
 scalar title_tp_onesided = has_tp_onesided
+scan_has tp_onesided "Performing iteration ..."
+scalar iter_tp_onesided = has_tp_onesided
 
-* test(fisher) with n() prints Fisher's exact test and Estimated power
+* test(fisher) with n() prints Fisher's exact test, power, and actual alpha
 quietly log using printed_tp_fisher.txt, text replace
 power twoproportions 0.2 0.4, test(fisher) n(60)
 local tp_fisher_power = r(power)
@@ -442,6 +451,35 @@ scan_has tp_fisher "Estimated power for a two-sample proportions test"
 scalar title_tp_fisher = has_tp_fisher
 scan_has tp_fisher "Performing iteration ..."
 scalar iter_tp_fisher = has_tp_fisher
+scan_has tp_fisher "Estimated power and alpha:"
+scalar est_tp_fisher = has_tp_fisher
+scan_has tp_fisher "        power =    0.2978"
+scalar pline_tp_fisher = has_tp_fisher
+scan_has tp_fisher " actual alpha =    0.0222"
+scalar aa_tp_fisher = has_tp_fisher
+scan_has tp_fisher "delta =    0.2000  (difference)"
+scalar delta_tp_fisher = has_tp_fisher
+
+* n1() and nratio() that round to a different N2/N1 print Actual sample sizes
+quietly log using printed_tp_actual.txt, text replace
+power twoproportions 0.15 0.45, n1(19) nratio(1.4)
+local tp_actual_power = r(power)
+quietly log close
+scalar tp_actual_power = `tp_actual_power'
+scan_has tp_actual "           N1 =        19"
+scalar n1_tp_actual = has_tp_actual
+scan_has tp_actual "        N2/N1 =    1.4000"
+scalar req_tp_actual = has_tp_actual
+scan_has tp_actual "Actual sample sizes:"
+scalar act_tp_actual = has_tp_actual
+scan_has tp_actual "            N =        45"
+scalar n_tp_actual = has_tp_actual
+scan_has tp_actual "           N2 =        26"
+scalar n2_tp_actual = has_tp_actual
+scan_has tp_actual "        N2/N1 =    1.3684"
+scalar got_tp_actual = has_tp_actual
+scan_has tp_actual "        power =    0.5726"
+scalar pline_tp_actual = has_tp_actual
 
 * example 9: target experimental-group proportion, lower direction
 quietly log using printed_tp_p2.txt, text replace
@@ -508,6 +546,8 @@ scalar n_tp_quiet = has_tp_quiet
             "scalar(tp_n1100_power)",
             "scalar(tp_onesided_N)",
             "scalar(tp_fisher_power)",
+            "scalar(tp_actual_power)",
+            "scalar(tp_fisher_power)",
             "scalar(tp_p2)",
             "scalar(tp_frac_N)",
             "scalar(tp_frac_N1)",
@@ -543,9 +583,21 @@ scalar n_tp_quiet = has_tp_quiet
             "scalar(iter_tp_power)",
             "scalar(ha_tp_onesided)",
             "scalar(title_tp_onesided)",
+            "scalar(iter_tp_onesided)",
             "scalar(test_tp_fisher)",
             "scalar(title_tp_fisher)",
             "scalar(iter_tp_fisher)",
+            "scalar(est_tp_fisher)",
+            "scalar(pline_tp_fisher)",
+            "scalar(aa_tp_fisher)",
+            "scalar(delta_tp_fisher)",
+            "scalar(n1_tp_actual)",
+            "scalar(req_tp_actual)",
+            "scalar(act_tp_actual)",
+            "scalar(n_tp_actual)",
+            "scalar(n2_tp_actual)",
+            "scalar(got_tp_actual)",
+            "scalar(pline_tp_actual)",
             "scalar(iter_tp_p2)",
             "scalar(title_tp_p2)",
             "scalar(ha_tp_p2)",
@@ -600,9 +652,23 @@ scalar n_tp_quiet = has_tp_quiet
     flag(&seen, "iter_tp_power", 0.0);
     flag(&seen, "ha_tp_onesided", 1.0);
     flag(&seen, "title_tp_onesided", 1.0);
+    flag(&seen, "iter_tp_onesided", 0.0);
     flag(&seen, "test_tp_fisher", 1.0);
     flag(&seen, "title_tp_fisher", 1.0);
     flag(&seen, "iter_tp_fisher", 0.0);
+    flag(&seen, "est_tp_fisher", 1.0);
+    flag(&seen, "pline_tp_fisher", 1.0);
+    flag(&seen, "aa_tp_fisher", 1.0);
+    flag(&seen, "delta_tp_fisher", 1.0);
+    flag(&seen, "n1_tp_actual", 1.0);
+    flag(&seen, "req_tp_actual", 1.0);
+    flag(&seen, "act_tp_actual", 1.0);
+    flag(&seen, "n_tp_actual", 1.0);
+    flag(&seen, "n2_tp_actual", 1.0);
+    flag(&seen, "got_tp_actual", 1.0);
+    flag(&seen, "pline_tp_actual", 1.0);
+    float_eq(&seen, "tp_fisher_power", 0.2978, 5e-5);
+    float_eq(&seen, "tp_actual_power", 0.5726, 5e-5);
     flag(&seen, "iter_tp_p2", 1.0);
     flag(&seen, "title_tp_p2", 1.0);
     flag(&seen, "ha_tp_p2", 1.0);

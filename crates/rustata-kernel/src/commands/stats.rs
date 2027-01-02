@@ -3263,7 +3263,8 @@ fn oneprop_exact_binomial_alpha_a(p0: f64, pa: f64, n: usize, alpha: f64, onesid
     }
 }
 
-/// Exact Fisher's test power for `power twoproportions p1 p2, test(fisher) n(...)`.
+/// Exact Fisher's test power and actual alpha for `power twoproportions p1 p2, test(fisher) n(...)`.
+/// Actual alpha is the same rejection rule evaluated with both groups at the control proportion `p1`.
 fn twoprop_exact_fisher_power(
     p1: f64,
     p2: f64,
@@ -3271,9 +3272,10 @@ fn twoprop_exact_fisher_power(
     n2: usize,
     alpha: f64,
     onesided: bool,
-) -> f64 {
+) -> (f64, f64) {
     let b1: Vec<f64> = (0..=n1).map(|k| binom_pmf(k, n1, p1)).collect();
     let b2: Vec<f64> = (0..=n2).map(|k| binom_pmf(k, n2, p2)).collect();
+    let b2_null: Vec<f64> = (0..=n2).map(|k| binom_pmf(k, n2, p1)).collect();
     let n_tot = n1 + n2;
     let lg_n1 = ln_gamma_lanczos((n1 + 1) as f64);
     let lg_n2 = ln_gamma_lanczos((n2 + 1) as f64);
@@ -3283,6 +3285,7 @@ fn twoprop_exact_fisher_power(
         *slot = ln_gamma_lanczos((k + 1) as f64);
     }
     let mut pwr = 0.0;
+    let mut alpha_a = 0.0;
     let mut probs: Vec<(usize, f64)> = Vec::new();
     for m in 0..=n_tot {
         let k1_lo = m.saturating_sub(n2);
@@ -3303,6 +3306,7 @@ fn twoprop_exact_fisher_power(
                     s += pr;
                     if s <= alpha + 1e-12 {
                         pwr += b1[k1] * b2[m - k1];
+                        alpha_a += b1[k1] * b2_null[m - k1];
                     } else {
                         break;
                     }
@@ -3312,6 +3316,7 @@ fn twoprop_exact_fisher_power(
                     s += pr;
                     if s <= alpha + 1e-12 {
                         pwr += b1[k1] * b2[m - k1];
+                        alpha_a += b1[k1] * b2_null[m - k1];
                     } else {
                         break;
                     }
@@ -3336,11 +3341,12 @@ fn twoprop_exact_fisher_power(
             for (idx, &(k1, _)) in probs.iter().enumerate() {
                 if left[idx].min(right[idx]) <= 0.5 * alpha + 1e-12 {
                     pwr += b1[k1] * b2[m - k1];
+                    alpha_a += b1[k1] * b2_null[m - k1];
                 }
             }
         }
     }
-    pwr.clamp(0.0, 1.0)
+    (pwr.clamp(0.0, 1.0), alpha_a.clamp(0.0, 1.0))
 }
 
 /// Allocate `(n1, n2, n_tot)` for two-sample `power` given any combination of `n()`, `n1()`,
@@ -3710,7 +3716,7 @@ fn twoprop_test_label(test_kind: &str) -> &'static str {
     match test_kind {
         "lrchi2" => "Likelihood-ratio test",
         "fisher" => "Fisher's exact test",
-        _ => "Pearson's chi-squared test",
+        _ => "Pearson's chi-squared test ",
     }
 }
 
@@ -3767,7 +3773,7 @@ struct OnepropPss<'a> {
 
 fn format_oneprop_pss(p: &OnepropPss<'_>) -> String {
     let mut lines = Vec::new();
-    if p.solving_n || p.solving_effect {
+    if (p.solving_n && !p.onesided) || p.solving_effect {
         lines.push("Performing iteration ...".to_string());
         lines.push(String::new());
     }
@@ -3850,6 +3856,8 @@ struct TwopropPss<'a> {
     p1: f64,
     p2: f64,
     nratio: f64,
+    alpha_a: Option<f64>,
+    show_actual: bool,
 }
 
 fn twoprop_push_group_sizes(lines: &mut Vec<String>, p: &TwopropPss<'_>, nfractional: bool) {
@@ -3871,7 +3879,7 @@ fn twoprop_push_group_sizes(lines: &mut Vec<String>, p: &TwopropPss<'_>, nfracti
 
 fn format_twoprop_pss(p: &TwopropPss<'_>) -> String {
     let mut lines = Vec::new();
-    if p.solving_n || p.solving_effect {
+    if (p.solving_n && !p.onesided) || p.solving_effect {
         lines.push("Performing iteration ...".to_string());
         lines.push(String::new());
     }
@@ -3892,7 +3900,7 @@ fn format_twoprop_pss(p: &TwopropPss<'_>) -> String {
     lines.push(String::new());
     lines.push(pss_row("alpha", &pss_fixed4(p.alpha)));
     let delta = pss_fixed4(p.p2 - p.p1);
-    let delta_row = format!("{} (difference)", pss_row("delta", &delta));
+    let delta_row = format!("{}  (difference)", pss_row("delta", &delta));
     if p.solving_n {
         lines.push(pss_power_or_beta(p.seen_beta, p.power));
         lines.push(delta_row);
@@ -3908,7 +3916,10 @@ fn format_twoprop_pss(p: &TwopropPss<'_>) -> String {
         twoprop_push_study_n(&mut lines, p);
         lines.push(pss_row("p1", &pss_fixed4(p.p1)));
     } else {
-        twoprop_push_study_n(&mut lines, p);
+        twoprop_push_power_study_n(&mut lines, p);
+        if p.show_nratio && !twoprop_power_study_shows_nratio(p) {
+            lines.push(pss_row("N2/N1", &pss_fixed4(p.nratio)));
+        }
         lines.push(delta_row);
         lines.push(pss_row("p1", &pss_fixed4(p.p1)));
         lines.push(pss_row("p2", &pss_fixed4(p.p2)));
@@ -3916,7 +3927,7 @@ fn format_twoprop_pss(p: &TwopropPss<'_>) -> String {
     if p.show_diff {
         lines.push(pss_row("diff", &pss_fixed4(p.p2 - p.p1)));
     }
-    if p.show_nratio {
+    if p.show_nratio && (p.solving_n || p.solving_effect) {
         lines.push(pss_row("N2/N1", &pss_fixed4(p.nratio)));
     }
     lines.push(String::new());
@@ -3927,12 +3938,27 @@ fn format_twoprop_pss(p: &TwopropPss<'_>) -> String {
     } else if p.solving_effect {
         lines.push("Estimated effect size and experimental-group proportion:".to_string());
         lines.push(String::new());
-        lines.push(format!("{} (difference)", pss_row("delta", &delta)));
+        lines.push(format!("{}  (difference)", pss_row("delta", &delta)));
         lines.push(pss_row("p2", &pss_fixed4(p.p2)));
     } else {
-        lines.push("Estimated power:".to_string());
-        lines.push(String::new());
-        lines.push(pss_row("power", &pss_fixed4(p.power)));
+        if p.show_actual {
+            lines.push("Actual sample sizes:".to_string());
+            lines.push(String::new());
+            twoprop_push_actual_sizes(&mut lines, p);
+            lines.push(String::new());
+        }
+        if p.alpha_a.is_some() {
+            lines.push("Estimated power and alpha:".to_string());
+            lines.push(String::new());
+            lines.push(pss_row("power", &pss_fixed4(p.power)));
+            if let Some(alpha_a) = p.alpha_a {
+                lines.push(pss_row("actual alpha", &pss_fixed4(alpha_a)));
+            }
+        } else {
+            lines.push("Estimated power:".to_string());
+            lines.push(String::new());
+            lines.push(pss_row("power", &pss_fixed4(p.power)));
+        }
     }
     lines.join("\n")
 }
@@ -3945,6 +3971,44 @@ fn twoprop_push_study_n(lines: &mut Vec<String>, p: &TwopropPss<'_>) {
         lines.push(pss_row("N", &pss_n_text(p.n_tot, p.nfractional)));
         lines.push(pss_row("N1", &pss_n_text(p.n1, p.nfractional)));
         lines.push(pss_row("N2", &pss_n_text(p.n2, p.nfractional)));
+    }
+}
+
+fn twoprop_power_study_shows_nratio(p: &TwopropPss<'_>) -> bool {
+    (p.given_n1 && !p.given_n2) || (p.given_n2 && !p.given_n1) || !twoprop_equal_groups(p.n1, p.n2)
+}
+
+fn twoprop_push_power_study_n(lines: &mut Vec<String>, p: &TwopropPss<'_>) {
+    if p.given_n1 && !p.given_n2 {
+        lines.push(pss_row("N1", &pss_n_text(p.n1, p.nfractional)));
+        lines.push(pss_row("N2/N1", &pss_fixed4(p.nratio)));
+    } else if p.given_n2 && !p.given_n1 {
+        lines.push(pss_row("N2", &pss_n_text(p.n2, p.nfractional)));
+        lines.push(pss_row("N2/N1", &pss_fixed4(p.nratio)));
+    } else if twoprop_equal_groups(p.n1, p.n2) && (p.nratio - 1.0).abs() <= 1e-12 {
+        lines.push(pss_row("N", &pss_n_text(p.n_tot, p.nfractional)));
+        lines.push(pss_row("N per group", &pss_n_text(p.n1, p.nfractional)));
+    } else {
+        lines.push(pss_row("N", &pss_n_text(p.n_tot, p.nfractional)));
+        lines.push(pss_row("N1", &pss_n_text(p.n1, p.nfractional)));
+        lines.push(pss_row("N2", &pss_n_text(p.n2, p.nfractional)));
+        lines.push(pss_row(
+            "N2/N1",
+            &pss_fixed4(if p.n1 == 0.0 { p.nratio } else { p.n2 / p.n1 }),
+        ));
+    }
+}
+
+fn twoprop_push_actual_sizes(lines: &mut Vec<String>, p: &TwopropPss<'_>) {
+    let actual_n = p.n1 + p.n2;
+    if twoprop_equal_groups(p.n1, p.n2) && (p.n2 / p.n1 - 1.0).abs() <= 1e-12 {
+        lines.push(pss_row("N", &pss_n_text(actual_n, false)));
+        lines.push(pss_row("N per group", &pss_n_text(p.n1, false)));
+    } else {
+        lines.push(pss_row("N", &pss_n_text(actual_n, false)));
+        lines.push(pss_row("N1", &pss_n_text(p.n1, false)));
+        lines.push(pss_row("N2", &pss_n_text(p.n2, false)));
+        lines.push(pss_row("N2/N1", &pss_fixed4(p.n2 / p.n1)));
     }
 }
 
@@ -4832,7 +4896,8 @@ fn eval_power_row(inp: &PowerRowInput<'_>) -> Result<PowerRowOutput, SessionErro
                         n2.round() as usize,
                         alpha,
                         onesided,
-                    );
+                    )
+                    .0;
                 }
                 if test_kind == "lrchi2" {
                     let pbar = (n1 * p1 + n2 * p2) / (n1 + n2);
@@ -5022,6 +5087,32 @@ fn eval_power_row(inp: &PowerRowInput<'_>) -> Result<PowerRowOutput, SessionErro
             }
             let solving_n = power_a.is_some();
             let solving_effect = pos_nums.len() == 1 && diff_opt.is_none();
+            let solving_power = !solving_n && !solving_effect;
+            let alpha_a = if solving_power && test_kind == "fisher" {
+                Some(
+                    twoprop_exact_fisher_power(
+                        p1,
+                        p2,
+                        n1.round() as usize,
+                        n2.round() as usize,
+                        alpha,
+                        onesided,
+                    )
+                    .1,
+                )
+            } else {
+                None
+            };
+            let achieved_nratio = if n1 == 0.0 { reported_nratio } else { n2 / n1 };
+            let show_actual = solving_power
+                && !nfractional
+                && ((pss_fixed4(achieved_nratio) != pss_fixed4(reported_nratio))
+                    || ((n1 + n2) - n_tot).abs() > 1e-9);
+            let show_nratio = if solving_power {
+                (reported_nratio - 1.0).abs() > 1e-12 || !twoprop_equal_groups(n1, n2)
+            } else {
+                nratio_opt.is_some() && (reported_nratio - 1.0).abs() > 1e-12
+            };
             Ok(PowerRowOutput {
                 table_cols,
                 r_macros,
@@ -5035,7 +5126,7 @@ fn eval_power_row(inp: &PowerRowInput<'_>) -> Result<PowerRowOutput, SessionErro
                     seen_beta,
                     nfractional,
                     show_diff: diff_opt.is_some(),
-                    show_nratio: nratio_opt.is_some() && (reported_nratio - 1.0).abs() > 1e-12,
+                    show_nratio,
                     given_n1: n1_opt.is_some(),
                     given_n2: n2_opt.is_some(),
                     alpha,
@@ -5046,6 +5137,8 @@ fn eval_power_row(inp: &PowerRowInput<'_>) -> Result<PowerRowOutput, SessionErro
                     p1,
                     p2,
                     nratio: reported_nratio,
+                    alpha_a,
+                    show_actual,
                 })),
             })
         }
