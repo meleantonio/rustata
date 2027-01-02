@@ -1,0 +1,535 @@
+{
+  "schema_version": 1,
+  "case_id": "old_date_follows_the_version",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 8,
+      "variables": [
+        {
+          "name": "y",
+          "storage_type": {
+            "kind": "double"
+          },
+          "label": null,
+          "display_format": "%10.0g",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 5.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 2.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 7.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 4.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 6.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 3.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            }
+          ]
+        },
+        {
+          "name": "x",
+          "storage_type": {
+            "kind": "double"
+          },
+          "label": null,
+          "display_format": "%10.0g",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 3.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 6.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 2.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 5.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 4.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 3.0
+              }
+            }
+          ]
+        },
+        {
+          "name": "solid",
+          "storage_type": {
+            "kind": "str",
+            "width": 8
+          },
+          "label": null,
+          "display_format": "%9s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "19990302"
+            },
+            {
+              "kind": "str",
+              "value": "19990302"
+            },
+            {
+              "kind": "str",
+              "value": "19990302"
+            },
+            {
+              "kind": "str",
+              "value": "19990302"
+            },
+            {
+              "kind": "str",
+              "value": "19990302"
+            },
+            {
+              "kind": "str",
+              "value": "19990302"
+            },
+            {
+              "kind": "str",
+              "value": "19990302"
+            },
+            {
+              "kind": "str",
+              "value": "19990302"
+            }
+          ]
+        },
+        {
+          "name": "half",
+          "storage_type": {
+            "kind": "byte"
+          },
+          "label": null,
+          "display_format": "%8.0g",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            }
+          ]
+        },
+        {
+          "name": "s",
+          "storage_type": {
+            "kind": "str",
+            "width": 8
+          },
+          "label": null,
+          "display_format": "%9s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "3/2/1999"
+            },
+            {
+              "kind": "str",
+              "value": "3/2/1999"
+            },
+            {
+              "kind": "str",
+              "value": "3/2/1999"
+            },
+            {
+              "kind": "str",
+              "value": "3/2/1999"
+            },
+            {
+              "kind": "str",
+              "value": "3/2/1999"
+            },
+            {
+              "kind": "str",
+              "value": "3/2/1999"
+            },
+            {
+              "kind": "str",
+              "value": "3/2/1999"
+            },
+            {
+              "kind": "str",
+              "value": "3/2/1999"
+            }
+          ]
+        },
+        {
+          "name": "m",
+          "storage_type": {
+            "kind": "str",
+            "width": 3
+          },
+          "label": null,
+          "display_format": "%9s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "mdy"
+            },
+            {
+              "kind": "str",
+              "value": "mdy"
+            },
+            {
+              "kind": "str",
+              "value": "mdy"
+            },
+            {
+              "kind": "str",
+              "value": "mdy"
+            },
+            {
+              "kind": "str",
+              "value": "mdy"
+            },
+            {
+              "kind": "str",
+              "value": "mdy"
+            },
+            {
+              "kind": "str",
+              "value": "mdy"
+            },
+            {
+              "kind": "str",
+              "value": "mdy"
+            }
+          ]
+        },
+        {
+          "name": "version",
+          "storage_type": {
+            "kind": "double"
+          },
+          "label": null,
+          "display_format": "%10.0g",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 6.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 9.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 9.9
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 10.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 16.1
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 17.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 19.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 9.0
+              }
+            }
+          ]
+        },
+        {
+          "name": "column",
+          "storage_type": {
+            "kind": "double"
+          },
+          "label": null,
+          "display_format": "%10.0g",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 14305.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 14305.0
+              }
+            }
+          ]
+        },
+        {
+          "name": "result",
+          "storage_type": {
+            "kind": "str",
+            "width": 1500
+          },
+          "label": null,
+          "display_format": "%1500s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "one_value=14305 solid_text=. two_parts=. nested=14250 macro=14305 matrix=14305 in_if=1 generated=14305 replaced=14305 not_replaced=-1 counted=8 summarized=1 asserted=0 egen_value=. egen_if=. egen_upper=14305 areg=2000 solid=0 qreg=2000 solid=0 ivregress=2000 solid=0 regress=0 solid=2000 bootstrap=2000 bootstrap=.1698517 bootstrap=.1698517 bootstrap=.6030594 bootstrap=2000 bootstrap=.6030594 bootstrap=2000 bootstrap=.6030594 bootstrap=.6030594 levelsof=0 program_lower=14305 program_solid=. own_old=14305 own_new=. mata_one=14305 mata_solid=. mata_program=14305 mata_old=14305 mata_new=. clock_lower=. clock_solid=1.24e+12 monthly_solid=. literal=14305 "
+            },
+            {
+              "kind": "str",
+              "value": "one_value=14305 solid_text=. two_parts=. nested=14250 macro=14305 matrix=14305 in_if=1 generated=14305 replaced=14305 not_replaced=-1 counted=8 summarized=2 asserted=0 egen_value=. egen_if=. egen_upper=14305 areg=2000 solid=0 qreg=2000 solid=0 ivregress=2000 solid=0 regress=0 solid=2000 bootstrap=2000 bootstrap=.1698517 bootstrap=.1698517 bootstrap=.6030594 bootstrap=2000 bootstrap=.6030594 bootstrap=2000 bootstrap=.6030594 bootstrap=.6030594 levelsof=0 program_lower=14305 program_solid=. own_old=14305 own_new=. mata_one=14305 mata_solid=. mata_program=14305 mata_old=14305 mata_new=. clock_lower=. clock_solid=1.24e+12 monthly_solid=. literal=14305 "
+            },
+            {
+              "kind": "str",
+              "value": "one_value=14305 solid_text=. two_parts=. nested=14250 macro=14305 matrix=14305 in_if=1 generated=14305 replaced=14305 not_replaced=-1 counted=8 summarized=3 asserted=0 egen_value=. egen_if=. egen_upper=14305 areg=2000 solid=0 qreg=2000 solid=0 ivregress=2000 solid=0 regress=0 solid=2000 bootstrap=2000 bootstrap=.1698517 bootstrap=.1698517 bootstrap=.6030594 bootstrap=2000 bootstrap=.6030594 bootstrap=2000 bootstrap=.6030594 bootstrap=.6030594 levelsof=0 program_lower=14305 program_solid=. own_old=14305 own_new=. mata_one=14305 mata_solid=. mata_program=14305 mata_old=14305 mata_new=. clock_lower=. clock_solid=1.24e+12 monthly_solid=. literal=14305 "
+            },
+            {
+              "kind": "str",
+              "value": "one_value=. solid_text=14305 two_parts=14304 nested=. macro=. matrix=. in_if=0 generated=. replaced=. not_replaced=-1 counted=0 summarized=0 asserted=9 egen_value=. egen_if=. egen_upper=14305 areg=2000 solid=0 qreg=2000 solid=0 ivregress=2000 solid=0 regress=2000 solid=0 bootstrap=2000 bootstrap=.1698517 bootstrap=.1698517 bootstrap=2000 bootstrap=.6030594 bootstrap=.6030594 bootstrap=2000 bootstrap=.6030594 bootstrap=.6030594 levelsof=0 program_lower=. program_solid=14305 own_old=14305 own_new=. mata_one=. mata_solid=. mata_program=. mata_old=14305 mata_new=. clock_lower=. clock_solid=1.24e+12 monthly_solid=. literal=14305 "
+            },
+            {
+              "kind": "str",
+              "value": "one_value=. solid_text=14305 two_parts=14304 nested=. macro=. matrix=. in_if=0 generated=. replaced=. not_replaced=-1 counted=0 summarized=0 asserted=9 egen_value=. egen_if=. egen_upper=14305 areg=2000 solid=0 qreg=2000 solid=0 ivregress=2000 solid=0 regress=2000 solid=0 bootstrap=2000 bootstrap=.1698517 bootstrap=.1698517 bootstrap=2000 bootstrap=.6030594 bootstrap=.6030594 bootstrap=2000 bootstrap=.6030594 bootstrap=.6030594 levelsof=0 program_lower=. program_solid=14305 own_old=14305 own_new=. mata_one=. mata_solid=. mata_program=. mata_old=14305 mata_new=. clock_lower=. clock_solid=1.24e+12 monthly_solid=. literal=14305 "
+            },
+            {
+              "kind": "str",
+              "value": "one_value=. solid_text=14305 two_parts=14304 nested=. macro=. matrix=. in_if=0 generated=. replaced=. not_replaced=-1 counted=0 summarized=0 asserted=9 egen_value=. egen_if=. egen_upper=14305 areg=2000 solid=0 qreg=2000 solid=0 ivregress=2000 solid=0 regress=2000 solid=0 bootstrap=2000 bootstrap=.1698517 bootstrap=.1698517 bootstrap=2000 bootstrap=.6030594 bootstrap=.6030594 bootstrap=2000 bootstrap=.6030594 bootstrap=.6030594 levelsof=0 program_lower=. program_solid=14305 own_old=14305 own_new=. mata_one=. mata_solid=. mata_program=. mata_old=14305 mata_new=. clock_lower=. clock_solid=1.24e+12 monthly_solid=. literal=14305 "
+            },
+            {
+              "kind": "str",
+              "value": "one_value=. solid_text=14305 two_parts=14304 nested=. macro=. matrix=. in_if=0 generated=. replaced=. not_replaced=-1 counted=0 summarized=0 asserted=9 egen_value=. egen_if=. egen_upper=14305 areg=2000 solid=0 qreg=2000 solid=0 ivregress=2000 solid=0 regress=2000 solid=0 bootstrap=2000 bootstrap=.1698517 bootstrap=.1698517 bootstrap=2000 bootstrap=.6030594 bootstrap=.6030594 bootstrap=2000 bootstrap=.6030594 bootstrap=.6030594 levelsof=0 program_lower=. program_solid=14305 own_old=14305 own_new=. mata_one=. mata_solid=. mata_program=. mata_old=14305 mata_new=. clock_lower=. clock_solid=1.24e+12 monthly_solid=. literal=14305 "
+            },
+            {
+              "kind": "str",
+              "value": "one_value=14305 solid_text=. two_parts=. nested=14250 macro=14305 matrix=14305 in_if=1 generated=14305 replaced=14305 not_replaced=-1 counted=8 summarized=3 asserted=0 egen_value=. egen_if=. egen_upper=14305 areg=2000 solid=0 qreg=2000 solid=0 ivregress=2000 solid=0 regress=0 solid=2000 bootstrap=2000 bootstrap=.1698517 bootstrap=.1698517 bootstrap=.6030594 bootstrap=2000 bootstrap=.6030594 bootstrap=2000 bootstrap=.6030594 bootstrap=.6030594 levelsof=0 program_lower=14305 program_solid=. own_old=14305 own_new=. mata_one=14305 mata_solid=. mata_program=14305 mata_old=14305 mata_new=. clock_lower=. clock_solid=1.24e+12 monthly_solid=. literal=14305 block_old=14305 block_new=. "
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 8.\n(8 missing values generated)\n(8 missing values generated)\n(8 missing values generated)\n.     * One value.\n.     version `v': scalar found = date(\"3/2/1999\", \"mdy\")\n  5.     keep_result one_value found\n  6.     version `v': scalar found = daily(\"19990302\", \"YMD\")\n  7.     keep_result solid_text found\n  8.     version `v': scalar found = date(\"3/1999\", \"MY\")\n  9.     keep_result two_parts found\n 10.     version `v': scalar found = cond(1, date(\"5jan99\", \"dm19y\"), 0) + 1\n 11.     keep_result nested found\n 12.     version `v': local found = date(\"3/2/1999\", \"mdy\")\n 13.     keep_result macro `found'\n 14.     version `v': matrix found = (1, date(\"3/2/1999\", \"mdy\"))\n 15.     keep_result matrix found[1,2]\n 16.     version `v'\n 17.     if date(\"3/2/1999\", \"mdy\") == 14305 {\n 18.         scalar found = 1\n 19.     }\n 20.     else {\n 21.         scalar found = 0\n 22.     }\n 23.     version 19\n 24.     keep_result in_if found\n 25. \n.     * Whole columns, and rows chosen by a date.\n.     version `v': quietly generate double fresh = date(s, m)\n 26.     keep_result generated fresh[8]\n 27.     quietly replace fresh = -1\n 28.     version `v': quietly replace fresh = date(s, \"mdy\", 2020) if _n > 4\n 29.     keep_result replaced fresh[8]\n 30.     keep_result not_replaced fresh[4]\n 31.     drop fresh\n 32.     version `v': quietly count if date(s, m) == 14305\n 33.     keep_result counted r(N)\n 34.     version `v': quietly summarize version if date(s, m) == 14305 & _n < 4\n 35.     keep_result summarized r(N)\n 36.     version `v': capture assert date(s, m) < .\n 37.     keep_result asserted _rc\n 38.     * The functions of egen have the version of egen.\n.     version `v': egen double fresh = max(date(s, m))\n 39.     keep_result egen_value fresh[8]\n 40.     drop fresh\n 41.     version `v': egen double fresh = count(_n) if date(s, \"mdy\") == 14305\n 42.     keep_result egen_if fresh[8]\n 43.     drop fresh\n 44.     version `v': egen double fresh = max(date(s, \"MDY\"))\n 45.     keep_result egen_upper fresh[8]\n 46.     drop fresh\n 47. \n.     * So have some other commands: with the new rule no row is left for the first, all for the second.\n.     foreach command in \"areg y x, absorb(half)\" \"qreg y x\" \"ivregress 2sls y (x = half)\" \"regress y x\" {\n 48.         gettoken call options : command, parse(\",\")\n 49.         version `v': capture `call' if date(s, \"mdy\") < . `options'\n 50.         local lower = _rc\n 51.         version `v': capture `call' if date(solid, \"YMD\") < . `options'\n 52.         keep_result `=word(\"`command'\", 1)' `lower'\n 53.         keep_result solid _rc\n 54.     }\n 55.     * `bootstrap` draws from the rows of the command behind it. If they are all rows of the data,\n.     * Stata reads their dates again by the old rule, under any version, and can stop.\n.     foreach command in \"areg y x, absorb(half)\" \"regress y x,\" \"new_fit y x,\" {\n 56.         gettoken call options : command, parse(\",\")\n 57.         foreach dates in `\"date(s, \"mdy\")\"' `\"date(solid, \"YMD\")\"' `\"date(s, \"MDY\")\"' {\n 58.             version `v': capture bootstrap, reps(4) seed(1) nodots: `call' if `dates' < . & _n > 1 `options'\n 59.             local found = _rc\n 60.             if !_rc {\n 61.                 local found = _b[x] + _se[x]\n 62.             }\n 63.             keep_result bootstrap `found'\n 64.         }\n 65.     }\n 66.     version `v': quietly levelsof x if date(s, \"mdy\") < ., local(found)\n 67.     keep_result levelsof `: word count `found''\n 68. \n.     * Programs.\n.     version `v': caller_rule\n 69.     keep_result program_lower r(lower)\n 70.     version `v': caller_rule\n 71.     keep_result program_solid r(solid)\n 72.     version `v': old_rule\n 73.     keep_result own_old r(lower)\n 74.     version `v': new_rule\n 75.     keep_result own_new r(lower)\n 76. \n.     * Mata reads the version when it compiles.\n.     version `v': mata: st_numscalar(\"found\", date(\"3/2/1999\", \"mdy\"))\n 77.     keep_result mata_one found\n 78.     version `v': mata: st_numscalar(\"found\", date((\"19990302\" \\ \"x\"), \"YMD\", 2020)[1])\n 79.     keep_result mata_solid found\n 80.     version `v': caller_mata\n 81.     keep_result mata_program found\n 82.     version `v': mata: st_numscalar(\"found\", old_compiled())\n 83.     keep_result mata_old found\n 84.     version `v': mata: st_numscalar(\"found\", new_compiled())\n 85.     keep_result mata_new found\n 86. \n.     * Functions that have no old rule.\n.     version `v': scalar found = clock(\"3/2/1999\", \"mdy\")\n 87.     keep_result clock_lower found\n 88.     version `v': scalar found = clock(\"19990302\", \"YMD\")\n 89.     keep_result clock_solid found\n 90.     version `v': scalar found = monthly(\"199903\", \"YM\")\n 91.     keep_result monthly_solid found\n 92.     version `v': scalar found = td(2mar1999)\n 93.     keep_result literal found\n 94. }\n(8 missing values generated)\n(8 missing values generated)\n(8 missing values generated)\n(8 missing values generated)\n(8 missing values generated)\n(8 missing values generated)\n(8 missing values generated)\n(8 missing values generated)\n(8 missing values generated)\n(8 missing values generated)\n(8 missing values generated)\n(8 missing values generated)\n(8 missing values generated)\n(8 missing values generated)\n(8 missing values generated)\n(8 missing values generated)\n. foreach v in 9 19 9 19 {\n  2.     version `v'\n  3.     quietly replace column = date(s, m) if version == `v'\n  4. }\n",
+    "output_files": {},
+    "completed": true
+  }
+}

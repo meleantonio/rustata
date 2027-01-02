@@ -208,8 +208,8 @@ impl KClass {
     fn root(
         &self,
         y: &[f64],
-        x: &[&[f64]],
-        z: &[&[f64]],
+        (endogenous, exogenous): (&[&[f64]], &[&[f64]]),
+        n_z: usize,
         basis: &[Vec<f64>],
         w: &[f64],
     ) -> Result<Root, SessionError> {
@@ -217,11 +217,11 @@ impl KClass {
             Rule::Fixed(k) => return Ok(Root { k, lambda: None }),
             Rule::Liml(fuller) => fuller.unwrap_or(0.0),
         };
-        let free = w.iter().sum::<f64>() - z.len() as f64;
+        let free = w.iter().sum::<f64>() - n_z as f64;
         // A model with as many instruments as regressors has the root 1, whatever the data.
-        let lambda = match x.len() == z.len() {
+        let lambda = match endogenous.len() + exogenous.len() == n_z {
             true => 1.0,
-            false => liml_root(y, x, z, basis, w)
+            false => liml_root(y, endogenous, exogenous, basis, w)
                 .ok_or_else(|| SessionError::runtime(504, "matrix has missing values"))?,
         };
         if fuller > free {
@@ -242,7 +242,10 @@ impl KClass {
         z: &[&[f64]],
     ) -> Option<Vec<f64>> {
         let basis = civ_partial_basis(z, ctx.w);
-        let root = self.root(ctx.y, x, z, &basis, ctx.w).ok()?;
+        // A tested regressor of `endog()` is among the instruments.
+        let (exogenous, endogenous): (Vec<&[f64]>, Vec<_>) = x.iter().partition(|x| z.contains(x));
+        let sides = (&endogenous[..], &exogenous[..]);
+        let root = self.root(ctx.y, sides, z.len(), &basis, ctx.w).ok()?;
         let fit = estimate(ctx.y, x, &Basis::new(x, ctx.w)?, &basis, ctx.w, root.k)?;
         Some(residuals(ctx.y, x, &fit.b))
     }
@@ -272,7 +275,7 @@ impl KClass {
         let of_x = Basis::new(&x, w).ok_or_else(singular)?;
         let of_z = Basis::new(&z, w).ok_or_else(singular)?;
         let (q_x, q_z) = (refs(&of_x.q), refs(&of_z.q));
-        let root = self.root(&step.y, &x, &z, &of_z.q, w)?;
+        let root = self.root(&step.y, x.split_at(step.n_endog), l, &of_z.q, w)?;
         let at = |k| estimate(&step.y, &x, &of_x, &of_z.q, w, k).ok_or_else(singular);
         let fit = at(root.k)?;
         let e = residuals(&step.y, &x, &fit.b);
@@ -397,33 +400,46 @@ impl KClass {
 
 /// The smallest root of LIML. `None` if `y` and the endogenous regressors have a combination that
 /// the instruments explain in full.
-fn liml_root(y: &[f64], x: &[&[f64]], z: &[&[f64]], basis: &[Vec<f64>], w: &[f64]) -> Option<f64> {
-    let (exogenous, mut endogenous): (Vec<&[f64]>, Vec<_>) = x.iter().partition(|x| z.contains(x));
-    endogenous.insert(0, y);
+fn liml_root(
+    y: &[f64],
+    endogenous: &[&[f64]],
+    exogenous: &[&[f64]],
+    basis: &[Vec<f64>],
+    w: &[f64],
+) -> Option<f64> {
+    let cols = || std::iter::once(y).chain(endogenous.iter().copied());
     let off = |basis: &[Vec<f64>]| -> Vec<Vec<f64>> {
-        let cols = endogenous.iter();
-        cols.map(|col| civ_residualize(col, basis, w)).collect()
+        cols().map(|col| civ_residualize(col, basis, w)).collect()
     };
-    let (mut given, mut off) = (off(&civ_partial_basis(&exogenous, w)), off(basis));
+    let (mut given, mut off) = (off(&civ_partial_basis(exogenous, w)), off(basis));
     let g = given.len();
-    for ((col, given), off) in endogenous.iter().zip(&mut given).zip(&mut off) {
+    let mut shares = Vec::with_capacity(g);
+    for ((col, given), off) in cols().zip(&mut given).zip(&mut off) {
         let (total, left) = (civ_col_norm(col, w), civ_col_norm(off, w));
         if left.is_nan() || left <= 1e-12 * total {
             return None;
         }
-        given.iter_mut().for_each(|v| *v /= left);
+        let whole = civ_col_norm(given, w);
+        given.iter_mut().for_each(|v| *v /= whole);
         off.iter_mut().for_each(|v| *v /= left);
+        shares.push(left / whole);
     }
     let gram = |cols: &[Vec<f64>]| civ_gram(&refs(cols), &refs(cols), w);
-    let root = dense_chol(&gram(&off), g)?;
+    let mut of_off = gram(&off);
+    let root = dense_chol(&of_off, g)?;
     if (0..g).any(|i| root[i * g + i] < 1e-6) {
         return None;
     }
-    let inverse = dense_tri_lower_inv(&root, g);
-    let half = dense_mul(&inverse, g, g, &gram(&given), g);
+    // The largest root of the inverse ratio keeps its digits for a regressor that the instruments
+    // explain almost in full.
+    for (cell, value) in of_off.iter_mut().enumerate() {
+        *value *= shares[cell / g] * shares[cell % g];
+    }
+    let inverse = dense_tri_lower_inv(&dense_chol(&gram(&given), g)?, g);
+    let half = dense_mul(&inverse, g, g, &of_off, g);
     let ratio = dense_mul(&half, g, g, &dense_transpose(&inverse, g, g), g);
     let (roots, _) = sym_eigen_desc(&symmetric(ratio, g), g);
-    roots.last().copied().filter(|root| root.is_finite())
+    (roots.first().map(|root| root.recip())).filter(|root| root.is_finite())
 }
 
 fn symmetric(mut m: Vec<f64>, n: usize) -> Vec<f64> {

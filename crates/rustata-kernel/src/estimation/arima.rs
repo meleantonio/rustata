@@ -1035,7 +1035,7 @@ fn fit(session: &mut StataSession, rest: &str) -> Result<(), SessionError> {
         }
         _ => res.v_oim.clone(),
     };
-    let rank = sym_invsym_pivoted(&v, k).1;
+    let rank = sym_invsym_pivoted(&v, k, config.sweeps).1;
 
     // The names. Black-box: the equation has the plain name of the outcome.
     let mut design = data.expanded.spec;

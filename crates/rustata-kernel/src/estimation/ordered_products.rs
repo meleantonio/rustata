@@ -76,7 +76,8 @@ impl<F: Fn(usize) -> f64 + Copy + Send + Sync> Products<'_, F> {
     /// Into how many parts to split the work.
     fn parts(&self, threads: usize) -> usize {
         // About a millisecond of work, which is worth a second thread.
-        let few = self.rows * self.x.cols() * self.y.cols() < 5_000_000;
+        let cells = self.x.cols().saturating_mul(self.y.cols());
+        let few = self.rows.saturating_mul(cells) < 5_000_000;
         if few { 1 } else { threads }
     }
 
@@ -121,6 +122,32 @@ impl<F: Fn(usize) -> f64 + Copy + Send + Sync> Products<'_, F> {
     }
 }
 
+/// `a b` of an `n x m` matrix and an `m x p` matrix, both row by row. Every cell adds up its `m`
+/// products in their order, like a loop over them.
+pub(crate) fn matrix_product(a: &[f64], b: &[f64], [n, m, p]: [usize; 3]) -> Vec<f64> {
+    let mut out = vec![0.0; n * p];
+    // For a few numbers the plain loop is the fastest.
+    if n.saturating_mul(m).saturating_mul(p) < 256 {
+        for (i, row) in out.chunks_exact_mut(p.max(1)).enumerate() {
+            for (j, cell) in row.iter_mut().enumerate() {
+                for k in 0..m {
+                    *cell += a[i * m + k] * b[k * p + j];
+                }
+            }
+        }
+        return out;
+    }
+    let products = Products {
+        rows: m,
+        x: Table::transposed(a, n, m),
+        f: |_| 1.0,
+        y: Table::rows(b, p),
+        cells: Cells::All,
+    };
+    products.add_to(&mut out, p, 1);
+    out
+}
+
 /// All rows of a product with `C` columns.
 struct FewColumns<'a, F, const C: usize>(Products<'a, F>, &'a mut [f64], usize);
 
@@ -163,6 +190,44 @@ impl<F: Fn(usize) -> f64, const C: usize> WithSimd for FewColumns<'_, F, C> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_product_of_matrices_has_the_bits_of_the_plain_loop() {
+        let value = |i: usize| match i % 11 {
+            0 => 0.0,
+            5 => -0.0,
+            k => ((i * i % 9973) as f64 * 0.377).sin() * 10f64.powi(k as i32 - 5),
+        };
+        let shapes = [
+            [1, 1, 1],
+            [3, 3, 3],
+            [1, 40, 1],
+            [40, 1, 7],
+            [14, 33, 4],
+            [7, 0, 2],
+            [61, 47, 53],
+            [200, 130, 9],
+        ];
+        for [n, m, p] in shapes {
+            let a: Vec<f64> = (0..n * m).map(value).collect();
+            let mut b: Vec<f64> = (0..m * p).map(|i| value(7 * i + 3)).collect();
+            for special in [None, Some(f64::NAN), Some(f64::INFINITY)] {
+                if let (Some(special), Some(cell)) = (special, b.last_mut()) {
+                    *cell = special;
+                }
+                let cell = |i: usize, j: usize| {
+                    (0..m).fold(0.0, |sum, k| sum + a[i * m + k] * b[k * p + j])
+                };
+                let old = (0..n).flat_map(|i| (0..p).map(move |j| (i, j)));
+                // A matrix keeps of a cell that is not finite only that it is missing.
+                let bits = |cell: f64| cell.is_finite().then(|| cell.to_bits());
+                let old: Vec<_> = old.map(|(i, j)| bits(cell(i, j))).collect();
+                let new = matrix_product(&a, &b, [n, m, p]);
+                let new: Vec<_> = new.into_iter().map(bits).collect();
+                assert!(new == old, "{n} x {m} x {p}, {special:?}");
+            }
+        }
+    }
 
     #[test]
     fn every_cell_has_the_bits_of_the_plain_loop() {

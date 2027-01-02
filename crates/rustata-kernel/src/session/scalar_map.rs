@@ -19,19 +19,88 @@ pub(crate) trait LaterWork: Send {
     /// The columns that it needs, as they were when the command ran. They share their memory with
     /// the data as long as those do not change.
     fn data(&self) -> &StataDataset;
+
+    /// The work without the columns, if they are all in `data`: for the same fit on the same data.
+    fn plan(&self, _data: &StataDataset) -> Option<Arc<dyn LaterPlan>> {
+        None
+    }
+}
+
+/// A [`LaterWork`] without the columns.
+pub(crate) trait LaterPlan: Send + Sync {
+    /// The work on `data`, which have the variables of the first time.
+    fn work(self: Arc<Self>, data: &StataDataset) -> Option<Box<dyn LaterWork>>;
+
+    /// About how much memory this takes.
+    fn bytes(&self) -> usize;
+}
+
+/// Which number a [`LaterNumber`] is, whether it is known or not: its name, and what it shares with
+/// the numbers of the same fit on the same data.
+#[derive(Clone)]
+pub(crate) struct LaterId {
+    name: String,
+    value: Arc<OnceLock<StataScalar>>,
+}
+
+impl PartialEq for LaterId {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name && Arc::ptr_eq(&self.value, &other.value)
+    }
+}
+
+/// The same number for each run of a fit, which none may have worked out yet.
+#[derive(Clone)]
+pub(crate) struct PlannedNumber {
+    value: Arc<OnceLock<StataScalar>>,
+    plan: Arc<dyn LaterPlan>,
+}
+
+impl PlannedNumber {
+    /// The number for a session with these data. Whoever reads one of these numbers has worked out all
+    /// of them.
+    pub(super) fn number(&self, data: &StataDataset) -> Option<Arc<LaterNumber>> {
+        Some(Arc::new(LaterNumber {
+            value: Arc::clone(&self.value),
+            work: Mutex::new(Some(Arc::clone(&self.plan).work(data)?)),
+        }))
+    }
+
+    pub(super) fn bytes(&self) -> usize {
+        self.plan.bytes()
+    }
+
+    /// One that is not known yet, to work it out once more.
+    #[cfg(any(test, debug_assertions))]
+    pub(super) fn anew(&self) -> Self {
+        Self {
+            value: Arc::default(),
+            plan: Arc::clone(&self.plan),
+        }
+    }
 }
 
 /// A number that is worked out when somebody reads it for the first time.
 pub(crate) struct LaterNumber {
-    value: OnceLock<StataScalar>,
+    /// Shared with the numbers of the same fit on the same data.
+    value: Arc<OnceLock<StataScalar>>,
     work: Mutex<Option<Box<dyn LaterWork>>>,
 }
 
 impl LaterNumber {
     pub(crate) fn new(work: Box<dyn LaterWork>) -> Arc<Self> {
         Arc::new(Self {
-            value: OnceLock::new(),
+            value: Arc::default(),
             work: Mutex::new(Some(work)),
+        })
+    }
+
+    /// How to have the number again without the columns that it needs, if those are all in `data`.
+    pub(super) fn planned(&self, data: &StataDataset) -> Option<PlannedNumber> {
+        let work = self.work.lock().unwrap_or_else(PoisonError::into_inner);
+        Some(PlannedNumber {
+            value: Arc::clone(&self.value),
+            plan: work.as_ref()?.plan(data)?,
         })
     }
 
@@ -45,13 +114,23 @@ impl LaterNumber {
         })
     }
 
+    /// The number, worked out if need be.
+    #[cfg(any(test, debug_assertions))]
+    pub(super) fn read(&self) -> StataScalar {
+        self.value().clone()
+    }
+
     pub(super) fn is_known(&self) -> bool {
         self.value.get().is_some()
     }
 
     /// Calls `look` with the columns that the number still needs, if any.
     pub(super) fn look_at_data(&self, look: impl FnOnce(&StataDataset)) {
-        let work = self.work.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut work = self.work.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.is_known() {
+            // Another number of the same fit has been read.
+            *work = None;
+        }
         if let Some(work) = &*work {
             look(work.data());
         }
@@ -150,11 +229,30 @@ impl ScalarMap {
         Some((name, number))
     }
 
+    /// Which number [`Self::later`] is.
+    pub(super) fn later_id(&self) -> Option<LaterId> {
+        let (name, number) = self.later.as_ref()?;
+        Some(LaterId {
+            name: name.clone(),
+            value: Arc::clone(&number.value),
+        })
+    }
+
     /// Leaves out the number that is or was a [`LaterNumber`].
     pub(crate) fn forget_later(&mut self) {
         if let Some((name, _)) = self.later.take() {
             self.ready.remove(&name);
         }
+    }
+
+    /// Keeps the place of the number that is or was a [`LaterNumber`], but not the number.
+    pub(super) fn leave_later_out(&mut self) {
+        self.later = None;
+    }
+
+    /// Undoes [`Self::leave_later_out`] of the number `name`.
+    pub(super) fn bring_later_back(&mut self, name: &str, number: Arc<LaterNumber>) {
+        self.later = Some((name.to_string(), number));
     }
 
     /// Works the number out that is not known yet, if there is one.
@@ -298,8 +396,10 @@ impl StataSession {
     }
 
     fn let_go_of_old_data_above(&self, most: usize) {
-        let stored = self.stored_estimates.values().map(|slot| &slot.e_returns);
-        let results = stored.chain(self.ado_spine().held_results());
+        // What a command does cannot depend on this, only its time.
+        let stored = self.stored_estimates.unnoted().values();
+        let stored = stored.map(|slot| &slot.e_returns);
+        let results = stored.chain(self.ado_spine.unnoted().held_results());
         let numbers = results.filter_map(|results| Some(results.scalars.later()?.1));
         // Copies of the same results have the same number.
         let numbers: BTreeMap<_, _> = numbers.map(|n| (Arc::as_ptr(n), n)).collect();
@@ -469,6 +569,16 @@ mod tests {
         names.iter().map(is_known).collect()
     }
 
+    /// Data with groups that begin at `first`: the same fit to other data. (The same fit to the same
+    /// data shares its number, see `kept_fits`.)
+    fn make(first: u32) -> String {
+        format!(
+            "quietly {{\nclear\nset obs 400\ngenerate id = mod(_n, 23) + {first}\n\
+             generate t = mod(_n, 7)\ngenerate double x = mod(_n * _n, 97)\n\
+             generate double y = x + mod(_n * 31, 53) + mod(_n, 23)\n}}"
+        )
+    }
+
     #[test]
     fn old_columns_do_not_stay_for_a_number() {
         let mut session = StataSession::new(std::env::temp_dir());
@@ -476,18 +586,18 @@ mod tests {
             let outcome = session.run_script(text).unwrap();
             assert_eq!(outcome.rc, 0, "{text}: {}", outcome.output);
         };
-        let make = "quietly {\nclear\nset obs 400\ngenerate id = mod(_n, 23)\n\
-                    generate t = mod(_n, 7)\ngenerate double x = mod(_n * _n, 97)\n\
-                    generate double y = x + mod(_n * 31, 53) + id\n}";
         let fit = "quietly reghdfe y x, absorb(id t)\nestimates store";
-        run(&mut session, &format!("{make}\n{fit} a\n{fit} b"));
+        run(&mut session, &format!("{}\n{fit} a\n{fit} b", make(0)));
         session.let_go_of_old_data_above(0);
         assert_eq!(
             known(&session, &["a", "b"]),
             [false, false],
             "still the data"
         );
-        run(&mut session, &format!("{make}\n{fit} c\nestimates store d"));
+        run(
+            &mut session,
+            &format!("{}\n{fit} c\nestimates store d", make(1)),
+        );
         session.let_go_of_old_data_above(1 << 20);
         assert_eq!(known(&session, &["a", "b"]), [false, false], "not much");
         session.let_go_of_old_data_above(0);
@@ -499,7 +609,11 @@ mod tests {
         // `_estimates hold` keeps its results in another place.
         run(
             &mut session,
-            &format!("{make}\nquietly reghdfe y x, absorb(id t)\n_estimates hold h\n{make}"),
+            &format!(
+                "{}\nquietly reghdfe y x, absorb(id t)\n_estimates hold h\n{}",
+                make(2),
+                make(3)
+            ),
         );
         let waits = |session: &StataSession| {
             let mut held = session.ado_spine().held_results();
@@ -522,14 +636,15 @@ mod tests {
     #[test]
     fn no_more_numbers_than_it_takes() {
         let mut session = StataSession::new(std::env::temp_dir());
-        let make = "quietly {\nclear\nset obs 400\ngenerate id = mod(_n, 23)\n\
-                    generate t = mod(_n, 7)\ngenerate double x = mod(_n * _n, 97)\n\
-                    generate double y = x + mod(_n * 31, 53) + id\n}";
-        let fits = ["a", "b", "c"].map(|name| {
-            format!("{make}\nquietly reghdfe y x, absorb(id t)\nestimates store {name}\n")
+        let fits = [("a", 0), ("b", 1), ("c", 2), ("a", 3)].map(|(name, first)| {
+            format!(
+                "{}\nquietly reghdfe y x, absorb(id t)\nestimates store {name}\n",
+                make(first)
+            )
         });
+        let other = make(4);
         let outcome = session
-            .run_script(&format!("{}{make}", fits.concat()))
+            .run_script(&format!("{}{other}", fits[..3].concat()))
             .unwrap();
         assert_eq!(outcome.rc, 0, "{}", outcome.output);
         for (most, expected) in [(30_000, 0), (24_000, 1), (10_000, 2), (0, 3)] {
@@ -539,7 +654,7 @@ mod tests {
             assert_eq!(known, expected, "{most}");
         }
         // A cancelled command does not go on with it.
-        session.run_script(&format!("{}{make}", fits[0])).unwrap();
+        session.run_script(&format!("{}{other}", fits[3])).unwrap();
         session.cancel_token().cancel();
         session.let_go_of_old_data_above(0);
         assert_eq!(known(&session, &["a"]), [false]);

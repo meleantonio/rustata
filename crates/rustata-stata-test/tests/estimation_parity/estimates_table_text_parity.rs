@@ -71,10 +71,12 @@ fn run(case: &DiffCase) {
 fn check(case_id: &str, tables: &str) {
     let tables = tables.lines().map(str::trim);
     let commands: String = tables
-        .map(|table| match table.starts_with("set ") {
-            true => format!("{table}\n"),
-            false => format!("line estimates table {table}\n"),
-        })
+        .map(
+            |table| match table.starts_with("set ") || table.starts_with("estimates ") {
+                true => format!("{table}\n"),
+                false => format!("line estimates table {table}\n"),
+            },
+        )
         .collect();
     let script = format!("quietly {{\n{START}}}\n{MODELS}\n{commands}* @OBSERVE\n");
     run(&DiffCase::new(case_id, script).compare_stdout(true));
@@ -126,12 +128,23 @@ fn estimates_table_layout() {
         fac, allbaselevels star varlabel
         fac ml, se
         emp, noemptycells
+        estimates restore wav
         wav
         wav, nofvlabel varwidth(9)
         wav mid, coded
         wav, coded style(columns)
         mid, varlabel noomitted
+        estimates store a_long_model_name
+        a_long_model_name wav, coded
         ols, star(.1,, .05 .01)
+        ols, se(\"\") t(\"\") p(\"\") star(\"\")
+        ols, star(\"\") se
+        ols, b(\" %9.2f \")
+        ols, keep(\" x z \")
+        ols, keep(\"z\" x)
+        ols, drop(\"x\")
+        ols, drop(\"\")
+        a_long_model_name wav, coded modelwidth(5)
         ols lgt prb, newpanel stats(N)
         set linesize 60
         ols lgt prb fac, b(%7.4f) star",

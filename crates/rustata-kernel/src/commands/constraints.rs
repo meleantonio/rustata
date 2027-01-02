@@ -44,8 +44,8 @@ fn opt_err(msg: impl Into<String>) -> SessionError {
     SessionError::runtime(198, msg)
 }
 
-fn constraints(session: &StataSession) -> &Vec<(u32, String)> {
-    &session.ado_spine().constraints
+fn constraints(session: &StataSession) -> &[(u32, String)] {
+    session.spine_settings().constraints
 }
 
 fn constraint_text(session: &StataSession, n: u32) -> Option<&str> {
@@ -112,7 +112,7 @@ fn exec_constraint(session: &mut StataSession, rest: &str) -> Result<(), Session
             } else {
                 Some(parse_clist(args)?)
             };
-            let mut list: Vec<(u32, String)> = constraints(session).clone();
+            let mut list: Vec<(u32, String)> = constraints(session).to_vec();
             list.sort_by_key(|(k, _)| *k);
             for (k, text) in list {
                 if wanted.as_ref().is_none_or(|w| w.contains(&k)) {

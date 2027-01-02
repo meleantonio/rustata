@@ -53,7 +53,7 @@ pub fn exec_use(session: &mut StataSession, rest: &str) -> Result<(), SessionErr
         // Stata also accepts `replace` (unabbreviated) as a synonym for `clear` here.
         if (opt.name == "clear" || opt.name == "replace") && opt.arg.is_none() {
             has_clear = true;
-        } else if opt.name == "nolabel" && opt.arg.is_none() {
+        } else if opt.name.len() > 2 && "nolabel".starts_with(&opt.name) && opt.arg.is_none() {
             nolabel = true;
         } else {
             return Err(SessionError::option_not_allowed(&opt.name));
@@ -63,21 +63,51 @@ pub fn exec_use(session: &mut StataSession, rest: &str) -> Result<(), SessionErr
     // Black-box: a malformed qualifier (`in -1`, a repeated `if`) is reported before the
     // unsaved-changes check.
     let line = parse_use_line(main)?;
-    if session.dataset().is_dirty() && !has_clear {
+    refuse_lost_changes(session, has_clear)?;
+    if line.path.is_empty() {
+        return Err(SessionError::syntax("use requires a file path"));
+    }
+
+    load_file(session, line, nolabel)
+}
+
+/// Load the whole dataset at `path`, a file or a web address, for a command that reads its own
+/// options.
+pub(crate) fn use_file(
+    session: &mut StataSession,
+    path: String,
+    clear: bool,
+    nolabel: bool,
+) -> Result<(), SessionError> {
+    refuse_lost_changes(session, clear)?;
+    load_file(session, UseLine { path, subset: None }, nolabel)
+}
+
+fn refuse_lost_changes(session: &StataSession, clear: bool) -> Result<(), SessionError> {
+    if session.dataset().is_dirty() && !clear {
         return Err(SessionError::runtime(
             4,
             "no; dataset in memory has changed since last saved",
         ));
     }
-    if line.path.is_empty() {
-        return Err(SessionError::syntax("use requires a file path"));
-    }
+    Ok(())
+}
 
+/// Black-box Stata 19.5, with a local server: a web address is recorded as typed, with the `.dta`
+/// that it gets like any other name, also after a redirect, and a dot at its end belongs to it. The
+/// data in memory outlive a download that fails, but not a file that turns out to be damaged.
+fn load_file(session: &mut StataSession, line: UseLine, nolabel: bool) -> Result<(), SessionError> {
     let (disk_path, recorded_path) = resolve_classic_default_ext(&line.path, ".dta");
-    // Workspace confinement applies to the final path, after extension inference.
-    let resolved = session.resolve_read_path(&disk_path)?;
-
-    let (source, loaded_file_date) = session.fs_open_dta(&resolved)?;
+    let (resolved, (source, loaded_file_date)) =
+        if crate::commands::data_glue::is_web_address(&disk_path) {
+            let bytes = crate::commands::pkg_mirror::download(session, &recorded_path)?;
+            (disk_path.into(), StataSession::open_dta_bytes(bytes))
+        } else {
+            // Workspace confinement applies to the final path, after extension inference.
+            let resolved = session.resolve_read_path(&disk_path)?;
+            let opened = session.fs_open_dta(&resolved)?;
+            (resolved, opened)
+        };
     let threads = session.processors();
     let mut selected = None;
     let mut loaded = if let Some(subset) = &line.subset {
@@ -140,7 +170,7 @@ pub fn exec_use(session: &mut StataSession, rest: &str) -> Result<(), SessionErr
 fn empty_memory(session: &mut StataSession) -> Option<StataDataset> {
     const FREED_FIRST: usize = 256 * 1024 * 1024;
     session.keep_saved_columns();
-    let old = std::mem::replace(session.dataset_mut(), StataDataset::new());
+    let old = session.exchange_dataset(StataDataset::new());
     let row: usize = (old.variables().iter())
         .map(|var| storage_bytes(var.storage_type()))
         .sum();
@@ -195,7 +225,8 @@ impl UseSelector<'_> {
         let test_vars = condition
             .as_ref()
             .and_then(|condition| row_test_vars(condition, file, vars.as_ref()));
-        let is_testable = condition.is_none() || test_vars.is_some();
+        // Without observations the condition is still checked, see `apply_use_subset`.
+        let is_testable = condition.is_none() || test_vars.is_some() && n_obs > 0;
         if is_testable && self.session.row_restriction().is_none() {
             self.result = Some(Ok(()));
             return Ok(DtaSubset {
@@ -233,9 +264,9 @@ impl DtaSelector for UseSelector<'_> {
 
     fn test_rows(&mut self, chunk: StataDataset) -> Option<Vec<bool>> {
         // The condition is evaluated on the data in memory, which are empty by now.
-        *self.session.dataset_mut() = chunk;
+        let empty = std::mem::replace(self.session.dataset_mut(), chunk);
         let mask = eval_row_mask(self.session, self.subset.if_expr.as_deref(), None);
-        *self.session.dataset_mut() = StataDataset::new();
+        *self.session.dataset_mut() = empty;
         mask.map_err(|err| self.result = Some(Err(err))).ok()
     }
 }
@@ -451,10 +482,10 @@ fn use_if_mask(session: &mut StataSession, subset: &UseSubset) -> Result<Vec<boo
     let ast = crate::runtime::expr::parse_expr(cond)?;
     let (uses_n, row_refs) = observation_dependence(&ast);
     let mut running = RunningSums::default();
-    if !uses_n && !row_refs && !calls_running_sum(&ast) {
+    let n = session.dataset().n_obs();
+    if n == 0 || !uses_n && !row_refs && !calls_running_sum(&ast) {
         return eval_row_mask(session, Some(cond), subset.in_range.as_ref());
     }
-    let n = session.dataset().n_obs();
     let candidates: Vec<usize> = match &subset.in_range {
         Some(range) => range.resolve(n)?.collect(),
         None => (0..n).collect(),
@@ -909,6 +940,9 @@ pub fn exec_save(session: &mut StataSession, rest: &str) -> Result<(), SessionEr
     }
 
     let (disk_path, recorded_path) = resolve_classic_default_ext(&raw_path, ".dta");
+    if crate::commands::data_glue::is_web_address(&disk_path) {
+        return Err(crate::commands::data_glue::writes_to_the_web());
+    }
     let resolved = session.resolve_write_path(&disk_path)?;
     if session.fs_is_dir(&resolved) {
         return Err(SessionError::IoError {
@@ -4020,7 +4054,7 @@ fn read_raw_file(
     } else {
         ds.mark_clean();
     }
-    *session.dataset_mut() = ds;
+    session.exchange_dataset(ds);
     session.write_output_line(&format!("({kept_n} observations read)"));
     Ok(())
 }

@@ -6,6 +6,7 @@
 //! Black-box Stata 19.5: `help`, its short forms, `chelp`, `whelp` and `man` return 0 whatever
 //! follows, also for an unknown topic, and leave `r()` as it was. The dispatcher asks here last, so
 //! a program or an `.ado` file of the user with one of these names runs instead, as it always did.
+//! `ch` and `che` are on the list of built-in words and run such a file only once it is loaded.
 
 use crate::commands::{split_options, unquote_stata_string};
 use crate::runtime::ado_loader::{has_ado_on_path, read_text_on_ado_path};
@@ -33,6 +34,11 @@ pub(crate) fn exec_help(session: &mut StataSession, word: &str, rest: &str) -> b
     }
     let topic = topic(rest);
     let command = topic.split(' ').next().unwrap_or_default();
+    let stem = command.len().saturating_sub("_postestimation".len());
+    let command = match command.get(stem..) {
+        Some(end) if end.eq_ignore_ascii_case("_postestimation") => &command[..stem],
+        _ => command,
+    };
     // Help files are found in lowercase too, so the lists are asked in lowercase.
     let lower = command.to_lowercase();
     let known = known_command(session, &lower);
@@ -169,6 +175,9 @@ fn show_help_file(session: &mut StataSession, topic: &str) -> bool {
                     columns.push_line(line, &mut smcl);
                 }
             }
+        }
+        if columns.cut {
+            break;
         }
     }
     if columns.cut {
@@ -332,12 +341,9 @@ fn without_control_codes(line: &str) -> String {
         let inner = rest[..end].replace(':', "");
         let code = inner.trim().strip_prefix('c').map(|code| {
             let code = code.strip_prefix("har").unwrap_or(code).trim();
-            match code.strip_prefix("0x") {
-                Some(hex) => u32::from_str_radix(hex, 16),
-                None => code.parse(),
-            }
+            crate::session::smcl_character(code)
         });
-        let shown = code.and_then(Result::ok).and_then(char::from_u32);
+        let shown = code.flatten();
         if rest[end..].starts_with('}') && shown.is_some_and(char::is_control) {
             rest = &rest[end + 1..];
             out.push_str("{it:}");
@@ -485,12 +491,12 @@ mod tests {
         std::fs::write(folder.path().join("odd.sthlp"), text).unwrap();
         assert_eq!(help(&mut session, "help odd"), "caf\u{e9} ]0;title end\n");
         let codes = "{c 27}[1m|{ char 0x1b}|{bf:{c 7}|{opt {c :27}}|{c 1:44}|{c {opth 27}}|{c {c 7}27}|{c 0x9d}\
-            |{findalias {c 27}}|{synopt:{c 27}}|{c 65}";
+            |{findalias {c 27}}|{synopt:{c 27}}|{c 65}|{c 150}{c 0x80}|{char 129}";
         let text = format!("{{smcl}}\n{}\n", codes.replace('|', "\n"));
         std::fs::write(folder.path().join("codes.sthlp"), text).unwrap();
         let shown = help(&mut session, "help codes");
         assert!(!shown.contains(|ch: char| ch.is_control() && ch != '\n'));
-        assert!(shown.contains("A\n"), "{shown}");
+        assert!(shown.contains("A –€\n"), "{shown}");
         std::fs::write(folder.path().join("part.ihlp"), "long ".repeat(100_000)).unwrap();
         let text = format!("{{smcl}}\n{}", "INCLUDE help part\n".repeat(1000));
         std::fs::write(folder.path().join("zzmore.sthlp"), text).unwrap();
@@ -519,6 +525,11 @@ mod tests {
             help regress = regress is available in Rustata.
             help reg = regress is available in Rustata.
             help regress postestimation = regress is available in Rustata.
+            help regress_postestimation = regress is available in Rustata.
+            help REGRESS_POSTESTIMATION = regress is available in Rustata.
+            help exp = export is available in Rustata.
+            help impor = import is available in Rustata.
+            help webuse = webuse is available in Rustata.
             help quietly = quietly is available in Rustata.
             help foreach = foreach is available in Rustata.
             help help = help is available in Rustata.

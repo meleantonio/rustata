@@ -791,9 +791,9 @@ fn shared_ts_column(
         None => (true, None),
     };
     let column = found.unwrap_or_else(compute);
-    // Nobody asks for cells again that are gone.
+    // Nobody asks for cells again that are gone. What the others hold is not read here.
     let is_current = |of: &LagSource| {
-        let has = |cells: u64| dataset.variables().iter().any(|v| v.cells_epoch() == cells);
+        let has = |cells: u64| dataset.tokens_unnoted().any(|token| token == cells);
         has(of.variable) && has(of.time) && of.panel.is_none_or(has)
     };
     kept.retain(|(of, _)| is_current(of));
@@ -1032,9 +1032,23 @@ pub fn materialize_ts_columns(
     Ok(())
 }
 
+/// The column that [`materialize_ts_columns`] adds under this `name`, made again. `None` if it adds
+/// none.
+pub(crate) fn temporary_column(dataset: &StataDataset, name: &str) -> Option<Arc<ColumnData>> {
+    let reference = parse_ts_varname(name).filter(|reference| !reference.chain.is_identity())?;
+    let base = resolve_ts_base_var_index(dataset, &reference.var).ok()?;
+    let is_numeric = dataset.variables()[base].storage_type().is_numeric();
+    is_numeric.then(|| shared_ts_column(dataset, &reference).ok())?
+}
+
 std::thread_local! {
     /// Active nesting depth of [`with_ts_columns`] on the current thread.
     static TS_SCOPE_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Whether this thread runs a command that has temporary time-series columns.
+pub(crate) fn is_in_ts_scope() -> bool {
+    TS_SCOPE_DEPTH.with(|depth| depth.get() > 0)
 }
 
 struct TsScopeGuard;

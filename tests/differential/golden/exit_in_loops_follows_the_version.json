@@ -1,0 +1,444 @@
+{
+  "schema_version": 1,
+  "case_id": "exit_in_loops_follows_the_version",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 32,
+      "variables": [
+        {
+          "name": "loop",
+          "storage_type": {
+            "kind": "str",
+            "width": 32
+          },
+          "label": null,
+          "display_format": "%32s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "every pass"
+            },
+            {
+              "kind": "str",
+              "value": "down"
+            },
+            {
+              "kind": "str",
+              "value": "one pass"
+            },
+            {
+              "kind": "str",
+              "value": "no pass"
+            },
+            {
+              "kind": "str",
+              "value": "in"
+            },
+            {
+              "kind": "str",
+              "value": "varlist"
+            },
+            {
+              "kind": "str",
+              "value": "newlist"
+            },
+            {
+              "kind": "str",
+              "value": "numlist"
+            },
+            {
+              "kind": "str",
+              "value": "global"
+            },
+            {
+              "kind": "str",
+              "value": "list that grows in its last pass"
+            },
+            {
+              "kind": "str",
+              "value": "second pass"
+            },
+            {
+              "kind": "str",
+              "value": "last pass"
+            },
+            {
+              "kind": "str",
+              "value": "else"
+            },
+            {
+              "kind": "str",
+              "value": "capture"
+            },
+            {
+              "kind": "str",
+              "value": "blocks"
+            },
+            {
+              "kind": "str",
+              "value": "text behind a brace"
+            },
+            {
+              "kind": "str",
+              "value": "error"
+            },
+            {
+              "kind": "str",
+              "value": "captured loop"
+            },
+            {
+              "kind": "str",
+              "value": "loop in if"
+            },
+            {
+              "kind": "str",
+              "value": "break"
+            },
+            {
+              "kind": "str",
+              "value": "continue at last"
+            },
+            {
+              "kind": "str",
+              "value": "while"
+            },
+            {
+              "kind": "str",
+              "value": "while inside"
+            },
+            {
+              "kind": "str",
+              "value": "inside while"
+            },
+            {
+              "kind": "str",
+              "value": "nested, first pass"
+            },
+            {
+              "kind": "str",
+              "value": "nested, last pass"
+            },
+            {
+              "kind": "str",
+              "value": "newer version inside"
+            },
+            {
+              "kind": "str",
+              "value": "older version inside"
+            },
+            {
+              "kind": "str",
+              "value": "program that exits"
+            },
+            {
+              "kind": "str",
+              "value": "many passes, exits late"
+            },
+            {
+              "kind": "str",
+              "value": "many passes, exits often"
+            },
+            {
+              "kind": "str",
+              "value": "many passes, nested"
+            }
+          ]
+        },
+        {
+          "name": "program",
+          "storage_type": {
+            "kind": "str",
+            "width": 244
+          },
+          "label": null,
+          "display_format": "%244s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "7: 1 2 3 , 9: 1 2 3 , 16.1: 1 2 3 , 17: 1 , 19: 1 , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 5 3 1 , 9: 5 3 1 , 16.1: 5 3 1 , 17: 5 , 19: 5 , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 4 , 9: 4 , 16.1: 4 , 17: 4 , 19: 4 , "
+            },
+            {
+              "kind": "str",
+              "value": "7: after , 9: after , 16.1: after , 17: after , 19: after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: a b c d , 9: a b c d , 16.1: a b c d , 17: a , 19: a , "
+            },
+            {
+              "kind": "str",
+              "value": "7: a1 a2 a3 , 9: a1 a2 a3 , 16.1: a1 a2 a3 , 17: a1 , 19: a1 , "
+            },
+            {
+              "kind": "str",
+              "value": "7: n1 n2 n3 , 9: n1 n2 n3 , 16.1: n1 n2 n3 , 17: n1 , 19: n1 , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 2 7 , 9: 1 2 7 , 16.1: 1 2 7 , 17: 1 , 19: 1 , "
+            },
+            {
+              "kind": "str",
+              "value": "7: a b , 9: a b , 16.1: a b , 17: a , 19: a , "
+            },
+            {
+              "kind": "str",
+              "value": "7: a b c after , 9: a b c after , 16.1: a b c after , 17: a b , 19: a b , "
+            },
+            {
+              "kind": "str",
+              "value": "9: 1 rest 2 3 rest after , 16.1: 1 rest 2 3 rest after , 17: 1 rest 2 , 19: 1 rest 2 , "
+            },
+            {
+              "kind": "str",
+              "value": "9: 1 rest 2 rest 3 , 16.1: 1 rest 2 rest 3 , 17: 1 rest 2 rest 3 , 19: 1 rest 2 rest 3 , "
+            },
+            {
+              "kind": "str",
+              "value": "7: two rest , 9: two rest , 16.1: two rest , 17: , 19: , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 2 3 , 9: 1 2 3 , 16.1: 1 2 3 , 17: 1 , 19: 1 , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 2 3 , 9: 1 2 3 , 16.1: 1 2 3 , 17: 1 , 19: 1 , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 2 3 , 9: 1 2 3 , 16.1: 1 2 3 , 17: 1 , 19: 1 , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 rc5 after , 9: 1 rc5 after , 16.1: 1 rc5 after , 17: 1 rc5 after , 19: 1 rc5 after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 2 , 9: 1 2 , 16.1: 1 2 , 17: 1 , 19: 1 , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 2 , 9: 1 2 , 16.1: 1 2 , 17: 1 , 19: 1 , "
+            },
+            {
+              "kind": "str",
+              "value": "9: 1 2 3 after , 16.1: 1 2 3 after , 17: 1 , 19: 1 , "
+            },
+            {
+              "kind": "str",
+              "value": "9: 1 2 3 after , 16.1: 1 2 3 after , 17: 1 , 19: 1 , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 , 9: 1 , 16.1: 1 , 17: 1 , 19: 1 , "
+            },
+            {
+              "kind": "str",
+              "value": "9: 11 12 21 22 31 32 , 16.1: 11 12 21 22 31 32 , 17: 11 12 , 19: 11 12 , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 11 12 , 9: 11 12 , 16.1: 11 12 , 17: 11 , 19: 11 , "
+            },
+            {
+              "kind": "str",
+              "value": "9: 1a 1b inside 2a 2b inside after , 16.1: 1a 1b inside 2a 2b inside after , 17: 1a , 19: 1a , "
+            },
+            {
+              "kind": "str",
+              "value": "9: 1a 1b 2a 2b , 16.1: 1a 1b 2a 2b , 17: 1a 1b , 19: 1a 1b , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 2 3 , 9: 1 2 3 , 16.1: 1 2 3 , 17: 1 , 19: 1 , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 2 3 , 9: 1 2 3 , 16.1: 1 2 3 , 17: 1 , 19: 1 , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 2 after , 9: 1 2 after , 16.1: 1 2 after , 17: 1 2 after , 19: 1 2 after , "
+            },
+            {
+              "kind": "str",
+              "value": "9: 82240 3241 86811, 16.1: 82240 3241 86811, 17: 60770 1771 36051, 19: 60770 1771 36051, "
+            },
+            {
+              "kind": "str",
+              "value": "9: after 34095, 16.1: after 34095, 17: , 19: , "
+            },
+            {
+              "kind": "str",
+              "value": "9: after 198140, 16.1: after 198140, 17: 206, 19: 206, "
+            }
+          ]
+        },
+        {
+          "name": "dofile",
+          "storage_type": {
+            "kind": "str",
+            "width": 244
+          },
+          "label": null,
+          "display_format": "%244s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "7: 1 2 3 after , 9: 1 2 3 after , 16.1: 1 2 3 after , 17: 1 after , 19: 1 after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 5 3 1 after , 9: 5 3 1 after , 16.1: 5 3 1 after , 17: 5 after , 19: 5 after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 4 after , 9: 4 after , 16.1: 4 after , 17: 4 after , 19: 4 after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: after , 9: after , 16.1: after , 17: after , 19: after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: a b c d after , 9: a b c d after , 16.1: a b c d after , 17: a after , 19: a after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: a1 a2 a3 after , 9: a1 a2 a3 after , 16.1: a1 a2 a3 after , 17: a1 after , 19: a1 after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: n1 n2 n3 after , 9: n1 n2 n3 after , 16.1: n1 n2 n3 after , 17: n1 after , 19: n1 after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 2 7 after , 9: 1 2 7 after , 16.1: 1 2 7 after , 17: 1 after , 19: 1 after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: a b after , 9: a b after , 16.1: a b after , 17: a after , 19: a after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: a b c after , 9: a b c after , 16.1: a b c after , 17: a b after , 19: a b after , "
+            },
+            {
+              "kind": "str",
+              "value": "9: 1 rest 2 3 rest after , 16.1: 1 rest 2 3 rest after , 17: 1 rest 2 after , 19: 1 rest 2 after , "
+            },
+            {
+              "kind": "str",
+              "value": "9: 1 rest 2 rest 3 after , 16.1: 1 rest 2 rest 3 after , 17: 1 rest 2 rest 3 after , 19: 1 rest 2 rest 3 after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: two rest after , 9: two rest after , 16.1: two rest after , 17: after , 19: after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 2 3 after , 9: 1 2 3 after , 16.1: 1 2 3 after , 17: 1 after , 19: 1 after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 2 3 after , 9: 1 2 3 after , 16.1: 1 2 3 after , 17: 1 after , 19: 1 after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 2 3 after , 9: 1 2 3 after , 16.1: 1 2 3 after , 17: 1 after , 19: 1 after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 rc0 after , 9: 1 rc0 after , 16.1: 1 rc0 after , 17: 1 rc0 after , 19: 1 rc0 after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 2 inside after , 9: 1 2 inside after , 16.1: 1 2 inside after , 17: 1 inside after , 19: 1 inside after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 2 inside after , 9: 1 2 inside after , 16.1: 1 2 inside after , 17: 1 inside after , 19: 1 inside after , "
+            },
+            {
+              "kind": "str",
+              "value": "9: 1 2 3 after , 16.1: 1 2 3 after , 17: 1 after , 19: 1 after , "
+            },
+            {
+              "kind": "str",
+              "value": "9: 1 2 3 after , 16.1: 1 2 3 after , 17: 1 after , 19: 1 after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 after , 9: 1 after , 16.1: 1 after , 17: 1 after , 19: 1 after , "
+            },
+            {
+              "kind": "str",
+              "value": "9: 11 12 21 22 31 32 after , 16.1: 11 12 21 22 31 32 after , 17: 11 12 after , 19: 11 12 after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 11 12 after , 9: 11 12 after , 16.1: 11 12 after , 17: 11 after , 19: 11 after , "
+            },
+            {
+              "kind": "str",
+              "value": "9: 1a 1b inside 2a 2b inside after , 16.1: 1a 1b inside 2a 2b inside after , 17: 1a after , 19: 1a after , "
+            },
+            {
+              "kind": "str",
+              "value": "9: 1a 1b 2a 2b after , 16.1: 1a 1b 2a 2b after , 17: 1a 1b after , 19: 1a 1b after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 2 3 after , 9: 1 2 3 after , 16.1: 1 2 3 after , 17: 1 after , 19: 1 after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 2 3 after , 9: 1 2 3 after , 16.1: 1 2 3 after , 17: 1 after , 19: 1 after , "
+            },
+            {
+              "kind": "str",
+              "value": "7: 1 2 after , 9: 1 2 after , 16.1: 1 2 after , 17: 1 2 after , 19: 1 2 after , "
+            },
+            {
+              "kind": "str",
+              "value": "9: after 82240 3241 86811, 16.1: after 82240 3241 86811, 17: after 60770 1771 36051, 19: after 60770 1771 36051, "
+            },
+            {
+              "kind": "str",
+              "value": "9: after 34095, 16.1: after 34095, 17: after , 19: after , "
+            },
+            {
+              "kind": "str",
+              "value": "9: after 198140, 16.1: after 198140, 17: after 206, 19: after 206, "
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 32.\n(32 missing values generated)\n(32 missing values generated)\n(32 missing values generated)\n. forvalues i = 1/2 {\n  2. global trail \"$trail `i'\"\n  3. exit\n  4. }\n. global trail \"$trail inside\"\n. }\n. forvalues i = 1/2 {\n  2. global trail \"$trail `i'\"\n  3. exit\n  4. }\n. global trail \"$trail inside\"\n. }\n. forvalues i = 1/2 {\n  2. global trail \"$trail `i'\"\n  3. exit\n  4. }\n. global trail \"$trail inside\"\n. }\n. forvalues i = 1/2 {\n  2. global trail \"$trail `i'\"\n  3. exit\n  4. }\n. global trail \"$trail inside\"\n. }\n. forvalues i = 1/2 {\n  2. global trail \"$trail `i'\"\n  3. exit\n  4. }\n. global trail \"$trail inside\"\n. }\n",
+    "output_files": {},
+    "completed": true
+  }
+}

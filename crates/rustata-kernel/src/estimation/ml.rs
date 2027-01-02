@@ -10,9 +10,10 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use fixreg_core::sweeps::Waiting;
 use rustata_mata::linalg::QuadSum;
 use rustata_mata::opt_core::{
-    ConstraintSystem, EvalOutput, OptConfig, OptEvaluator, OptResult, SingularHMethod,
+    self, ConstraintSystem, EvalOutput, OptConfig, OptEvaluator, OptResult, SingularHMethod,
     TechniqueSchedule, optimize_derivative, sandwich_vce,
 };
 use rustata_mata::opt_numderiv::{EquationSteps, NO_DERIVATIVES, Stop};
@@ -27,10 +28,12 @@ use crate::estimation::factor::{
     FittedColumnSpec, FittedComponent, FittedDesignSpec, ParsedTermList, UnseenLevelPolicy,
     expand_design_matrix, parse_factor_varlist,
 };
+use crate::estimation::gram::MANY_COLUMNS;
 use crate::estimation::ml_common::{
     CLOSE, VceSpec, abbrev, chi2_tail, effective_n, parse_iterate, parse_vce, put, put_macros,
-    put_weight_macros, sym_invsym_pivoted, wald_invsym,
+    put_weight_macros, sweep_many_by_rows, sym_invsym_pivoted, wald_invsym,
 };
+use crate::estimation::ordered_products::{Cells, Products, Table};
 use crate::estimation::product_factor::doubt;
 use crate::estimation::result::{DisplayOptions, EstimationResult, PredictionLink};
 use crate::estimation::sample::{SampleRoleSpec, WeightKind, WeightSpec, build_estimation_sample};
@@ -38,6 +41,12 @@ use crate::runtime::expr::{eval_expr, eval_numeric_bound, parse_expr};
 use crate::session::{
     MatrixCell, SessionError, StataMatrix, StataMissing, StataScalar, StataSession,
 };
+
+mod predictors;
+pub(super) mod rows;
+
+use predictors::{Bases, Linear, Tiles};
+use rows::{Numbers, SampleRows, Tracker, for_each_value, set_column, set_double};
 
 // =============================================================================================
 // Public session state types
@@ -159,10 +168,10 @@ pub struct MlEquation {
     pub param_len: usize,
     /// Design matrix on kept sample rows (`n_kept x param_len`, row-major).
     #[serde(skip)]
-    pub design: Vec<f64>,
+    pub design: Arc<Vec<f64>>,
     /// Offset vector on kept sample rows (`n_kept`; `ln(exposure)` when `exposure()` is used).
     #[serde(skip)]
-    pub offset: Vec<f64>,
+    pub offset: Arc<Vec<f64>>,
     /// Whether this equation has at least one non-constant covariate (for `e(k_eq_model)`).
     pub has_covariates: bool,
 }
@@ -184,11 +193,11 @@ pub struct MlModelState {
     #[serde(skip)]
     pub in_range: Option<InRange>,
     #[serde(skip)]
-    pub kept_rows: Vec<usize>,
+    pub kept_rows: Arc<Vec<usize>>,
     #[serde(skip)]
     pub kept_mask: Vec<bool>,
     #[serde(skip)]
-    pub weights: Vec<f64>,
+    pub weights: Arc<Vec<f64>>,
     #[serde(skip)]
     pub weight_spec: Option<WeightSpec>,
     #[serde(default)]
@@ -271,16 +280,14 @@ pub struct MlModelState {
 /// so `mleval` / `mlsum` / `mlvecsum` / `mlmatsum` / `mlmatbysum` resolve equations & weights directly.
 #[derive(Debug, Clone)]
 pub struct MlActiveEval {
-    pub equations: Vec<MlEquation>,
+    equations: Arc<Vec<MlEquation>>,
+    tiles: Arc<Vec<Option<Tiles>>>,
     /// What `mleval` adds to each equation while `lf0` takes derivatives.
-    pub moves: Vec<f64>,
-    pub kept_rows: Vec<usize>,
-    pub weights: Vec<f64>,
-    pub n_total: usize,
-    pub samp_var: String,
-    /// Hidden per-row sample-position tag (`0..n_kept-1`) so sorting inside an evaluator keeps
-    /// `kept_rows`, `design`, `offset`, and `weights` 100% row-aligned.
-    pub rid_var: String,
+    moves: Vec<f64>,
+    /// Keeps the rows aligned with the designs, offsets and weights when an evaluator sorts the data.
+    tracker: Arc<Tracker>,
+    weights: Arc<Vec<f64>>,
+    bases: Bases,
 }
 
 /// Container stored on `StataSession` holding the active interactive `ml` model, the last posted
@@ -1195,8 +1202,8 @@ fn exec_ml_model_setup(
                 factor_levels: BTreeMap::new(),
                 param_start: param_cursor,
                 param_len: 1,
-                design: vec![1.0; n_kept],
-                offset,
+                design: Arc::new(vec![1.0; n_kept]),
+                offset: Arc::new(offset),
                 has_covariates: false,
             });
             param_cursor += 1;
@@ -1279,8 +1286,8 @@ fn exec_ml_model_setup(
             factor_levels: expanded.spec.factor_levels,
             param_start: param_cursor,
             param_len,
-            design,
-            offset,
+            design: Arc::new(design),
+            offset: Arc::new(offset),
             has_covariates,
         });
         param_cursor += param_len;
@@ -1335,9 +1342,9 @@ fn exec_ml_model_setup(
         stripes,
         if_expr,
         in_range,
-        kept_rows,
+        kept_rows: Arc::new(kept_rows),
         kept_mask,
-        weights,
+        weights: Arc::new(weights),
         weight_spec,
         n_eff,
         vce,
@@ -1485,43 +1492,90 @@ pub(crate) fn constraint_system(cns: &mut StataMatrix) -> Result<ConstraintSyste
     Ok(system)
 }
 
+/// The variance of coefficients of which some are held fixed.
+struct Beside {
+    /// The `k x k` variance, once the pivots have been subtracted.
+    left: Vec<f64>,
+    k: usize,
+    /// Its diagonal as it is now.
+    variances: Vec<f64>,
+    /// With many coefficients: fixed ones that `left` still has to take in.
+    pivots: Option<Waiting>,
+}
+
+impl Beside {
+    fn new(v: &[f64], k: usize, many: usize) -> Self {
+        // The pivots leave steps out whose factor is zero, which is the same for finite numbers only.
+        let can_wait = k >= many && v.iter().all(|x| x.is_finite());
+        Self {
+            left: v.to_vec(),
+            k,
+            variances: v.iter().step_by(k + 1).copied().collect(),
+            pivots: can_wait.then(|| Waiting::new(k)),
+        }
+    }
+
+    /// Holds the coefficient `j` fixed as well.
+    fn fix(&mut self, j: usize) {
+        let k = self.k;
+        let Some(pivots) = &mut self.pivots else {
+            let row = self.left[j * k..(j + 1) * k].to_vec();
+            for (i, cells) in self.left.chunks_mut(k).enumerate() {
+                let f = cells[j] / row[j];
+                for (cell, x) in cells.iter_mut().zip(&row) {
+                    *cell -= f * x;
+                }
+                self.variances[i] = cells[i];
+            }
+            return;
+        };
+        if pivots.is_full() {
+            pivots.subtract_from_matrix(&mut self.left, |_, _| ());
+        }
+        let mut row = self.left[j * k..(j + 1) * k].to_vec();
+        pivots.subtract_from_row(j, &mut row);
+        let mut factors: Vec<f64> = self.left[j..].iter().step_by(k).copied().collect();
+        pivots.subtract_from_column(j, 0, &mut factors);
+        for ((variance, f), x) in self.variances.iter_mut().zip(&mut factors).zip(&row) {
+            *f /= row[j];
+            *variance -= *f * x;
+        }
+        pivots.push(&row, &factors);
+    }
+}
+
 /// The coefficients `tested` that still vary with all others held fixed. Of those that depend on each
 /// other, the ones with the largest variance stay, as with the pivots of Stata's `invsym()`.
 pub(crate) fn free_beside_others(v: &[f64], k: usize, tested: &[usize]) -> Vec<usize> {
-    let var = |v: &[f64], j: usize| v[j * (k + 1)];
-    let varies = |left: &[f64], j: usize| {
-        let (rest, floor) = (var(left, j), (1e-9 * var(v, j)).max(1e-19));
+    free_beside(v, k, tested, MANY_COLUMNS)
+}
+
+/// [`free_beside_others`], where the pivots wait from `many` coefficients on.
+pub(super) fn free_beside(v: &[f64], k: usize, tested: &[usize], many: usize) -> Vec<usize> {
+    let varies = |left: &Beside, j: usize| {
+        let (rest, floor) = (left.variances[j], (1e-9 * v[j * (k + 1)]).max(1e-19));
         if rest > floor / CLOSE && rest < floor * CLOSE {
             doubt();
         }
         rest > floor
     };
-    let fix = |left: &mut [f64], j: usize| {
-        let row = left[j * k..(j + 1) * k].to_vec();
-        for cells in left.chunks_mut(k) {
-            let f = cells[j] / row[j];
-            for (cell, x) in cells.iter_mut().zip(&row) {
-                *cell -= f * x;
-            }
-        }
-    };
-    let mut left = v.to_vec();
+    let mut left = Beside::new(v, k, many);
     for j in (0..k).filter(|j| !tested.contains(j)) {
         if varies(&left, j) {
-            fix(&mut left, j);
+            left.fix(j);
         }
     }
     let mut open = tested.to_vec();
     let mut kept = Vec::new();
     loop {
         open.retain(|&j| varies(&left, j)); // not one that is fixed: its variance is 0
-        let most = open.iter().map(|&j| var(&left, j)).fold(0.0, f64::max);
+        let most = (open.iter().map(|&j| left.variances[j])).fold(0.0, f64::max);
         // Under a constraint such as `x + w = 1` two are the same up to rounding, and the last one stays
         let last = open
             .iter()
-            .rfind(|&&j| var(&left, j) >= (1.0 - 1e-9) * most);
+            .rfind(|&&j| left.variances[j] >= (1.0 - 1e-9) * most);
         let Some(&next) = last else { break };
-        fix(&mut left, next);
+        left.fix(next);
         kept.push(next);
     }
     kept
@@ -1892,14 +1946,14 @@ fn refresh_model_for_live_dataset(
     };
 
     for eq in &mut model.equations {
-        eq.offset = build_offset_vec(
+        eq.offset = Arc::new(build_offset_vec(
             session,
             &kept_rows,
             eq.offset_var.as_deref(),
             eq.exposure_var.as_deref(),
-        )?;
+        )?);
         if eq.is_freeparm {
-            eq.design = vec![1.0; n_kept];
+            eq.design = Arc::new(vec![1.0; n_kept]);
             continue;
         }
         let eq_design = FittedDesignSpec {
@@ -1910,19 +1964,20 @@ fn refresh_model_for_live_dataset(
             aliases: None,
             alias_snapshot: None,
         };
-        eq.design = vec![0.0; n_kept * eq.param_len];
+        let mut design = vec![0.0; n_kept * eq.param_len];
         let mut design_rows = eq_design.rows(session.dataset());
-        for (cells, &r) in eq.design.chunks_mut(eq.param_len).zip(&kept_rows) {
+        for (cells, &r) in design.chunks_mut(eq.param_len).zip(&kept_rows) {
             if let Some(row_vals) = design_rows.get(r)? {
                 for ((cell, &val), &omitted) in cells.iter_mut().zip(row_vals).zip(&eq.omitted) {
                     *cell = if omitted { 0.0 } else { val };
                 }
             }
         }
+        eq.design = Arc::new(design);
     }
-    model.kept_rows = kept_rows;
+    model.kept_rows = Arc::new(kept_rows);
     model.kept_mask = kept_mask;
-    model.weights = weights;
+    model.weights = Arc::new(weights);
     model.n_eff = n_eff;
     model.clusters = clusters;
     Ok(())
@@ -2029,66 +2084,14 @@ fn refresh_model_for_score_rows(
         kept_mask[r] = true;
     }
     for (e_idx, eq) in model.equations.iter_mut().enumerate() {
-        eq.design = std::mem::take(&mut per_eq_designs[e_idx]);
-        eq.offset = std::mem::take(&mut per_eq_offsets[e_idx]);
+        eq.design = Arc::new(std::mem::take(&mut per_eq_designs[e_idx]));
+        eq.offset = Arc::new(std::mem::take(&mut per_eq_offsets[e_idx]));
     }
-    model.kept_rows = valid_rows;
+    model.kept_rows = Arc::new(valid_rows);
     model.kept_mask = kept_mask;
-    model.weights = vec![1.0; n_kept];
+    model.weights = Arc::new(vec![1.0; n_kept]);
     model.n_eff = n_kept as f64;
     Ok(())
-}
-
-/// Resolve the live row indices for `0..n_kept` via the hidden `rid_var` tempvar so an evaluator
-/// that calls `sort` / `gsort` keeps `kept_rows` aligned with the moved observations.
-fn resolve_live_kept_rows(
-    session: &StataSession,
-    rid_var: &str,
-    cached: &[usize],
-) -> Result<Vec<usize>, SessionError> {
-    let n_kept = cached.len();
-    let n_total = session.dataset().n_obs();
-    let var = session.dataset().variable(rid_var).ok_or_else(|| {
-        SessionError::runtime(198, "evaluator altered ml sample tracking variable")
-    })?;
-    // Fast path: unchanged row order.
-    let mut in_place = true;
-    for (pos, &r) in cached.iter().enumerate() {
-        if r >= n_total {
-            in_place = false;
-            break;
-        }
-        match var.data().get_num(r) {
-            Some(StataNum::Finite(v)) if v == (pos as f64) => {}
-            _ => {
-                in_place = false;
-                break;
-            }
-        }
-    }
-    if in_place {
-        return Ok(cached.to_vec());
-    }
-    // Slow path: dataset was reordered; map each sample position `pos` to its live row index.
-    let mut live = vec![usize::MAX; n_kept];
-    for r in 0..n_total {
-        if let Some(StataNum::Finite(v)) = var.data().get_num(r)
-            && v >= 0.0
-            && v.fract() == 0.0
-        {
-            let pos = v as usize;
-            if pos < n_kept && live[pos] == usize::MAX {
-                live[pos] = r;
-            }
-        }
-    }
-    if live.contains(&usize::MAX) {
-        return Err(SessionError::runtime(
-            198,
-            "evaluator dropped or corrupted estimation sample observations",
-        ));
-    }
-    Ok(live)
 }
 
 // =============================================================================================
@@ -2101,6 +2104,8 @@ struct MlEvalHandle<'a, 'b> {
     model: MlModelState,
     samp_var: String,
     rid_var: String,
+    tracker: Arc<Tracker>,
+    tiles: Arc<Vec<Option<Tiles>>>,
     weight_var: Option<String>,
     lnf_name: String,
     theta_vars: Vec<String>,
@@ -2111,6 +2116,35 @@ struct MlEvalHandle<'a, 'b> {
     n_total: usize,
     eval_calls: usize,
     lf_steps: EquationSteps,
+    /// The predictors that an `lf` program got last.
+    thetas: Option<Thetas>,
+    /// The values of the observations in the last run of another program that has some.
+    obs_values: Option<Vec<f64>>,
+}
+
+/// The linear predictors of all equations.
+struct Thetas {
+    /// The point, if there is one.
+    b: Vec<f64>,
+    by_equation: Vec<Vec<f64>>,
+    /// The variables with them, where one was made for these rows.
+    columns: Vec<Option<(SampleRows, Arc<ColumnData>)>>,
+}
+
+impl Thetas {
+    fn new(b: &[f64], by_equation: Vec<Vec<f64>>) -> Self {
+        let (b, columns) = (b.to_vec(), vec![None; by_equation.len()]);
+        Self {
+            b,
+            by_equation,
+            columns,
+        }
+    }
+
+    fn are_at(&self, b: &[f64]) -> bool {
+        let same = |(x, y): (&f64, &f64)| x.to_bits() == y.to_bits();
+        self.b.len() == b.len() && self.b.iter().zip(b).all(same)
+    }
 }
 
 impl<'a, 'b> MlEvalHandle<'a, 'b> {
@@ -2140,7 +2174,7 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
         let weight_var = if model.weight_spec.is_some() {
             let wv = session.allocate_tempvar();
             let mut w_col = vec![StataNum::Finite(0.0); n_total];
-            for (&r, &w) in model.kept_rows.iter().zip(&model.weights) {
+            for (&r, &w) in model.kept_rows.iter().zip(&*model.weights) {
                 w_col[r] = StataNum::Finite(w);
             }
             add_or_replace_num_var(session, &wv, StataStorageType::Double, w_col)?;
@@ -2217,15 +2251,22 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
             session.set_global_macro(format!("ML_eq{}", idx + 1), eq.eq_name.clone());
         }
 
+        let threads = session.processors();
+        let tiles_of = |eq: &MlEquation| Tiles::of(&eq.design, eq.param_len, threads);
+        let tiles = Arc::new(model.equations.iter().map(tiles_of).collect::<Vec<_>>());
+        let rows = SampleRows::new(Arc::clone(&model.kept_rows));
+        let tracker = Arc::new(Tracker::new(rid_var.clone(), rows));
         // Push active evaluator context for `mleval` / `mlsum` / `mlvecsum` / `mlmatsum`.
+        let k_eq = model.equations.len();
+        // With one equation the same predictor is wanted twice for the moves of `lf0` only.
+        let is_kept = k_eq > 1 || model.method == MlMethod::Lf0;
         session.ml_store_mut().eval_ctx = Some(Arc::new(MlActiveEval {
-            equations: model.equations.clone(),
-            moves: vec![0.0; model.equations.len()],
-            kept_rows: model.kept_rows.clone(),
-            weights: model.weights.clone(),
-            n_total,
-            samp_var: samp_var.clone(),
-            rid_var: rid_var.clone(),
+            equations: Arc::new(model.equations.clone()),
+            tiles: Arc::clone(&tiles),
+            moves: vec![0.0; k_eq],
+            tracker: Arc::clone(&tracker),
+            weights: Arc::clone(&model.weights),
+            bases: Bases::new(if is_kept { k_eq } else { 0 }),
         }));
 
         Ok(Self {
@@ -2234,6 +2275,8 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
             model,
             samp_var,
             rid_var,
+            tracker,
+            tiles,
             weight_var,
             lnf_name,
             theta_vars,
@@ -2244,19 +2287,23 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
             n_total,
             eval_calls: 0,
             lf_steps: EquationSteps::default(),
+            thetas: None,
+            obs_values: None,
         })
     }
 
     /// Synchronize `model.kept_rows`, `n_total`, and `eval_ctx` in case the evaluator sorted or
     /// reordered observations during execution.
     fn sync_row_order(&mut self) -> Result<(), SessionError> {
-        let live = resolve_live_kept_rows(self.session, &self.rid_var, &self.model.kept_rows)?;
+        let live = self.tracker.now(self.session)?;
         self.n_total = self.session.dataset().n_obs();
-        self.model.kept_rows = live;
+        if live.is(self.tracker.last()) {
+            return Ok(());
+        }
+        self.model.kept_rows = Arc::clone(live.rows());
+        self.tracker = Arc::new(self.tracker.moved_to(live));
         if let Some(ctx) = self.session.ml_store_mut().eval_ctx.as_mut() {
-            let ctx = Arc::make_mut(ctx);
-            ctx.kept_rows = self.model.kept_rows.clone();
-            ctx.n_total = self.n_total;
+            Arc::make_mut(ctx).tracker = Arc::clone(&self.tracker);
         }
         Ok(())
     }
@@ -2286,48 +2333,81 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
 
     /// Compute linear predictors `theta[eq][obs]` for parameter vector `b`.
     fn compute_thetas(&self, b: &[f64]) -> Vec<Vec<f64>> {
-        let n_kept = self.model.kept_rows.len();
+        let threads = self.session.processors();
+        let of = |(eq, tiles): (&MlEquation, &Option<Tiles>)| {
+            let linear = Linear {
+                design: &eq.design,
+                tiles: tiles.as_ref(),
+                offset: &eq.offset,
+                b: &b[eq.param_start..eq.param_start + eq.param_len],
+            };
+            linear.values(threads)
+        };
         self.model
             .equations
             .iter()
-            .map(|eq| {
-                let b_eq = &b[eq.param_start..eq.param_start + eq.param_len];
-                let mut th = Vec::with_capacity(n_kept);
-                for i in 0..n_kept {
-                    let mut val = eq.offset[i];
-                    let row_off = i * eq.param_len;
-                    for (c, &bv) in b_eq.iter().enumerate().take(eq.param_len) {
-                        val += eq.design[row_off + c] * bv;
-                    }
-                    th.push(val);
-                }
-                th
-            })
+            .zip(&*self.tiles)
+            .map(of)
             .collect()
     }
 
-    /// Invoke an `lf` evaluator given explicit per-equation linear predictors `thetas` (`K x n_kept`),
+    /// The predictors at `b`: those of the last run if it was there.
+    fn thetas_at(&mut self, b: &[f64]) -> Thetas {
+        (self.thetas.take())
+            .filter(|last| last.are_at(b))
+            .unwrap_or_else(|| Thetas::new(b, self.compute_thetas(b)))
+    }
+
+    /// Invoke an `lf` evaluator with the linear predictors `thetas`, each moved by a number,
     /// returning per-observation `lnf_i` (`n_kept`) or `None` if any kept observation is missing.
-    fn invoke_lf(&mut self, thetas: &[Vec<f64>]) -> Result<Option<Vec<f64>>, SessionError> {
+    fn invoke_lf(
+        &mut self,
+        thetas: &mut Thetas,
+        by: &[f64],
+    ) -> Result<Option<Vec<f64>>, SessionError> {
         self.eval_calls += 1;
         self.sync_row_order()?;
-        let n_total = self.n_total;
+        let rows = self.tracker.last().clone();
+        let is_double = |session: &StataSession, name: &str| {
+            let var = session.dataset().variable(name);
+            var.is_some_and(|var| var.storage_type() == StataStorageType::Double)
+        };
         // Write theta tempvars on kept rows.
         for (eq_idx, tv) in self.theta_vars.iter().enumerate() {
-            let mut col = vec![StataNum::Missing(StataMissing::Dot); n_total];
-            for (&r, &val) in self.model.kept_rows.iter().zip(&thetas[eq_idx]) {
-                if val.is_finite() {
-                    col[r] = StataNum::Finite(val);
+            let (theta, by) = (&thetas.by_equation[eq_idx], by[eq_idx]);
+            if !is_double(self.session, tv) {
+                // The program changed the variable, which keeps its type then.
+                let mut col = vec![StataNum::Missing(StataMissing::Dot); self.n_total];
+                for (&r, &value) in rows.rows().iter().zip(theta) {
+                    if (value + by).is_finite() {
+                        col[r] = StataNum::Finite(value + by);
+                    }
                 }
+                replace_num_var(self.session, tv, col)?;
+                continue;
             }
-            replace_num_var(self.session, tv, col)?;
+            let moved = |start: usize, out: &mut [f64]| {
+                for (out, value) in out.iter_mut().zip(&theta[start..]) {
+                    *out = value + by;
+                }
+            };
+            if by != 0.0 || self.theta_vars.len() == 1 {
+                set_double(self.session, tv, &rows, 1, moved)?;
+                continue;
+            }
+            // While another equation moves, the program gets the same variable every time.
+            let known = &mut thetas.columns[eq_idx];
+            let column = match known {
+                Some((of, column)) if of.is(&rows) && column.len() == self.n_total => column,
+                _ => {
+                    let threads = self.session.processors();
+                    let column = rows::double_column(self.n_total, &rows, threads, 1, moved);
+                    &mut known.insert((rows.clone(), Arc::new(column))).1
+                }
+            };
+            set_column(self.session, tv, Arc::clone(column))?;
         }
-        // Reset lnf tempvar to missing.
-        replace_num_var(
-            self.session,
-            &self.lnf_name,
-            vec![StataNum::Missing(StataMissing::Dot); n_total],
-        )?;
+        self.reset_lnf()?;
 
         let cmd = format!(
             "{} {} {}",
@@ -2335,26 +2415,42 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
             self.lnf_name,
             self.theta_vars.join(" ")
         );
+        self.run_program(&cmd)?;
+        Ok(self.read_lnf())
+    }
+
+    /// Resets the variable `lnf` to missing.
+    fn reset_lnf(&mut self) -> Result<(), SessionError> {
+        let var = self.session.dataset().variable(&self.lnf_name);
+        if var.is_some_and(|var| var.storage_type() == StataStorageType::Double) {
+            let none = SampleRows::new(Arc::default());
+            return set_double(self.session, &self.lnf_name, &none, 1, |_, _| {});
+        }
+        let missing = vec![StataNum::Missing(StataMissing::Dot); self.n_total];
+        replace_num_var(self.session, &self.lnf_name, missing)
+    }
+
+    /// Runs the user's program, which may sort the data.
+    fn run_program(&mut self, cmd: &str) -> Result<(), SessionError> {
         let prev_out = self.session.output_enabled();
         if !self.model.trace {
             self.session.set_output_enabled(false);
         }
-        let call_res = (self.run)(self.session, &cmd);
+        let call_res = (self.run)(self.session, cmd);
         self.session.set_output_enabled(prev_out);
         call_res?;
-        self.sync_row_order()?;
+        self.sync_row_order()
+    }
 
-        let Some(var) = self.session.dataset().variable(&self.lnf_name) else {
-            return Ok(None);
-        };
-        let mut vals = Vec::with_capacity(self.model.kept_rows.len());
-        for &r in &self.model.kept_rows {
-            match var.data().get_num(r) {
-                Some(StataNum::Finite(v)) if v.is_finite() => vals.push(v),
-                _ => return Ok(None),
-            }
-        }
-        Ok(Some(vals))
+    /// The variable `lnf` in the sample, unless a value is missing.
+    fn read_lnf(&self) -> Option<Vec<f64>> {
+        self.read_var(&self.lnf_name)
+    }
+
+    fn read_var(&self, name: &str) -> Option<Vec<f64>> {
+        let var = self.session.dataset().variable(name)?;
+        let threads = self.session.processors();
+        self.tracker.last().read(var.data(), threads)
     }
 
     /// Whether the derivatives are those by the equations, see [`Self::eval_lf`].
@@ -2367,12 +2463,11 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
     fn eval_moved(
         &mut self,
         b: &[f64],
-        thetas: &[Vec<f64>],
+        thetas: &mut Thetas,
         by: &[f64],
     ) -> Result<Option<Vec<f64>>, SessionError> {
         if self.model.method.is_lf_simple() {
-            let moved = |(t, d): (&Vec<f64>, &f64)| t.iter().map(|x| x + d).collect();
-            return self.invoke_lf(&thetas.iter().zip(by).map(moved).collect::<Vec<_>>());
+            return self.invoke_lf(thetas, by);
         }
         let set = |handle: &mut Self, by: Vec<f64>| {
             if let Some(ctx) = handle.session.ml_store_mut().eval_ctx.as_mut() {
@@ -2398,10 +2493,10 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
         let Some(lnf0) = self.eval_obs_values(b)? else {
             return Ok(out);
         };
-        let weights = self.model.weights.clone();
+        let weights = Arc::clone(&self.model.weights);
         let total = |lnf: &[f64]| {
             let mut sum = QuadSum::default();
-            for (&l, &w) in lnf.iter().zip(&weights) {
+            for (&l, &w) in lnf.iter().zip(&*weights) {
                 sum.add(w * l);
             }
             sum.value()
@@ -2411,12 +2506,15 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
             return Ok(out);
         }
         let n_eff: f64 = weights.iter().sum();
-        let thetas = self.compute_thetas(b);
-        let means: Vec<f64> = thetas.iter().map(|t| total(t) / n_eff).collect();
+        let mut thetas = self.thetas_at(b);
+        let means: Vec<f64> = (thetas.by_equation.iter())
+            .map(|t| total(t) / n_eff)
+            .collect();
         let mut steps = std::mem::take(&mut self.lf_steps);
-        let run = |by: &[f64]| self.eval_moved(b, &thetas, by);
+        let run = |by: &[f64]| self.eval_moved(b, &mut thetas, by);
         let found = steps.derivatives(&means, &lnf0, todo >= 2, run, total);
         self.lf_steps = steps;
+        self.thetas = Some(thetas);
         let found = found.map_err(|stop| match stop {
             Stop::Eval(e) => e,
             Stop::Flat => SessionError::runtime(430, NO_DERIVATIVES),
@@ -2430,11 +2528,15 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
         let mut scores = vec![0.0; n_kept * k_total];
         let mut grad = vec![0.0; k_total];
         for (eq, slopes) in self.model.equations.iter().zip(&found.slopes) {
-            for (i, &slope) in slopes.iter().enumerate() {
-                for c in 0..eq.param_len {
-                    let score = slope * eq.design[i * eq.param_len + c];
-                    scores[i * k_total + eq.param_start + c] = score;
-                    grad[eq.param_start + c] += weights[i] * score;
+            let of_equation = eq.param_start..eq.param_start + eq.param_len;
+            let grad = &mut grad[of_equation.clone()];
+            let rows = slopes.iter().zip(&*weights);
+            let rows = rows.zip(eq.design.chunks_exact(eq.param_len));
+            for (((slope, w), x), scores) in rows.zip(scores.chunks_exact_mut(k_total)) {
+                let scores = &mut scores[of_equation.clone()];
+                for ((x, score), sum) in x.iter().zip(scores).zip(&mut *grad) {
+                    *score = slope * x;
+                    *sum += w * *score;
                 }
             }
         }
@@ -2447,16 +2549,15 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
             let mut hess = vec![0.0; k_total * k_total];
             for (e1, e2, curves) in &found.curves {
                 let (eq1, eq2) = (&self.model.equations[*e1], &self.model.equations[*e2]);
-                for (i, curve) in curves.iter().enumerate() {
-                    let x2 = &eq2.design[i * eq2.param_len..(i + 1) * eq2.param_len];
-                    for a in 0..eq1.param_len {
-                        let xa = weights[i] * curve * eq1.design[i * eq1.param_len + a];
-                        let row = (eq1.param_start + a) * k_total + eq2.param_start;
-                        for (h, x) in hess[row..].iter_mut().zip(x2) {
-                            *h += xa * x;
-                        }
-                    }
+                let first = eq1.param_start * k_total + eq2.param_start;
+                Products {
+                    rows: curves.len(),
+                    x: Table::rows(&eq1.design, eq1.param_len),
+                    f: |i: usize| weights[i] * curves[i],
+                    y: Table::rows(&eq2.design, eq2.param_len),
+                    cells: Cells::All,
                 }
+                .add_to(&mut hess[first..], k_total, self.session.processors());
             }
             for r in 0..k_total {
                 for c in 0..r {
@@ -2471,6 +2572,7 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
     /// Evaluate `d0`/`d1`/`d2`/`lf0`/`lf1`/`lf2`/`gf0`/`gf1`/`gf2` evaluator at `b`.
     fn eval_general(&mut self, b: &[f64], todo: u8) -> Result<EvalOutput, SessionError> {
         self.eval_calls += 1;
+        self.obs_values = None;
         let k_total = self.model.stripes.len();
         let n_kept = self.model.kept_rows.len();
 
@@ -2491,11 +2593,7 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
 
         // Initialize `lnf`, `g`, `H`.
         if self.model.method.is_obs_level() {
-            replace_num_var(
-                self.session,
-                &self.lnf_name,
-                vec![StataNum::Missing(StataMissing::Dot); self.n_total],
-            )?;
+            self.reset_lnf()?;
         } else {
             self.session
                 .set_scalar(&self.lnf_name, StataScalar::Missing(StataMissing::Dot));
@@ -2545,18 +2643,11 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
             cmd.push_str(name);
         }
 
-        let prev_out = self.session.output_enabled();
-        if !self.model.trace {
-            self.session.set_output_enabled(false);
-        }
-        let call_res = (self.run)(self.session, &cmd);
-        self.session.set_output_enabled(prev_out);
-        call_res?;
-        self.sync_row_order()?;
+        self.run_program(&cmd)?;
 
         // Read scalar or summed observation-level log-likelihood.
         let value = if self.model.method.is_obs_level() {
-            let Some(var) = self.session.dataset().variable(&self.lnf_name) else {
+            if self.session.dataset().variable(&self.lnf_name).is_none() {
                 return Ok(EvalOutput {
                     value: None,
                     grad: None,
@@ -2564,19 +2655,15 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
                     scores: None,
                     opg: None,
                 });
-            };
-            let mut sum = QuadSum::default();
-            let mut ok = true;
-            for (&r, &w) in self.model.kept_rows.iter().zip(&self.model.weights) {
-                match var.data().get_num(r) {
-                    Some(StataNum::Finite(v)) if v.is_finite() => sum.add(w * v),
-                    _ => {
-                        ok = false;
-                        break;
-                    }
-                }
             }
-            ok.then_some(sum.value())
+            self.obs_values = self.read_lnf();
+            self.obs_values.as_ref().map(|values| {
+                let mut sum = QuadSum::default();
+                for (v, w) in values.iter().zip(&*self.model.weights) {
+                    sum.add(w * v);
+                }
+                sum.value()
+            })
         } else {
             match self.session.scalar(&self.lnf_name) {
                 Some(StataScalar::Float(v)) if v.is_finite() => Some(*v),
@@ -2593,31 +2680,21 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
                 let mut g = vec![0.0; k_total];
                 let mut ok = true;
                 for (eq_idx, gv) in self.g_vars.iter().enumerate() {
-                    let Some(var) = self.session.dataset().variable(gv) else {
+                    let Some(values) = self.read_var(gv) else {
                         ok = false;
                         break;
                     };
                     let eq = &self.model.equations[eq_idx];
-                    for (i, &r) in self.model.kept_rows.iter().enumerate() {
-                        match var.data().get_num(r) {
-                            Some(StataNum::Finite(s_eq)) if s_eq.is_finite() => {
-                                let wi = self.model.weights[i];
-                                let x_base = i * eq.param_len;
-                                for c in 0..eq.param_len {
-                                    let p_idx = eq.param_start + c;
-                                    let sp = s_eq * eq.design[x_base + c];
-                                    sc[i * k_total + p_idx] = sp;
-                                    g[p_idx] += wi * sp;
-                                }
-                            }
-                            _ => {
-                                ok = false;
-                                break;
-                            }
+                    let of_equation = eq.param_start..eq.param_start + eq.param_len;
+                    let g = &mut g[of_equation.clone()];
+                    let rows = values.iter().zip(&*self.model.weights);
+                    let rows = rows.zip(eq.design.chunks_exact(eq.param_len));
+                    for (((s_eq, wi), x), sc) in rows.zip(sc.chunks_exact_mut(k_total)) {
+                        let sc = &mut sc[of_equation.clone()];
+                        for ((x, sp), g) in x.iter().zip(sc).zip(&mut *g) {
+                            *sp = s_eq * x;
+                            *g += wi * *sp;
                         }
-                    }
-                    if !ok {
-                        break;
                     }
                 }
                 if ok {
@@ -2690,8 +2767,12 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
         let n_kept = self.model.kept_rows.len();
         let k_eq = self.model.equations.len();
         if self.model.method.is_lf_simple() {
+            let still = vec![0.0; k_eq];
             let thetas = self.compute_thetas(b);
-            let Some(lnf0) = self.invoke_lf(&thetas)? else {
+            let mut invoke_lf = |thetas: &[Vec<f64>]| {
+                self.invoke_lf(&mut Thetas::new(&[], thetas.to_vec()), &still)
+            };
+            let Some(lnf0) = invoke_lf(&thetas)? else {
                 return Err(SessionError::runtime(
                     1400,
                     "could not evaluate log-likelihood for scores",
@@ -2709,8 +2790,8 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
                     th_p[eq][i] += steps[i];
                     th_m[eq][i] -= steps[i];
                 }
-                let fp = self.invoke_lf(&th_p)?;
-                let fm = self.invoke_lf(&th_m)?;
+                let fp = invoke_lf(&th_p)?;
+                let fm = invoke_lf(&th_m)?;
                 let mut sc = vec![0.0; n_kept];
                 for i in 0..n_kept {
                     let h = steps[i];
@@ -2737,7 +2818,7 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
                     .variable(gv)
                     .ok_or_else(|| SessionError::runtime(111, "score variable missing"))?;
                 let mut sc = Vec::with_capacity(n_kept);
-                for &r in &self.model.kept_rows {
+                for &r in &*self.model.kept_rows {
                     match var.data().get_num(r) {
                         Some(StataNum::Finite(v)) => sc.push(v),
                         _ => sc.push(f64::NAN),
@@ -2760,28 +2841,25 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
             let mut out = Vec::with_capacity(k_eq);
             for (eq_idx, theta_eq) in thetas.iter().enumerate().take(k_eq) {
                 let steps: Vec<f64> = theta_eq.iter().map(|&t| 1e-5 * t.abs().max(1.0)).collect();
-                let orig_offset = self.model.equations[eq_idx].offset.clone();
+                let orig_offset = Arc::clone(&self.model.equations[eq_idx].offset);
 
-                let mut off_p = orig_offset.clone();
-                let mut off_m = orig_offset.clone();
+                let mut off_p = orig_offset.to_vec();
+                let mut off_m = orig_offset.to_vec();
                 for i in 0..n_kept {
                     off_p[i] += steps[i];
                     off_m[i] -= steps[i];
                 }
-                if let Some(ctx) = self.session.ml_store_mut().eval_ctx.as_mut() {
-                    let ctx = Arc::make_mut(ctx);
-                    ctx.equations[eq_idx].offset = off_p;
-                }
+                let set_offset = |handle: &mut Self, offset: Arc<Vec<f64>>| {
+                    if let Some(ctx) = handle.session.ml_store_mut().eval_ctx.as_mut() {
+                        let ctx = Arc::make_mut(ctx);
+                        Arc::make_mut(&mut ctx.equations)[eq_idx].offset = offset;
+                    }
+                };
+                set_offset(self, Arc::new(off_p));
                 let vp = self.eval_obs_values_general(b)?;
-                if let Some(ctx) = self.session.ml_store_mut().eval_ctx.as_mut() {
-                    let ctx = Arc::make_mut(ctx);
-                    ctx.equations[eq_idx].offset = off_m;
-                }
+                set_offset(self, Arc::new(off_m));
                 let vm = self.eval_obs_values_general(b)?;
-                if let Some(ctx) = self.session.ml_store_mut().eval_ctx.as_mut() {
-                    let ctx = Arc::make_mut(ctx);
-                    ctx.equations[eq_idx].offset = orig_offset;
-                }
+                set_offset(self, orig_offset);
 
                 let offset_had_effect = match (&vp, &vm) {
                     (Some(p), Some(m)) => p.iter().zip(m).any(|(a, b)| (a - b).abs() > 0.0),
@@ -2844,21 +2922,8 @@ impl<'a, 'b> MlEvalHandle<'a, 'b> {
         if !self.model.method.is_obs_level() {
             return Ok(None);
         }
-        let out = self.eval_general(b, 0)?;
-        if out.value.is_none() {
-            return Ok(None);
-        }
-        let Some(var) = self.session.dataset().variable(&self.lnf_name) else {
-            return Ok(None);
-        };
-        let mut vals = Vec::with_capacity(self.model.kept_rows.len());
-        for &r in &self.model.kept_rows {
-            match var.data().get_num(r) {
-                Some(StataNum::Finite(v)) if v.is_finite() => vals.push(v),
-                _ => return Ok(None),
-            }
-        }
-        Ok(Some(vals))
+        self.eval_general(b, 0)?;
+        Ok(self.obs_values.take())
     }
 }
 
@@ -2881,8 +2946,11 @@ impl OptEvaluator<SessionError> for MlEvalHandle<'_, '_> {
 
     fn eval_obs_values(&mut self, b: &[f64]) -> Result<Option<Vec<f64>>, SessionError> {
         if self.model.method.is_lf_simple() {
-            let thetas = self.compute_thetas(b);
-            self.invoke_lf(&thetas)
+            let mut thetas = self.thetas_at(b);
+            let still = vec![0.0; thetas.by_equation.len()];
+            let values = self.invoke_lf(&mut thetas, &still);
+            self.thetas = Some(thetas);
+            values
         } else {
             self.eval_obs_values_general(b)
         }
@@ -2896,23 +2964,21 @@ impl OptEvaluator<SessionError> for MlEvalHandle<'_, '_> {
             .weight_spec
             .as_ref()
             .is_some_and(|w| w.kind == WeightKind::Frequency);
-        for i in 0..n_obs {
-            let wi = self.model.weights.get(i).copied().unwrap_or(1.0);
-            let ci = if self.model.weight_spec.is_none() {
-                1.0
-            } else if is_fw {
-                wi
-            } else {
-                wi * wi
-            };
-            let row = &scores[i * k..(i + 1) * k];
-            for a in 0..k {
-                let f = ci * row[a];
-                for c in 0..k {
-                    opg[a * k + c] += f * row[c];
-                }
-            }
+        let has_weights = self.model.weight_spec.is_some();
+        let weights = &*self.model.weights;
+        let weight = |i: usize| match weights.get(i) {
+            Some(&w) if is_fw => w,
+            Some(&w) if has_weights => w * w,
+            _ => 1.0,
+        };
+        Products {
+            rows: n_obs,
+            x: Table::rows(scores, k),
+            f: weight,
+            y: Table::rows(scores, k),
+            cells: Cells::All,
         }
+        .add_to(&mut opg, k, self.session.processors());
         opg
     }
 
@@ -3490,6 +3556,7 @@ fn exec_ml_maximize_inner(
         nrtol: model.nrtol,
         ignore_nrtol: model.ignore_nrtol,
         constraints: constraint_sys,
+        sweeps: sweep_many_by_rows,
     };
 
     let mut b0 = model.init_b.clone();
@@ -3514,11 +3581,11 @@ fn exec_ml_maximize_inner(
     };
     // Write `score()` variables if requested (using handle's synchronized live kept_rows) and
     // synchronize `model.kept_rows`/`kept_mask` so `e(sample)` reflects any evaluator-side sort.
-    let live_kept_rows = handle.model.kept_rows.clone();
+    let live_kept_rows = Arc::clone(&handle.model.kept_rows);
     handle.cleanup();
     let n_post = session.dataset().n_obs();
     let mut live_kept_mask = vec![false; n_post];
-    for &r in &live_kept_rows {
+    for &r in &*live_kept_rows {
         if r < n_post {
             live_kept_mask[r] = true;
         }
@@ -3810,7 +3877,7 @@ fn compute_ml_vce(model: &MlModelState, res: &OptResult) -> Result<VceOutcome, S
                 None,
                 model.n_eff,
             );
-            let (_, rk) = rustata_mata::opt_core::sym_invsym_pivoted(&v_rob, k);
+            let (_, rk) = opt_core::sym_invsym_pivoted(&v_rob, k, sweep_many_by_rows);
             Ok((v_rob, Some(res.v_oim.clone()), rk, Some("Robust")))
         }
         VceSpec::Cluster(_) => {
@@ -3831,7 +3898,7 @@ fn compute_ml_vce(model: &MlModelState, res: &OptResult) -> Result<VceOutcome, S
                 cl_ref,
                 model.n_eff,
             );
-            let (_, rk) = rustata_mata::opt_core::sym_invsym_pivoted(&v_cl, k);
+            let (_, rk) = opt_core::sym_invsym_pivoted(&v_cl, k, sweep_many_by_rows);
             Ok((v_cl, Some(res.v_oim.clone()), rk, Some("Robust")))
         }
     }
@@ -3978,7 +4045,7 @@ fn exec_ml_score(
 
         let mut handle = MlEvalHandle::new(session, run, model.clone())?;
         let eq_scores = handle.compute_equation_scores(&b);
-        let live_kept_rows = handle.model.kept_rows.clone();
+        let live_kept_rows = Arc::clone(&handle.model.kept_rows);
         handle.cleanup();
         let eq_scores = eq_scores?;
 
@@ -4319,7 +4386,6 @@ pub fn exec_mleval(session: &mut StataSession, rest: &str) -> Result<(), Session
     }
     let b_mat = session
         .matrix(b_name)
-        .cloned()
         .ok_or_else(|| SessionError::runtime(111, format!("matrix {b_name} not found")))?;
     let (eq, moved) = (&ctx.equations[eq_num - 1], ctx.moves[eq_num - 1]);
     let mut b_eq = Vec::with_capacity(eq.param_len);
@@ -4345,21 +4411,15 @@ pub fn exec_mleval(session: &mut StataSession, rest: &str) -> Result<(), Session
         return Ok(());
     }
 
-    let live_kept = resolve_live_kept_rows(session, &ctx.rid_var, &ctx.kept_rows)?;
-    let n_total = session.dataset().n_obs();
-    let mut col = vec![StataNum::Missing(StataMissing::Dot); n_total];
-    for (i, &r) in live_kept.iter().enumerate() {
-        let mut xb = eq.offset[i];
-        let row_base = i * eq.param_len;
-        for (c, &bv) in b_eq.iter().enumerate().take(eq.param_len) {
-            xb += eq.design[row_base + c] * bv;
-        }
-        xb += moved;
-        if xb.is_finite() {
-            col[r] = StataNum::Finite(xb);
-        }
-    }
-    add_or_replace_num_var(session, target, StataStorageType::Double, col)
+    let rows = ctx.tracker.now(session)?;
+    let linear = Linear {
+        design: &eq.design,
+        tiles: ctx.tiles[eq_num - 1].as_ref(),
+        offset: &eq.offset,
+        b: &b_eq,
+    };
+    let equation = (eq_num - 1, linear, &eq.offset);
+    (ctx.bases).set(session, target, &rows, equation, moved)
 }
 
 /// `mlsum scalar = exp [if cond] [, [no]weight]`
@@ -4390,32 +4450,14 @@ pub fn exec_mlsum(session: &mut StataSession, rest: &str) -> Result<(), SessionE
         return Err(SessionError::syntax("mlsum requires scalar name"));
     }
     let (exp_str, if_expr, _) = extract_if_in(rhs_all.trim())?;
-    let vals = eval_expr_column(session, exp_str.trim())?;
-    let cond = match if_expr {
-        Some(e) => Some(eval_expr_column(session, &e)?),
-        None => None,
-    };
+    let vals = Numbers::parse(session, exp_str.trim())?;
+    let cond = if_expr.map(|e| Numbers::parse(session, &e)).transpose()?;
 
-    let live_kept = resolve_live_kept_rows(session, &ctx.rid_var, &ctx.kept_rows)?;
+    let rows = ctx.tracker.now(session)?;
     let mut sum = QuadSum::default(); // like Stata: d0 methods divide its rounding by tiny squared steps
-    let mut missing = false;
-    for (i, &r) in live_kept.iter().enumerate() {
-        if let Some(ref c) = cond {
-            match c.get(r) {
-                Some(StataNum::Finite(v)) if *v != 0.0 => {}
-                _ => continue,
-            }
-        }
-        match vals.get(r) {
-            Some(StataNum::Finite(v)) if v.is_finite() => {
-                sum.add(if weighted { ctx.weights[i] * v } else { *v })
-            }
-            _ => {
-                missing = true;
-                break;
-            }
-        }
-    }
+    let missing = !for_each_value(session, &rows, &vals, cond.as_ref(), |i, v| {
+        sum.add(if weighted { ctx.weights[i] * v } else { v });
+    });
     let sum = sum.value();
     session.set_scalar(
         target,
@@ -4461,35 +4503,19 @@ pub fn exec_mlvecsum(session: &mut StataSession, rest: &str) -> Result<(), Sessi
     let lnf_scalar = lhs_toks[0];
     let mat_name = lhs_toks[1];
     let (exp_str, if_expr, _) = extract_if_in(rhs_all.trim())?;
-    let vals = eval_expr_column(session, exp_str.trim())?;
-    let cond = match if_expr {
-        Some(e) => Some(eval_expr_column(session, &e)?),
-        None => None,
-    };
+    let vals = Numbers::parse(session, exp_str.trim())?;
+    let cond = if_expr.map(|e| Numbers::parse(session, &e)).transpose()?;
 
     let eq = &ctx.equations[eq_num - 1];
     let mut g = vec![0.0; eq.param_len];
-    let live_kept = resolve_live_kept_rows(session, &ctx.rid_var, &ctx.kept_rows)?;
-    let mut missing = false;
-    for (i, &r) in live_kept.iter().enumerate() {
-        if let Some(ref c) = cond {
-            match c.get(r) {
-                Some(StataNum::Finite(v)) if *v != 0.0 => {}
-                _ => continue,
-            }
+    let rows = ctx.tracker.now(session)?;
+    let missing = !for_each_value(session, &rows, &vals, cond.as_ref(), |i, v| {
+        let v = v * ctx.weights[i];
+        let x = &eq.design[i * eq.param_len..(i + 1) * eq.param_len];
+        for (g, x) in g.iter_mut().zip(x) {
+            *g += v * x;
         }
-        let v = match vals.get(r) {
-            Some(StataNum::Finite(x)) if x.is_finite() => x * ctx.weights[i],
-            _ => {
-                missing = true;
-                break;
-            }
-        };
-        let row_base = i * eq.param_len;
-        for (c, gv) in g.iter_mut().enumerate().take(eq.param_len) {
-            *gv += v * eq.design[row_base + c];
-        }
-    }
+    });
 
     if missing {
         session.set_scalar(lnf_scalar, StataScalar::Missing(StataMissing::Dot));
@@ -4564,39 +4590,43 @@ pub fn exec_mlmatsum(session: &mut StataSession, rest: &str) -> Result<(), Sessi
     let lnf_scalar = lhs_toks[0];
     let mat_name = lhs_toks[1];
     let (exp_str, if_expr, _) = extract_if_in(rhs_all.trim())?;
-    let vals = eval_expr_column(session, exp_str.trim())?;
-    let cond = match if_expr {
-        Some(e) => Some(eval_expr_column(session, &e)?),
-        None => None,
-    };
+    let vals = Numbers::parse(session, exp_str.trim())?;
+    let cond = if_expr.map(|e| Numbers::parse(session, &e)).transpose()?;
 
     let eq1 = &ctx.equations[eq1_num - 1];
     let eq2 = &ctx.equations[eq2_num - 1];
     let p1 = eq1.param_len;
     let p2 = eq2.param_len;
-    let live_kept = resolve_live_kept_rows(session, &ctx.rid_var, &ctx.kept_rows)?;
+    let rows = ctx.tracker.now(session)?;
     let mut h = vec![0.0; p1 * p2];
-    let mut missing = false;
-    for (i, &r) in live_kept.iter().enumerate() {
-        if let Some(ref c) = cond {
-            match c.get(r) {
-                Some(StataNum::Finite(v)) if *v != 0.0 => {}
-                _ => continue,
-            }
+    // The observations that count, and their factors.
+    let mut taken = Vec::new();
+    let mut factors = Vec::with_capacity(rows.len());
+    let missing = !for_each_value(session, &rows, &vals, cond.as_ref(), |i, v| {
+        if cond.is_some() {
+            taken.push(i);
         }
-        let v = match vals.get(r) {
-            Some(StataNum::Finite(x)) if x.is_finite() => x * ctx.weights[i],
-            _ => {
-                missing = true;
-                break;
-            }
-        };
-        let x1_base = i * p1;
-        let x2_base = i * p2;
-        for a in 0..p1 {
-            let xa = v * eq1.design[x1_base + a];
-            for c in 0..p2 {
-                h[a * p2 + c] += xa * eq2.design[x2_base + c];
+        factors.push(v * ctx.weights[i]);
+    });
+    if missing {
+        // No cell will have a value.
+    } else if cond.is_none() {
+        Products {
+            rows: factors.len(),
+            x: Table::rows(&eq1.design, p1),
+            f: |i: usize| factors[i],
+            y: Table::rows(&eq2.design, p2),
+            cells: Cells::All,
+        }
+        .add_to(&mut h, p2, session.processors());
+    } else {
+        for (&i, v) in taken.iter().zip(&factors) {
+            let x2 = &eq2.design[i * p2..(i + 1) * p2];
+            for (x1, h) in eq1.design[i * p1..].iter().zip(h.chunks_exact_mut(p2)) {
+                let xa = v * x1;
+                for (h, x2) in h.iter_mut().zip(x2) {
+                    *h += xa * x2;
+                }
             }
         }
     }
@@ -4697,12 +4727,12 @@ pub fn exec_mlmatbysum(session: &mut StataSession, rest: &str) -> Result<(), Ses
     let p1 = eq1.param_len;
     let p2 = eq2.param_len;
 
-    let live_kept = resolve_live_kept_rows(session, &ctx.rid_var, &ctx.kept_rows)?;
+    let rows = ctx.tracker.now(session)?;
 
     // Group rows by `by_name`, accumulating `(sum w_i*a_i, sum b_i*X1_i, sum c_i*X2_i)`.
     let mut groups: BTreeMap<String, (f64, Vec<f64>, Vec<f64>)> = BTreeMap::new();
     let mut missing = false;
-    for (i, &r) in live_kept.iter().enumerate() {
+    for (i, &r) in rows.rows().iter().enumerate() {
         if let Some(ref c) = cond {
             match c.get(r) {
                 Some(StataNum::Finite(v)) if *v != 0.0 => {}

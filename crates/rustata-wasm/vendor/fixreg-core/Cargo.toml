@@ -12,6 +12,7 @@ name = "fixreg-core"
 # - fixest's and pyfixest's collinearity, separation and lag conventions (with
 #   `GlmConvention::Fixest` and `Session::glm_separation`), Stock-Yogo critical values, and
 #   helpers only these parts called
+# Added: `sweeps`, which takes many pivots in one pass over a large matrix, with the same bits.
 # Take a removed part back from that commit, not from a newer one.
 description = "High-dimensional fixed-effects OLS, IV, Poisson and logit estimation (wasm32 patch of leoliu0/fixreg 0a69299)"
 version = "0.5.1"

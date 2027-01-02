@@ -12,5 +12,6 @@ mod mata_parallel_parity;
 mod mata_parity;
 mod mata_t00a_probes;
 mod mata_v2_parity;
+mod pointers_and_all_variables;
 mod view_rows_and_swaps;
 mod w3b_review_regressions;

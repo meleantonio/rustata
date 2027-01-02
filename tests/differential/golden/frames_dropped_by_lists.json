@@ -1,0 +1,304 @@
+{
+  "schema_version": 1,
+  "case_id": "frames_dropped_by_lists",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 67,
+      "variables": [
+        {
+          "name": "v1",
+          "storage_type": {
+            "kind": "str",
+            "width": 66
+          },
+          "label": null,
+          "display_format": "%66s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "frame drop a b: 0 in default of default"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop a nosuch: 0 in default of default b"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop nosuch a: 0 in default of default b"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop a default: 119 in default of default a b"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop a a: 0 in default of default b"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop a*: 0 in default of default b"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop _all: 111 in default of default a b"
+            },
+            {
+              "kind": "str",
+              "value": "frames drop a b: 0 in default of default"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop a, replace: 101 in default of default a b"
+            },
+            {
+              "kind": "str",
+              "value": "frame copy default default: 110 in default of default a b"
+            },
+            {
+              "kind": "str",
+              "value": "frame copy default default, replace: 110 in default of default a b"
+            },
+            {
+              "kind": "str",
+              "value": "frame rename a a: 110 in default of default a b"
+            },
+            {
+              "kind": "str",
+              "value": "frame copy a a, replace: 110 in default of default a b"
+            },
+            {
+              "kind": "str",
+              "value": "frame copy a b, replace: 0 in default of default a b"
+            },
+            {
+              "kind": "str",
+              "value": "frame copy b default, replace: 0 in default of default a b"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop d*: 119 in default of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop a d*: 119 in default of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop *: 119 in default of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop a?: 0 in default of default a b"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop a-b: 111 in default of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop a x*: 0 in default of default b a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop x*: 111 in default of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop x* y: 111 in default of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop A: 111 in default of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop a b c: 0 in default of default a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop a,: 101 in default of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop a if 1: 101 in default of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop a in 1: 101 in default of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop b a1 a: 0 in default of default"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop _all a: 0 in default of default b a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop 1a: 111 in default of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop a 1a: 0 in default of default b a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop a b,: 101 in default of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop (a b): 111 in default of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop a,b: 101 in default of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop ~a: 111 in default of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop default b: 0 in a of a a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop a*: 119 in a of a a1"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop a1: 0 in a of a"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop default: 119 in default of default"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop nosuch: 111 in default of default"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop: 198 in default of default"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop default: 119 in default of default b"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop nosuch default: 119 in default of default b"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop b default: 119 in default of default b"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop b: 0 in default of default"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop b: 119 in b of default b"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop default: 0 in b of b"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop default: 111 in b of b"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop b: 119 in b of b"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop b: 119 in b of b"
+            },
+            {
+              "kind": "str",
+              "value": "frame rename b b: 110 in b of b"
+            },
+            {
+              "kind": "str",
+              "value": "frame rename b c: 0 in c of c"
+            },
+            {
+              "kind": "str",
+              "value": "frame rename nosuch d: 111 in c of c"
+            },
+            {
+              "kind": "str",
+              "value": "frame create c: 110 in c of c"
+            },
+            {
+              "kind": "str",
+              "value": "frame change nosuch: 111 in c of c"
+            },
+            {
+              "kind": "str",
+              "value": "frame copy nosuch d: 111 in c of c"
+            },
+            {
+              "kind": "str",
+              "value": "frame copy c d: 0 in c of c d"
+            },
+            {
+              "kind": "str",
+              "value": "frame copy c d: 110 in c of c d"
+            },
+            {
+              "kind": "str",
+              "value": "frame copy c d, replace: 0 in c of c d"
+            },
+            {
+              "kind": "str",
+              "value": "frame copy c c, replace: 110 in c of c d"
+            },
+            {
+              "kind": "str",
+              "value": "frame copy c c: 110 in c of c d"
+            },
+            {
+              "kind": "str",
+              "value": "frame rename c d: 110 in c of c d"
+            },
+            {
+              "kind": "str",
+              "value": "frames drop c: 119 in c of c d"
+            },
+            {
+              "kind": "str",
+              "value": "frames drop _all: 111 in c of c d"
+            },
+            {
+              "kind": "str",
+              "value": "frames reset: 0 in default of default"
+            },
+            {
+              "kind": "str",
+              "value": "frame drop default: 119 in default of default"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "(file out.txt not found)\nmay not drop current frame\nframe(s) _all not found\noptions not allowed\nframe default already defined\nmay not copy frame default to itself\nframe a already defined\nmay not copy frame a to itself\nmay not drop current frame\nmay not drop current frame\nmay not drop current frame\nframe(s) a-b not found\nframe(s) x* not found\nframe(s) x* y not found\nframe(s) A not found\noptions not allowed\nif not allowed\nin range not allowed\nframe(s) 1a not found\noptions not allowed\nframe(s) (a b) not found\noptions not allowed\nframe(s) ~a not found\nmay not drop current frame\nmay not drop current frame\nframe(s) nosuch not found\nframe name not specified\nmay not drop current frame\nmay not drop current frame\nmay not drop current frame\nmay not drop current frame\nframe(s) default not found\nmay not drop current frame\nNumber of observations (_N) was 0, now 3.\nmay not drop current frame\nframe b already defined\nframe nosuch not found\nframe c already defined\nframe nosuch not found\nframe nosuch not found\nframe d already defined\nmay not copy frame c to itself\nframe c already defined\nframe d already defined\nmay not drop current frame\nframe(s) _all not found\nmay not drop current frame\n(encoding automatically selected: ISO-8859-1)\n(1 var, 67 obs)\n",
+    "output_files": {},
+    "completed": true
+  }
+}

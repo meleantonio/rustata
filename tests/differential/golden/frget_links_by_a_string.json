@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "case_id": "frget_links_by_a_string",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": null,
+    "stdout": "sid y, from(lnk): 0 k=1 stale=.\n  new <y> old <y> out <sid> there <>\n  y float size: . 10 20 30 40 50 .\nid sid, from(lnk) suffix(_2): 0 k=1 stale=.\n  new <id_2> old <id> out <sid> there <>\n  id_2 float : . 2 3 4 5 6 .\nid, from(lnk): 110 k=. stale=.\n  new <> old <> out <> there <id>\n",
+    "output_files": {},
+    "completed": true
+  }
+}

@@ -1,0 +1,312 @@
+{
+  "schema_version": 1,
+  "case_id": "samples_of_fits_beside_other_commands",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 69,
+      "variables": [
+        {
+          "name": "v1",
+          "storage_type": {
+            "kind": "str",
+            "width": 77
+          },
+          "label": null,
+          "display_format": "%77s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "frame b: estimates replay m2 code 0:default 0 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "estimates replay m2 code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: estimates replay code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "estimates replay code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: estimates table code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "estimates table code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: estimates stats code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "estimates stats code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: estimates use m2file code 0:default 7 b 0 | e(N) 6"
+            },
+            {
+              "kind": "str",
+              "value": "estimates use m2file code 0:default 0 b 0 | e(N) 6"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: estimates save m1file, replace code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "estimates save m1file, replace code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: estimates restore m1 code 0:default 7 b 0 | e(N) 9"
+            },
+            {
+              "kind": "str",
+              "value": "estimates restore m1 code 0:default 9 b 0 | e(N) 9"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: estimates restore m2 code 0:default 0 b 6 | e(N) 6"
+            },
+            {
+              "kind": "str",
+              "value": "estimates restore m2 code 0:default 0 b 0 | e(N) 6"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: estimates restore m3 code 0:default 0 b 4 | e(N) 4"
+            },
+            {
+              "kind": "str",
+              "value": "estimates restore m3 code 0:default 0 b 0 | e(N) 4"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: estimates store m9 code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "estimates store m9 code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: estimates drop m1 code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "estimates drop m1 code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: estimates clear code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "estimates clear code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: estat ic code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "estat ic code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: test x code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "test x code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: lincom x code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "lincom x code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: predict double p code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "predict double p code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: regress code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "regress code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: noobs code 0:default 7 b 0 | e(N) "
+            },
+            {
+              "kind": "str",
+              "value": "noobs code 0:default 0 b 0 | e(N) "
+            },
+            {
+              "kind": "str",
+              "value": "frame b: renamed code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "renamed code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: stepwise, pr(.9): regress y x code 0:default 0 b 6 | e(N) 6"
+            },
+            {
+              "kind": "str",
+              "value": "stepwise, pr(.9): regress y x code 0:default 10 b 0 | e(N) 10"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: jackknife r(mean), nodots: summarize x code 0:default 0 b 6 | e(N) 6"
+            },
+            {
+              "kind": "str",
+              "value": "jackknife r(mean), nodots: summarize x code 0:default 10 b 0 | e(N) 10"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: mean x code 0:default 0 b 6 | e(N) 6"
+            },
+            {
+              "kind": "str",
+              "value": "mean x code 0:default 10 b 0 | e(N) 10"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: proportion x code 0:default 0 b 6 | e(N) 6"
+            },
+            {
+              "kind": "str",
+              "value": "proportion x code 0:default 10 b 0 | e(N) 10"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: xtile q = x, nquantiles(2) code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "xtile q = x, nquantiles(2) code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: quietly regress y nosuch code 111:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "quietly regress y nosuch code 111:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: quietly logit y x if x > 9 code 2000:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "quietly logit y x if x > 9 code 2001:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: quietly logit y x code 2000:default 0 b 0 | e(N) "
+            },
+            {
+              "kind": "str",
+              "value": "quietly logit y x code 2000:default 0 b 0 | e(N) "
+            },
+            {
+              "kind": "str",
+              "value": "frame b: quietly poisson y x code 0:default 0 b 6 | e(N) 6"
+            },
+            {
+              "kind": "str",
+              "value": "quietly poisson y x code 0:default 10 b 0 | e(N) 10"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: quietly glm y x code 0:default 0 b 6 | e(N) 6"
+            },
+            {
+              "kind": "str",
+              "value": "quietly glm y x code 0:default 10 b 0 | e(N) 10"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: quietly margins, at(x = 1) code 322:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "quietly margins, at(x = 1) code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: clear results code 0:default 0 b 0 | e(N) "
+            },
+            {
+              "kind": "str",
+              "value": "frame b: discard code 0:default 0 b 0 | e(N) "
+            },
+            {
+              "kind": "str",
+              "value": "frame b: _prefix_clear, e code 0:default 0 b 0 | e(N) "
+            },
+            {
+              "kind": "str",
+              "value": "frame b: clear code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: drop _all code 0:default 7 b 0 | e(N) 7"
+            },
+            {
+              "kind": "str",
+              "value": "frame b: estimates store m8, nocopy code 0:default 0 b 0 | e(N) "
+            },
+            {
+              "kind": "str",
+              "value": "frame b: _estimates hold h2 code 0:default 0 b 0 | e(N) "
+            },
+            {
+              "kind": "str",
+              "value": "frame b: quietly regress y x if x > 9 code 2000:default 0 b 0 | e(N) "
+            },
+            {
+              "kind": "str",
+              "value": "frame b: ereturn clear code 0:default 0 b 0 | e(N) "
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "(file out.txt not found)\n(results m2 are active now)\n(note: file m2file.ster not found)\nfile m2file.ster saved\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\nModel m2\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n\n      Source |       SS           df       MS      Number of obs   =         6\n-------------+----------------------------------   F(1, 4)         =     91.88\n       Model |       857.5         1       857.5   Prob > F        =    0.0007\n    Residual |  37.3333333         4  9.33333333   R-squared       =    0.9583\n-------------+----------------------------------   Adj R-squared   =    0.9478\n       Total |  894.833333         5  178.966667   Root MSE        =    3.0551\n\n------------------------------------------------------------------------------\n           y | Coefficient  Std. err.      t    P>|t|     [95% conf. interval]\n-------------+----------------------------------------------------------------\n           x |          7   .7302967     9.59   0.001     4.972371    9.027629\n       _cons |  -9.333333   2.844097    -3.28   0.030    -17.22981   -1.436854\n------------------------------------------------------------------------------\n(results m2 are active now)\nfile m2file.ster saved\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\nModel m2\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n\n      Source |       SS           df       MS      Number of obs   =         6\n-------------+----------------------------------   F(1, 4)         =     91.88\n       Model |       857.5         1       857.5   Prob > F        =    0.0007\n    Residual |  37.3333333         4  9.33333333   R-squared       =    0.9583\n-------------+----------------------------------   Adj R-squared   =    0.9478\n       Total |  894.833333         5  178.966667   Root MSE        =    3.0551\n\n------------------------------------------------------------------------------\n           y | Coefficient  Std. err.      t    P>|t|     [95% conf. interval]\n-------------+----------------------------------------------------------------\n           x |          7   .7302967     9.59   0.001     4.972371    9.027629\n       _cons |  -9.333333   2.844097    -3.28   0.030    -17.22981   -1.436854\n------------------------------------------------------------------------------\n(results m2 are active now)\nfile m2file.ster saved\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\nactive results\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n\n      Source |       SS           df       MS      Number of obs   =         7\n-------------+----------------------------------   F(1, 5)         =    326.67\n       Model |        5488         1        5488   Prob > F        =    0.0000\n    Residual |          84         5        16.8   R-squared       =    0.9849\n-------------+----------------------------------   Adj R-squared   =    0.9819\n       Total |        5572         6  928.666667   Root MSE        =    4.0988\n\n------------------------------------------------------------------------------\n           y | Coefficient  Std. err.      t    P>|t|     [95% conf. interval]\n-------------+----------------------------------------------------------------\n           x |         14   .7745967    18.07   0.000     12.00884    15.99116\n       _cons |        -45   5.639149    -7.98   0.000    -59.49589   -30.50411\n------------------------------------------------------------------------------\n(results m2 are active now)\nfile m2file.ster saved\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\nactive results\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n\n      Source |       SS           df       MS      Number of obs   =         7\n-------------+----------------------------------   F(1, 5)         =    326.67\n       Model |        5488         1        5488   Prob > F        =    0.0000\n    Residual |          84         5        16.8   R-squared       =    0.9849\n-------------+----------------------------------   Adj R-squared   =    0.9819\n       Total |        5572         6  928.666667   Root MSE        =    4.0988\n\n------------------------------------------------------------------------------\n           y | Coefficient  Std. err.      t    P>|t|     [95% conf. interval]\n-------------+----------------------------------------------------------------\n           x |         14   .7745967    18.07   0.000     12.00884    15.99116\n       _cons |        -45   5.639149    -7.98   0.000    -59.49589   -30.50411\n------------------------------------------------------------------------------\n(results m2 are active now)\nfile m2file.ster saved\n\n---------------------------\n    Variable |   Active    \n-------------+-------------\n           x |         14  \n       _cons |        -45  \n---------------------------\n(results m2 are active now)\nfile m2file.ster saved\n\n---------------------------\n    Variable |   Active    \n-------------+-------------\n           x |         14  \n       _cons |        -45  \n---------------------------\n(results m2 are active now)\nfile m2file.ster saved\n\nAkaike's information criterion and Bayesian information criterion\n\n-----------------------------------------------------------------------------\n       Model |          N   ll(null)  ll(model)      df        AIC        BIC\n-------------+---------------------------------------------------------------\n           . |          7  -33.31117  -18.62974       2   41.25949   41.15131\n-----------------------------------------------------------------------------\nNote: BIC uses N = number of observations. See [R] IC note.\n(results m2 are active now)\nfile m2file.ster saved\n\nAkaike's information criterion and Bayesian information criterion\n\n-----------------------------------------------------------------------------\n       Model |          N   ll(null)  ll(model)      df        AIC        BIC\n-------------+---------------------------------------------------------------\n           . |          7  -33.31117  -18.62974       2   41.25949   41.15131\n-----------------------------------------------------------------------------\nNote: BIC uses N = number of observations. See [R] IC note.\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(note: file m1file.ster not found)\nfile m1file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\nfile m1file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m1 are active now)\n(results m2 are active now)\nfile m2file.ster saved\n(results m1 are active now)\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\n(results m2 are active now)\nfile m2file.ster saved\n(results m3 are active now)\n(results m2 are active now)\nfile m2file.ster saved\n(results m3 are active now)\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n\nAkaike's information criterion and Bayesian information criterion\n\n-----------------------------------------------------------------------------\n       Model |          N   ll(null)  ll(model)      df        AIC        BIC\n-------------+---------------------------------------------------------------\n           . |          7  -33.31117  -18.62974       2   41.25949   41.15131\n-----------------------------------------------------------------------------\nNote: BIC uses N = number of observations. See [R] IC note.\n(results m2 are active now)\nfile m2file.ster saved\n\nAkaike's information criterion and Bayesian information criterion\n\n-----------------------------------------------------------------------------\n       Model |          N   ll(null)  ll(model)      df        AIC        BIC\n-------------+---------------------------------------------------------------\n           . |          7  -33.31117  -18.62974       2   41.25949   41.15131\n-----------------------------------------------------------------------------\nNote: BIC uses N = number of observations. See [R] IC note.\n(results m2 are active now)\nfile m2file.ster saved\n\n ( 1)  x = 0\n\n       F(  1,     5) =  326.67\n            Prob > F =    0.0000\n(results m2 are active now)\nfile m2file.ster saved\n\n ( 1)  x = 0\n\n       F(  1,     5) =  326.67\n            Prob > F =    0.0000\n(results m2 are active now)\nfile m2file.ster saved\n\n ( 1)  x = 0\n\n------------------------------------------------------------------------------\n           y | Coefficient  Std. err.      t    P>|t|     [95% conf. interval]\n-------------+----------------------------------------------------------------\n         (1) |         14   .7745967    18.07   0.000     12.00884    15.99116\n------------------------------------------------------------------------------\n(results m2 are active now)\nfile m2file.ster saved\n\n ( 1)  x = 0\n\n------------------------------------------------------------------------------\n           y | Coefficient  Std. err.      t    P>|t|     [95% conf. interval]\n-------------+----------------------------------------------------------------\n         (1) |         14   .7745967    18.07   0.000     12.00884    15.99116\n------------------------------------------------------------------------------\n(results m2 are active now)\nfile m2file.ster saved\n(option xb assumed; fitted values)\n(results m2 are active now)\nfile m2file.ster saved\n(option xb assumed; fitted values)\n(results m2 are active now)\nfile m2file.ster saved\n\n      Source |       SS           df       MS      Number of obs   =         7\n-------------+----------------------------------   F(1, 5)         =    326.67\n       Model |        5488         1        5488   Prob > F        =    0.0000\n    Residual |          84         5        16.8   R-squared       =    0.9849\n-------------+----------------------------------   Adj R-squared   =    0.9819\n       Total |        5572         6  928.666667   Root MSE        =    4.0988\n\n------------------------------------------------------------------------------\n           y | Coefficient  Std. err.      t    P>|t|     [95% conf. interval]\n-------------+----------------------------------------------------------------\n           x |         14   .7745967    18.07   0.000     12.00884    15.99116\n       _cons |        -45   5.639149    -7.98   0.000    -59.49589   -30.50411\n------------------------------------------------------------------------------\n(results m2 are active now)\nfile m2file.ster saved\n\n      Source |       SS           df       MS      Number of obs   =         7\n-------------+----------------------------------   F(1, 5)         =    326.67\n       Model |        5488         1        5488   Prob > F        =    0.0000\n    Residual |          84         5        16.8   R-squared       =    0.9849\n-------------+----------------------------------   Adj R-squared   =    0.9819\n       Total |        5572         6  928.666667   Root MSE        =    4.0988\n\n------------------------------------------------------------------------------\n           y | Coefficient  Std. err.      t    P>|t|     [95% conf. interval]\n-------------+----------------------------------------------------------------\n           x |         14   .7745967    18.07   0.000     12.00884    15.99116\n       _cons |        -45   5.639149    -7.98   0.000    -59.49589   -30.50411\n------------------------------------------------------------------------------\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n\nWald test, begin with full model:\np < 0.9000 for all terms in model\n\n      Source |       SS           df       MS      Number of obs   =         6\n-------------+----------------------------------   F(1, 4)         =     91.88\n       Model |       857.5         1       857.5   Prob > F        =    0.0007\n    Residual |  37.3333333         4  9.33333333   R-squared       =    0.9583\n-------------+----------------------------------   Adj R-squared   =    0.9478\n       Total |  894.833333         5  178.966667   Root MSE        =    3.0551\n\n------------------------------------------------------------------------------\n           y | Coefficient  Std. err.      t    P>|t|     [95% conf. interval]\n-------------+----------------------------------------------------------------\n           x |          7   .7302967     9.59   0.001     4.972371    9.027629\n       _cons |  -9.333333   2.844097    -3.28   0.030    -17.22981   -1.436854\n------------------------------------------------------------------------------\n(results m2 are active now)\nfile m2file.ster saved\n\nWald test, begin with full model:\np < 0.9000 for all terms in model\n\n      Source |       SS           df       MS      Number of obs   =        10\n-------------+----------------------------------   F(1, 8)         =    151.25\n       Model |      9982.5         1      9982.5   Prob > F        =    0.0000\n    Residual |         528         8          66   R-squared       =    0.9498\n-------------+----------------------------------   Adj R-squared   =    0.9435\n       Total |     10510.5         9  1167.83333   Root MSE        =     8.124\n\n------------------------------------------------------------------------------\n           y | Coefficient  Std. err.      t    P>|t|     [95% conf. interval]\n-------------+----------------------------------------------------------------\n           x |         11   .8944272    12.30   0.000     8.937447    13.06255\n       _cons |        -22   5.549775    -3.96   0.004     -34.7978   -9.202196\n------------------------------------------------------------------------------\n(results m2 are active now)\nfile m2file.ster saved\n\nJackknife results                                            Number of obs = 6\n                                                             Replications  = 6\n\n      Command: summarize x\n        _jk_1: r(mean)\n          n(): r(N)\n\n------------------------------------------------------------------------------\n             |              Jackknife\n             | Coefficient  std. err.      t    P>|t|     [95% conf. interval]\n-------------+----------------------------------------------------------------\n       _jk_1 |        3.5   .7637626     4.58   0.006     1.536686    5.463314\n------------------------------------------------------------------------------\n(results m2 are active now)\nfile m2file.ster saved\n\nJackknife results                                           Number of obs = 10\n                                                            Replications  = 10\n\n      Command: summarize x\n        _jk_1: r(mean)\n          n(): r(N)\n\n------------------------------------------------------------------------------\n             |              Jackknife\n             | Coefficient  std. err.      t    P>|t|     [95% conf. interval]\n-------------+----------------------------------------------------------------\n       _jk_1 |        5.5   .9574269     5.74   0.000      3.33415     7.66585\n------------------------------------------------------------------------------\n(results m2 are active now)\nfile m2file.ster saved\n\nMean estimation                              Number of obs = 6\n\n--------------------------------------------------------------\n             |       Mean   Std. err.     [95% conf. interval]\n-------------+------------------------------------------------\n           x |        3.5   .7637626      1.536686    5.463314\n--------------------------------------------------------------\n(results m2 are active now)\nfile m2file.ster saved\n\nMean estimation                             Number of obs = 10\n\n--------------------------------------------------------------\n             |       Mean   Std. err.     [95% conf. interval]\n-------------+------------------------------------------------\n           x |        5.5   .9574271      3.334149    7.665851\n--------------------------------------------------------------\n(results m2 are active now)\nfile m2file.ster saved\n\nProportion estimation                        Number of obs = 6\n\n--------------------------------------------------------------\n             |                                   Logit\n             | Proportion   Std. err.     [95% conf. interval]\n-------------+------------------------------------------------\n           x |\n          1  |   .1666667   .1521452      .0118282    .7696779\n          2  |   .1666667   .1521452      .0118282    .7696779\n          3  |   .1666667   .1521452      .0118282    .7696779\n          4  |   .1666667   .1521452      .0118282    .7696779\n          5  |   .1666667   .1521452      .0118282    .7696779\n          6  |   .1666667   .1521452      .0118282    .7696779\n--------------------------------------------------------------\n(results m2 are active now)\nfile m2file.ster saved\n\nProportion estimation                       Number of obs = 10\n\n--------------------------------------------------------------\n             |                                   Logit\n             | Proportion   Std. err.     [95% conf. interval]\n-------------+------------------------------------------------\n           x |\n          1  |         .1   .0948683      .0101333    .5466882\n          2  |         .1   .0948683      .0101333    .5466882\n          3  |         .1   .0948683      .0101333    .5466882\n          4  |         .1   .0948683      .0101333    .5466882\n          5  |         .1   .0948683      .0101333    .5466882\n          6  |         .1   .0948683      .0101333    .5466882\n          7  |         .1   .0948683      .0101333    .5466882\n          8  |         .1   .0948683      .0101333    .5466882\n          9  |         .1   .0948683      .0101333    .5466882\n         10  |         .1   .0948683      .0101333    .5466882\n--------------------------------------------------------------\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\nvariable nosuch not found\n(results m2 are active now)\nfile m2file.ster saved\nvariable nosuch not found\n(results m2 are active now)\nfile m2file.ster saved\nno observations\n(results m2 are active now)\nfile m2file.ster saved\ninsufficient observations\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\ne(sample) does not identify the estimation sample\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\n(results m2 are active now)\nfile m2file.ster saved\nno observations\n(results m2 are active now)\nfile m2file.ster saved\n(encoding automatically selected: ISO-8859-1)\n(1 var, 69 obs)\n",
+    "output_files": {},
+    "completed": true
+  }
+}

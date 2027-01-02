@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "case_id": "variance_tests_refuse_wrong_input",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": null,
+    "stdout": "sdtesti 20 notanumber 2 1.5: 7\n   \nsdtesti 20 nan 2 1.5: 7\n   \nsdtesti 20 5 inf 1.5: 7\n   \nsdtesti 20 5 2 a: 7\n   \nsdtesti 10 a 1 10 5 1: 7\n   \nsdtesti 10 5 1 10 5 a: 7\n   \nsdtesti 20 5 . 1.5: 416\n   \nsdtesti . 5 2 1.5: 416\n   \nsdtesti 20 5 2 .: 416\n   \nsdtesti 10 5 1 10 5 .: 416\n   \nsdtesti 20 5 -2 1.5: 411\n   \nsdtesti 20 5 2 -1: 411\n   \nsdtesti -4 5 2 1.5: 411\n   \nsdtesti 10 5 -2 10 5 1: 411\n   \nsdtesti 10 5 2 10 5 -1: 411\n   \nsdtesti 20.5 5 2 1.5: 7\n   \nsdtesti 10 5 1 10.5 5 1: 7\n   \nsdtesti 0 5 2 1.5: 2000\n   \nsdtesti 1 5 2 1.5: 499\n   \nsdtesti 10 5 1 1 5 1: 499\n   \nsdtesti 20 5 2: 198\n   \nsdtesti 20 5 2 1.5 3: 198\n   \nsdtesti 20 5 2 1.5 3 4 5: 101\n   \nsdtesti 10 5 2 1.5, bogusoption: 198\n   \nsdtesti 10 5 2 10 5 1, bogusoption: 198\n   \nsdtesti 10 5 2 1.5, level(999): 198\n   \nsdtesti 10 5 2 1.5, level(notanum): 198\n   \nsdtesti 10 5 2 1.5, level: 198\n   \nsdtesti 10 5 2 1.5, LEVEL(90): 198\n   \nsdtesti 10 5 2 1.5, level(95) level(90): 198\n   \nsdtesti 10 5 2 1.5, l(90): 0\n    N=10 chi2=16 df=9 p=.13376 p_l=.93312 p_u=.06688\n    sd=2\nsdtesti 10 5 2 10 5 1, le(90): 0\n    F=4 N=20 df_1=9 df_2=9 p=.051 p_l=.9745\n    p_u=.0255 sd=1.539 sd_1=2 sd_2=1\nsdtest x == 1, level(999): 198\n   \nsdtest x == 1, level(notanum): 198\n   \nsdtest x == 1, level: 198\n   \nsdtest x == 1, level(): 0\n    N=14 chi2=141.21 df=13 p=2.4e-23 p_l=1 p_u=1.2e-23\n    sd=3.2959\nsdtest x == 1, lev(90): 0\n    N=14 chi2=141.21 df=13 p=2.4e-23 p_l=1 p_u=1.2e-23\n    sd=3.2959\nsdtest x == y, level(9): 198\n   \nsdtest x, by(g) level(100): 198\n   \nsdtest x, by(g) level(90): 0\n    F=.83459 N=14 df_1=6 df_2=6 p=.83186 p_l=.41593\n    p_u=.58407 sd=3.2959 sd_1=3.2514 sd_2=3.559\nsdtest x, by(g) bogusoption: 198\n   \nsdtest x, by(g) by(g3): 198\n   \n",
+    "output_files": {},
+    "completed": true
+  }
+}

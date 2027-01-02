@@ -3,10 +3,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use clap::Args;
-use rustata_kernel::runtime::source::{
-    SourceItem, parse_source_items, parse_source_items_with_delimit,
-};
-use rustata_kernel::{ParserDiagnostic, SourceContext, parse_command_shape};
+use rustata_kernel::ParserDiagnostic;
+use rustata_kernel::runtime::validate::check_source;
 use serde::Serialize;
 
 use crate::output::{CliResult, OutputMode, emit_error, emit_success};
@@ -39,7 +37,7 @@ pub fn run(args: ValidateDoFileArgs, mode: OutputMode) -> CliResult {
     } else {
         args.working_directory.join(&args.do_file_path)
     };
-    let contents = match fs::read_to_string(&resolved) {
+    let contents = match fs::read(&resolved) {
         Ok(c) => c,
         Err(err) => {
             return emit_error(
@@ -52,63 +50,15 @@ pub fn run(args: ValidateDoFileArgs, mode: OutputMode) -> CliResult {
     };
 
     let source_name = resolved.display().to_string();
-    let items = match parse_source_items(&source_name, &contents) {
-        Ok(items) => items,
+    let checked = match check_source(&source_name, &contents) {
+        Ok(checked) => checked,
         Err(err) => return emit_error("validate", err.rc(), err.to_string(), mode),
     };
-
-    let mut statement_count = 0usize;
-    let mut program_count = 0usize;
-    let mut diagnostics = Vec::new();
-    for item in items {
-        match item {
-            SourceItem::DefineProgram(program) => {
-                program_count += 1;
-                let body = program
-                    .lines
-                    .iter()
-                    .map(|line| line.raw_source.as_str())
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                let body_items = match parse_source_items_with_delimit(
-                    &program.name,
-                    &body,
-                    program.delimit_semicolon,
-                ) {
-                    Ok(body_items) => body_items,
-                    Err(err) => return emit_error("validate", err.rc(), err.to_string(), mode),
-                };
-                for body_item in body_items {
-                    if let SourceItem::Statement { text, .. } = body_item {
-                        let parsed = parse_command_shape(
-                            SourceContext {
-                                source_path: Some(resolved.clone()),
-                                source_name: program.name.clone(),
-                            },
-                            &text,
-                        );
-                        diagnostics.extend(parsed.diagnostics);
-                    }
-                }
-            }
-            SourceItem::Statement { text, .. } => {
-                statement_count += 1;
-                let parsed = parse_command_shape(
-                    SourceContext {
-                        source_path: Some(resolved.clone()),
-                        source_name: source_name.clone(),
-                    },
-                    &text,
-                );
-                diagnostics.extend(parsed.diagnostics);
-            }
-        }
-    }
-
-    if !diagnostics.is_empty() {
-        let msg = diagnostics
+    if !checked.problems.is_empty() {
+        let msg = checked
+            .problems
             .iter()
-            .map(|d| format!("{}: {}", d.code, d.message))
+            .map(|problem| format!("{}: {}", problem.code, problem.message))
             .collect::<Vec<_>>()
             .join("; ");
         return emit_error("validate", 198, msg, mode);
@@ -116,9 +66,9 @@ pub fn run(args: ValidateDoFileArgs, mode: OutputMode) -> CliResult {
 
     let payload = ValidatePayload {
         do_file_path: args.do_file_path,
-        statement_count,
-        program_count,
-        diagnostics,
+        statement_count: checked.statements,
+        program_count: checked.programs,
+        diagnostics: Vec::new(),
     };
 
     emit_success("validate", 0, &payload, mode, |p| {

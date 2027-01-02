@@ -95,6 +95,13 @@ pub fn keep_large_blocks() {
     LARGE_BLOCKS.turn_on();
 }
 
+/// The place in memory of results that may be of use later, for a block of `size` bytes. Call it
+/// before the block is allocated. The blocks that wait for the work do not make room for it, and it is
+/// no reason to keep more of them.
+pub(crate) fn set_aside(size: usize) -> large_blocks::Place<'static> {
+    LARGE_BLOCKS.set_aside(size)
+}
+
 /// Gives the blocks that wait for their next use back to the system.
 pub fn release_large_blocks() {
     LARGE_BLOCKS.give_back();
@@ -104,7 +111,10 @@ impl EvictingSystemAlloc {
     /// Gives everything back that only waits for its next use. True if there was something.
     fn release_unused() -> bool {
         // The large buffers of the pools and columns first go to the waiting blocks.
-        evict_mata_scratch_pools() | session::kept_files::release_all() | LARGE_BLOCKS.give_back()
+        evict_mata_scratch_pools()
+            | session::kept_files::release_all()
+            | (session::kept_fits::release_all() > 0)
+            | LARGE_BLOCKS.give_back()
     }
 
     /// `start`, a block that `System` has made of one with `before` bytes. Counts it unless it is
@@ -113,8 +123,26 @@ impl EvictingSystemAlloc {
     fn counted(start: *mut u8, before: usize, after: usize, align: usize) -> *mut u8 {
         if !start.is_null() && LARGE_BLOCKS.takes(before.max(after), align) {
             LARGE_BLOCKS.resized(before, after);
+            Self::make_way();
         }
         start
+    }
+
+    /// Lets go of the kept fits if the memory for new blocks would come to an end with them. Linux
+    /// hands out more than there is, so that nobody asks for them in time. Call it before anybody
+    /// writes to the blocks.
+    #[cold]
+    #[inline(never)]
+    fn make_way() {
+        /// The new blocks take 64 MB or more. Fits with less than an eighth of that are no reason to
+        /// give the waiting blocks back, too: the next statement would have to get them again, and
+        /// the fit after it is kept again.
+        const WORTH_IT: usize = 8 << 20;
+        let reserve = session::kept_fits::MOST_BYTES;
+        let release = || session::kept_fits::release_all() >= WORTH_IT;
+        if LARGE_BLOCKS.make_way(reserve, heap::free_memory, release) {
+            heap::release_small_blocks();
+        }
     }
 
     #[cold]
@@ -165,12 +193,15 @@ impl EvictingSystemAlloc {
 // SAFETY: Every method delegates directly to `std::alloc::System` with identical layout/pointer
 // contracts; on null return, `evict_mata_scratch_pools()` drops only unrelated pooled Mata scratch
 // buffers via `try_lock` (never allocating) before retrying the exact same `System` call once, and
-// `release_all()` does the same with columns of `.dta` files that nobody but their store owns.
+// both functions `release_all()` do the same with columns of `.dta` files that nobody but their store
+// owns, and with the results of fits that are kept for the next time.
 unsafe impl std::alloc::GlobalAlloc for EvictingSystemAlloc {
     #[inline]
     unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
         let ptr = if LARGE_BLOCKS.takes(layout.size(), layout.align()) {
-            LARGE_BLOCKS.allocate(layout.size(), false)
+            let start = LARGE_BLOCKS.allocate(layout.size(), false);
+            Self::make_way();
+            start
         } else {
             // SAFETY: caller upholds `GlobalAlloc::alloc` preconditions.
             unsafe { std::alloc::System.alloc(layout) }
@@ -185,7 +216,9 @@ unsafe impl std::alloc::GlobalAlloc for EvictingSystemAlloc {
     #[inline]
     unsafe fn alloc_zeroed(&self, layout: std::alloc::Layout) -> *mut u8 {
         let ptr = if LARGE_BLOCKS.takes(layout.size(), layout.align()) {
-            LARGE_BLOCKS.allocate(layout.size(), true)
+            let start = LARGE_BLOCKS.allocate(layout.size(), true);
+            Self::make_way();
+            start
         } else {
             // SAFETY: caller upholds `GlobalAlloc::alloc_zeroed` preconditions.
             unsafe { std::alloc::System.alloc_zeroed(layout) }

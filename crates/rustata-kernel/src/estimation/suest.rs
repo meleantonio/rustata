@@ -31,6 +31,7 @@ use crate::estimation::bootstrap::post_table_r;
 use crate::estimation::factor::{DesignRows, FittedDesignSpec};
 use crate::estimation::group_numbers::number_rows;
 use crate::estimation::heavy_math::{digamma_diff, inv_mills, ln_norm_interval};
+use crate::estimation::ordered_products::matrix_product;
 use crate::estimation::result::{
     DEFAULT_CONFIDENCE_LEVEL, DisplayOptions, EstimationResult, PredictionLink, is_level_option,
     parse_level_option,
@@ -1866,10 +1867,24 @@ pub fn exec_suest(session: &mut StataSession, rest: &str) -> Result<(), SessionE
         }
     }
     let mut names: Vec<String> = Vec::new();
-    for tok in names_text.split_whitespace() {
-        if !names.iter().any(|existing| existing == tok) {
-            names.push(tok.to_string());
+    for word in names_text.split_whitespace() {
+        // Black-box Stata 19.5: `.` is the stored result that is active, if it is one, and a result
+        // that the list names twice counts once.
+        let listed = if word == "." {
+            let active = session.e_returns().get_macro("_estimates_name");
+            let active = active.filter(|name| session.stored_estimates().contains_key(*name));
+            vec![active.unwrap_or(word).to_string()]
+        } else {
+            super::estimates::listed_results(session, word)?
+        };
+        for name in listed {
+            if !names.contains(&name) {
+                names.push(name);
+            }
         }
+    }
+    if names.is_empty() && !names_text.trim().is_empty() {
+        return Err(SessionError::syntax("no estimation results are stored"));
     }
     if names.is_empty() {
         // Replay.
@@ -2369,6 +2384,10 @@ pub fn exec_suest(session: &mut StataSession, rest: &str) -> Result<(), SessionE
 }
 
 fn matmul(a: &[f64], b: &[f64], k: usize) -> Vec<f64> {
+    if b.iter().all(|cell| cell.is_finite()) {
+        // The zeros of `a` add zeros.
+        return matrix_product(a, b, [k, k, k]);
+    }
     let mut out = vec![0.0; k * k];
     for r in 0..k {
         for m in 0..k {

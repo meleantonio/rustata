@@ -112,6 +112,15 @@ mod tests {
         gen w = ceil(3 * runiform())\ngen x1 = rnormal() + firm / 90\ngen x2 = rnormal() + year\n\
         gen x3 = runiform() < .3\ngen y = x1 - x2 + firm / 50 + rnormal()\ngen z = y * x1\n";
 
+    /// A session with [`DATA`] that computes each regression. It would take one that ran before from
+    /// the fits that it keeps, and there would be nothing to see here.
+    fn session(folder: &std::path::Path) -> StataSession {
+        let mut session = StataSession::new(folder);
+        session.keep_no_fits();
+        run(&mut session, DATA);
+        session
+    }
+
     fn run(session: &mut StataSession, script: &str) {
         session.run_script(script).unwrap();
     }
@@ -126,8 +135,7 @@ mod tests {
 
     #[test]
     fn a_table_uses_what_is_known_and_has_the_same_numbers() {
-        let mut session = StataSession::new(std::env::temp_dir());
-        run(&mut session, DATA);
+        let mut session = session(&std::env::temp_dir());
         // (the regression, what it finds)
         let table = [
             ("y x1 x2 x3, a(firm year) cl(firm)", (false, 0)),
@@ -165,8 +173,7 @@ mod tests {
     #[test]
     fn it_goes_with_the_data_and_with_every_frame() {
         let folder = tempfile::tempdir().unwrap();
-        let mut session = StataSession::new(folder.path());
-        run(&mut session, DATA);
+        let mut session = session(folder.path());
         run(&mut session, "save one\nframe create other\n");
         let program = "program define of_a_program\ntempname f\nframe create `f'\nend\n";
         run(&mut session, program);
@@ -198,8 +205,7 @@ mod tests {
     #[test]
     fn changed_data_are_never_taken_for_the_ones_before() {
         let folder = tempfile::tempdir().unwrap();
-        let mut session = StataSession::new(folder.path());
-        run(&mut session, DATA);
+        let mut session = session(folder.path());
         let fit = "quietly reghdfe y x1 x2 x3 [aw=w], a(firm year) cl(firm)\n";
         let changes = [
             "replace x2 = x2 + 1e-9 in 7001",
@@ -252,8 +258,7 @@ mod tests {
 
     #[test]
     fn a_regression_that_fails_leaves_nothing() {
-        let mut session = StataSession::new(std::env::temp_dir());
-        run(&mut session, DATA);
+        let mut session = session(&std::env::temp_dir());
         run(&mut session, "reghdfe y x1, a(firm year)\n");
         assert!(session.known_design.memory().bytes() > 0);
         run(
@@ -274,8 +279,7 @@ mod tests {
 
     #[test]
     fn repetitions_on_other_threads_have_no_part_in_it() {
-        let mut session = StataSession::new(std::env::temp_dir());
-        run(&mut session, DATA);
+        let mut session = session(&std::env::temp_dir());
         run(&mut session, "quietly reghdfe y x1 x2, a(firm year)\n");
         let held = session.known_design.memory().bytes();
         let pool = rayon::ThreadPoolBuilder::new().num_threads(2).build();

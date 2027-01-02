@@ -95,8 +95,8 @@ struct PanelMl<'a> {
     nodes: (Vec<f64>, Vec<f64>),
     /// The nodes follow mean and variance of the effect given the outcomes (`mvaghermite`).
     adaptive: bool,
-    /// Black-box: for `vce(robust)` and `vce(cluster)`, `probit` counts an outcome further away than
-    /// 6 as if it were at 6.
+    /// Black-box: for `vce(robust)` and `vce(cluster)`, an outcome further away than 6 (`probit`) or
+    /// 18 (`logit`) counts as if it were there. Likely outcomes have no limit.
     near: bool,
     shares: PanelShares,
     state: Mutex<State>,
@@ -147,6 +147,8 @@ struct PanelParts {
 /// effect given the outcomes.
 struct Integral {
     ll: f64,
+    /// The least log likelihood of the panel at a node.
+    least: f64,
     v: Vec<f64>,
     weight: Vec<f64>,
     next: [f64; 2],
@@ -187,21 +189,32 @@ impl PanelMl<'_> {
             Some([d1, d2]) => rows.add_lls_with_derivs(effects, &mut sums, [d1, d2]),
             None => rows.add_lls(effects, &mut sums),
         }
-        if self.near && matches!(link, Link::Probit) {
+        if self.near {
+            let far = match link {
+                Link::Logit => 18.0,
+                Link::Probit => 6.0,
+            };
             let n = rows.signs.len();
             for (node, (sum, effect)) in sums.iter_mut().zip(effects).enumerate() {
                 let index = rows.signs.iter().zip(rows.index);
-                let at: Vec<f64> = index.map(|(sign, eta)| sign * (eta + effect)).collect();
-                if at.iter().all(|t| *t >= -6.0) {
+                let at = index.map(|(sign, eta)| sign * (eta + effect));
+                if at.clone().all(|t| t >= -far) {
                     continue;
                 }
-                *sum = 0.0;
-                for (k, t) in at.iter().enumerate() {
-                    let (ll, mills, slope) = ln_norm_cdf_inv_mills_and_deriv(t.max(-6.0));
-                    *sum += ll;
-                    if let Some([d1, d2]) = derivs.as_mut().filter(|_| *t < -6.0) {
-                        (d1[node * n + k], d2[node * n + k]) = (rows.signs[k] * mills, slope);
+                let cut = at.zip(rows.signs).map(|(t, sign)| sign * t.max(-far));
+                let rows = PanelRows {
+                    index: &cut.collect::<Vec<f64>>(),
+                    ..rows
+                };
+                let (none, sum) = ([0.0], std::slice::from_mut(sum));
+                sum[0] = 0.0;
+                match &mut derivs {
+                    Some([d1, d2]) => {
+                        let own = node * n..(node + 1) * n;
+                        let own = [&mut d1[own.clone()], &mut d2[own]];
+                        rows.add_lls_with_derivs(&none, sum, own);
                     }
+                    None => rows.add_lls(&none, sum),
                 }
             }
         }
@@ -342,6 +355,7 @@ impl PanelMl<'_> {
         let spread = average(&|v| (v - mean).powi(2)).sqrt().max(least * sd);
         Integral {
             ll: most + total.ln(),
+            least: lls.iter().copied().fold(f64::INFINITY, f64::min),
             v,
             weight,
             next: [mean, spread],
@@ -460,6 +474,15 @@ impl PanelMl<'_> {
         let eta = self.indices(b);
         let own = |panel: usize| Some(self.integrate(panel, &eta, b, places[panel]).ll);
         self.shares.map(own).unwrap_or_default().into_iter().sum()
+    }
+
+    /// Whether the likelihood of every panel is a normal number at each of its nodes, which stand at
+    /// `places`: not below 2.2e-308. See [`fit_binary`].
+    fn all_normal(&self, b: &[f64], places: &[[f64; 2]]) -> bool {
+        let eta = self.indices(b);
+        let own =
+            |panel: usize| Some(self.integrate(panel, &eta, b, places[panel]).least >= -708.0);
+        (self.shares.map(own)).is_some_and(|panels| panels.into_iter().all(|normal| normal))
     }
 
     /// The derivatives, and the scores of each panel.
@@ -798,19 +821,25 @@ pub(crate) fn fit_binary(
     if !robust {
         return Ok((fit, None));
     }
-    // Measured on 924 fits: Stata's variance is known up to a `lnsig2u` of 2, and up to 4 if no panel
-    // has more than 8 rows, as long as the nodes of each panel have one place, change the likelihood
-    // by no more than .5, and leave a bread that is positive definite. Nodes that do not adapt, and
-    // 30 of them or more, need no such limit: 121 of 141 larger effects agree. With odd `points`, the
-    // likelihood of an effect next to zero holds a constant that the other nodes do not have. There,
-    // rounding takes the diagonal of the bread, too, and a coefficient without a maximum is left out
-    // of the information of the fit as well.
+    // Black-box, measured on 1,900 fits: as long as the likelihood of each panel at each node is a
+    // normal number (above `exp(-708)`), Stata's variance is this one to 1e-13. Below, it holds
+    // rounding noise: 1e-4 of it or so, or many times the variance in some long panels with large
+    // effects. So an effect with a `lnsig2u` above 2 (4 if no panel has more than 8 rows) needs these
+    // normal numbers, and is 4 at most: the maximum itself is uncertain beyond. Nodes that do not adapt
+    // or 30 of them have no limit. The nodes of each panel must have one place,
+    // change the likelihood by no more than .5, and leave a bread that is positive definite. With odd
+    // `points`, the likelihood of an effect next to zero holds a constant that the other nodes do not
+    // have. There, rounding takes the diagonal of the bread, too, and a coefficient without a maximum
+    // is left out of the information of the fit as well.
     let effect = fit.b[fit.b.len() - 1];
     let short = data.panels.iter().all(|rows| rows.len() <= 8);
-    let known = !adaptive || points >= 30 || effect <= if short { 4.0 } else { 2.0 };
+    let small = !adaptive || points >= 30 || effect <= if short { 4.0 } else { 2.0 };
     problem.near = true;
-    let places = known.then(|| problem.sandwich_places(&fit.b)).flatten();
+    let places = problem.sandwich_places(&fit.b);
+    // The likelihood itself is smaller than what `near` leaves of it.
     problem.near = false;
+    let places =
+        places.filter(|places| small || (effect <= 4.0 && problem.all_normal(&fit.b, places)));
     let ll = places.as_ref().map(|at| problem.loglik_from(&fit.b, at));
     problem.near = true;
     let parts = places.map(|places| problem.evaluate_for(&fit.b, Some(places)));

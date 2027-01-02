@@ -1,0 +1,588 @@
+{
+  "schema_version": 1,
+  "case_id": "by_programs_numbers_of_the_program",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 138,
+      "variables": [
+        {
+          "name": "line",
+          "storage_type": {
+            "kind": "str",
+            "width": 500
+          },
+          "label": null,
+          "display_format": "%500s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "nothing"
+            },
+            {
+              "kind": "str",
+              "value": "1 0 3 9 mark 0 3 9 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "2 0 4 26 mark 0 4 26 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "3 0 4 42 mark 0 4 42 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "4 0 4 58 mark 0 4 58 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 0"
+            },
+            {
+              "kind": "str",
+              "value": "empty"
+            },
+            {
+              "kind": "str",
+              "value": "1 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "2 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "3 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "4 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 0"
+            },
+            {
+              "kind": "str",
+              "value": "whole"
+            },
+            {
+              "kind": "str",
+              "value": "1 0 4 40 mark 0 4 40 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "2 0 3 27 mark 0 3 27 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "3 0 4 32 mark 0 4 32 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "4 0 4 36 mark 0 4 36 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 0"
+            },
+            {
+              "kind": "str",
+              "value": "exact"
+            },
+            {
+              "kind": "str",
+              "value": "1 0 4 40 mark 0 4 40 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "2 0 3 27 mark 0 3 27 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "3 0 4 32 mark 0 4 32 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "4 0 4 36 mark 0 4 36 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 0"
+            },
+            {
+              "kind": "str",
+              "value": "single"
+            },
+            {
+              "kind": "str",
+              "value": "1 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "2 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "3 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "4 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 0"
+            },
+            {
+              "kind": "str",
+              "value": "short"
+            },
+            {
+              "kind": "str",
+              "value": "1 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "2 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "3 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "4 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 0"
+            },
+            {
+              "kind": "str",
+              "value": "tiny"
+            },
+            {
+              "kind": "str",
+              "value": "1 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "2 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "3 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "4 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 0"
+            },
+            {
+              "kind": "str",
+              "value": "decimals"
+            },
+            {
+              "kind": "str",
+              "value": "1 0 15 135 mark 0 15 135 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "2 0 0 0 mark 0 0 0 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "3 0 0 0 mark 0 0 0 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "4 0 0 0 mark 0 0 0 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 0"
+            },
+            {
+              "kind": "str",
+              "value": "missing"
+            },
+            {
+              "kind": "str",
+              "value": "1 0 0 0 mark 0 0 0 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "2 0 0 0 mark 0 0 0 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "3 0 0 0 mark 0 0 0 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "4 0 0 0 mark 0 0 0 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 0"
+            },
+            {
+              "kind": "str",
+              "value": "text"
+            },
+            {
+              "kind": "str",
+              "value": "1 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "2 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "3 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "4 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 0"
+            },
+            {
+              "kind": "str",
+              "value": "x"
+            },
+            {
+              "kind": "str",
+              "value": "1 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "2 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "3 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "4 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 0"
+            },
+            {
+              "kind": "str",
+              "value": "g"
+            },
+            {
+              "kind": "str",
+              "value": "1 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "2 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "3 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "4 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 0"
+            },
+            {
+              "kind": "str",
+              "value": "compress"
+            },
+            {
+              "kind": "str",
+              "value": "1 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "2 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "3 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "4 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 0"
+            },
+            {
+              "kind": "str",
+              "value": "recast"
+            },
+            {
+              "kind": "str",
+              "value": "1 0 3 9 mark 0 3 9 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "2 0 4 26 mark 0 4 26 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "3 0 4 42 mark 0 4 42 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "4 0 4 58 mark 0 4 58 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 0"
+            },
+            {
+              "kind": "str",
+              "value": "tostring"
+            },
+            {
+              "kind": "str",
+              "value": "1 197 mark 197 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 111"
+            },
+            {
+              "kind": "str",
+              "value": "drop"
+            },
+            {
+              "kind": "str",
+              "value": "1 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 111"
+            },
+            {
+              "kind": "str",
+              "value": "rename"
+            },
+            {
+              "kind": "str",
+              "value": "1 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 111"
+            },
+            {
+              "kind": "str",
+              "value": "rename both"
+            },
+            {
+              "kind": "str",
+              "value": "1 0 3 9 mark 0 3 9 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 111"
+            },
+            {
+              "kind": "str",
+              "value": "whole exact"
+            },
+            {
+              "kind": "str",
+              "value": "1 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "2 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "3 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "4 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 0"
+            },
+            {
+              "kind": "str",
+              "value": "whole + 0"
+            },
+            {
+              "kind": "str",
+              "value": "1 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "2 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "3 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "4 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 0"
+            },
+            {
+              "kind": "str",
+              "value": "whole"
+            },
+            {
+              "kind": "str",
+              "value": "1 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "2 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "3 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "4 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 0"
+            },
+            {
+              "kind": "str",
+              "value": "who"
+            },
+            {
+              "kind": "str",
+              "value": "1 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "2 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "3 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "4 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 0"
+            },
+            {
+              "kind": "str",
+              "value": "nosuch"
+            },
+            {
+              "kind": "str",
+              "value": "1 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "2 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "3 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "4 111 mark 111 0 15 135 mark 0 15 135"
+            },
+            {
+              "kind": "str",
+              "value": "rc 0"
+            },
+            {
+              "kind": "str",
+              "value": "inner 0 16"
+            },
+            {
+              "kind": "str",
+              "value": "inner 0 16"
+            },
+            {
+              "kind": "str",
+              "value": "inner 0 16"
+            },
+            {
+              "kind": "str",
+              "value": "inner 0 16"
+            },
+            {
+              "kind": "str",
+              "value": "inner 0 16"
+            },
+            {
+              "kind": "str",
+              "value": "inner 0 16"
+            },
+            {
+              "kind": "str",
+              "value": "inner 0 16"
+            },
+            {
+              "kind": "str",
+              "value": "inner 0 16"
+            },
+            {
+              "kind": "str",
+              "value": "inner 0 16"
+            },
+            {
+              "kind": "str",
+              "value": "inner 0 16"
+            },
+            {
+              "kind": "str",
+              "value": "inner 0 16"
+            },
+            {
+              "kind": "str",
+              "value": "inner 0 16"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n(16 missing values generated)\nNumber of observations (_N) was 0, now 16.\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 1\n  16\n  16\n  16\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 2\n  16\n  16\n  16\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 3\n  16\n  16\n  16\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 4\n  16\n  16\n  16\n",
+    "output_files": {},
+    "completed": true
+  }
+}

@@ -108,9 +108,9 @@ impl MataReal {
         let (h, k) = (h.clamp(-40.0, 40.0), k.clamp(-40.0, 40.0));
         let sign = r.signum();
         let p = if r == 1.0 {
-            norm_cdf(h.min(k))
+            normal(h.min(k))
         } else if r == -1.0 {
-            norm_cdf(h.min(k)) - norm_cdf(-h.max(k))
+            normal(h.min(k)) - normal(-h.max(k))
         } else {
             // The derivative with respect to `r` is the density. With `r = sign * cos(t)` it is
             // integrated from independence (`t = pi / 2`) to `t = acos(|r|)`, in panels that
@@ -131,7 +131,7 @@ impl MataReal {
                 }
                 far = near;
             }
-            norm_cdf(h) * norm_cdf(k) + sign * area / std::f64::consts::TAU
+            normal(h) * normal(k) + sign * area / std::f64::consts::TAU
         };
         Self::new(if p < 1e-15 { 0.0 } else { p })
     }

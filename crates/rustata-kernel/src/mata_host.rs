@@ -5736,6 +5736,15 @@ impl MataHost for StataSession {
             .map_err(passthrough)
     }
 
+    fn st_dropvar_all(&mut self) -> MataResult<()> {
+        let names = self.dataset().variables().iter().map(|v| v.name.clone());
+        let names: Vec<String> = names.collect();
+        let dataset = self.dataset_mut();
+        dataset.remove_variables(&names).map_err(passthrough)?;
+        dataset.reset_without_variables();
+        Ok(())
+    }
+
     fn st_keepvar(&mut self, names: &[String]) -> MataResult<()> {
         let keep = exact_variables(self.dataset(), names)?;
         let drop: Vec<String> = self
@@ -6611,7 +6620,7 @@ fn exec_stata_bytes(
     // Mata -> stata() -> Mata recursion fails with r(198) instead of exhausting the stack.
     let result = crate::runtime::execute_command_of_mata(session, &cmd, depth);
     if options.nomacrolocal {
-        session.pop_local_frame();
+        session.drop_local_frame();
     }
     session.set_output_enabled(output_enabled);
     match result {

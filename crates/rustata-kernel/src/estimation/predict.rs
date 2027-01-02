@@ -484,8 +484,10 @@ pub fn exec_pred_se(session: &mut StataSession, rest: &str) -> Result<(), Sessio
 /// commands that are built in here come with their own `predict`.
 pub(crate) fn program_of_predict(session: &StataSession) -> Option<String> {
     let name = session.e_returns().get_macro("predict")?.trim();
-    // `bootstrap` keeps the results of a user's command as a model.
-    let model = (session.active_estimation()).filter(|model| session.program(&model.cmd).is_none());
+    // `bootstrap` keeps the results of a user's command as a model. A kept `margins` is only put back
+    // where there is no such program: `may_be_kept` asks.
+    let is_built_in = |model: &&EstimationResult| !session.has_program_for(&model.cmd);
+    let model = session.active_estimation().filter(is_built_in);
     let own = model.and_then(|model| model.macros.get("predict"));
     let is_other = own.is_none_or(|own| own != name);
     (is_other && (session.program(name).is_some() || has_ado_on_path(session, name)))
@@ -752,7 +754,24 @@ fn dfbeta_column(session: &StataSession, name: &str) -> Result<(usize, String), 
 
 /// Execute `predict [type] newvar [if] [in] [, xb stdp residuals score res d xbd eta pr mu]`.
 pub fn exec_predict(session: &mut StataSession, rest: &str) -> Result<(), SessionError> {
+    if session.has_old_dates() && reads_own_dates(session, rest) {
+        return session.with_own_dates(|session| predict_by_model(session, rest, false));
+    }
     predict_by_model(session, rest, false)
+}
+
+/// Whether `predict` reads the dates in its `if` by its own version, not by that of the caller.
+/// Black-box Stata 19.5 under `version 9`, with the options of about 60 estimation commands.
+fn reads_own_dates(session: &StataSession, rest: &str) -> bool {
+    let options = split_option_tokens(split_options(rest).1);
+    let given = |names: &[&str]| options.iter().any(|own| names.contains(&own.name.as_str()));
+    match session.e_returns().get_macro("cmd").unwrap_or_default() {
+        "cox" | "gmm" | "ivregress" | "meglm" | "sem" | "xtmelogit" | "xtologit" => true,
+        "fracreg" => !options.iter().any(|own| abbrev(&own.name, "scores", 2)),
+        "tnbreg" => !given(&["xb", "stdp"]),
+        "xtlogit" | "xtprobit" => given(&["pr"]),
+        _ => false,
+    }
 }
 
 /// [`exec_predict`]. Black-box Stata 19.5: `equation()` predicts `all_rows`, also those that a

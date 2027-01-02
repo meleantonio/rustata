@@ -6,15 +6,18 @@ use super::numbers::{
     is_whole, progression, steps, with_steps,
 };
 use super::running::{Now, Stages, follow};
-use super::{Access, Arithmetic, BLOCK, Blocks, Held, Lane, Link, Mask, Op, Subscript, Value};
+use super::{
+    Access, Arithmetic, BLOCK, Blocks, Held, Lane, Link, Mask, Op, Record, Subscript, Value,
+};
 use crate::number_loops::{Compare, Function, ListFunction, Place, Stop, Surroundings, before};
 use crate::value::MataReal;
 
 /// What [`Blocks::run`] has done.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct BlockEnd {
-    /// The passes.
+    /// The passes, and those of the inner loops in them.
     pub(crate) count: usize,
+    pub(crate) inner: usize,
     /// The comparison at the start of the loop has ended it.
     pub(crate) is_end: bool,
     /// The next pass reads a cell that one of these has written.
@@ -85,6 +88,7 @@ impl Blocks {
             if block.n == 0 {
                 return BlockEnd {
                     count: 0,
+                    inner: 0,
                     is_end,
                     met: None,
                     calls: block.memory.calls,
@@ -101,7 +105,8 @@ impl Blocks {
             };
             let read = of(meeting.read, meeting.reads);
             let written = of(meeting.written, meeting.writes);
-            let n = before_meeting(read, written, meeting.is_after, block.n);
+            let writes = |pass: usize| block.is_for(meeting.writes, pass);
+            let n = before_meeting(read, written, writes, meeting.is_after, block.n);
             if n < block.n {
                 let has_steps = |list: &List| matches!(list.cells, Where::Steps { .. });
                 let is_always = meeting.reads.is_none() && meeting.writes.is_none();
@@ -117,8 +122,14 @@ impl Blocks {
         if block.n > 0 {
             block.write(stop);
         }
+        let inner = self.inner.iter().map(|&mask| match block.passes(mask) {
+            Passes::None => 0,
+            Passes::All => block.n,
+            Passes::Some => (0..block.n).filter(|&k| block.is_for(mask, k)).count(),
+        });
         BlockEnd {
             count: block.n,
+            inner: inner.sum(),
             is_end,
             met,
             calls: block.memory.calls,
@@ -289,6 +300,12 @@ impl Block<'_, '_> {
                 new,
                 old,
             } => {
+                let (one, other) = (self.form(new), self.form(old));
+                if let (Form::Same(new), Form::Same(old)) = (one, other)
+                    && new.to_stata_double().to_bits() == old.to_stata_double().to_bits()
+                {
+                    return self.set_form(dst, one);
+                }
                 let only = match self.condition(mask).passes {
                     Passes::None => old,
                     Passes::All => new,
@@ -328,6 +345,12 @@ impl Block<'_, '_> {
                     how.fill(block.operand(a), block.operand(b), out);
                 });
             }
+            Op::Record {
+                dst,
+                record,
+                x,
+                mask,
+            } => self.record(dst, record, x, mask),
             Op::Truth { dst, from } => {
                 if let Form::Same(x) = self.form(from) {
                     let holds = x.to_stata_double() != 0.0;
@@ -370,6 +393,38 @@ impl Block<'_, '_> {
             }
             Op::Skip { .. } => {}
         }
+    }
+
+    fn record(&mut self, dst: Mask, record: Record, x: Value, mask: Option<Mask>) {
+        self.fill(x);
+        let start = self.numbers[record.place as usize];
+        self.set_mask(dst, |block, out| {
+            let x = block.operand(x);
+            let is_new = |x: MataReal, best: MataReal| match record.is_first {
+                true => record.how.holds(best, x),
+                false => record.how.holds(x, best),
+            };
+            // As long as no pass is better than the start, no pass changes it.
+            let same = Operand::Same(start);
+            match record.is_first {
+                true => record.how.fill(same, x, out),
+                false => record.how.fill(x, same, out),
+            }
+            let here = mask.map(|mask| block.condition(mask));
+            let is_here = |k: usize| here.is_none_or(|here| here.holds(k));
+            let Some(first) = (0..out.len()).find(|&k| out[k] != 0 && is_here(k)) else {
+                return out.fill(0);
+            };
+            out[..first].fill(0);
+            let mut best = start;
+            for (k, out) in out.iter_mut().enumerate().skip(first) {
+                let is_better = is_here(k) && is_new(x.at(k), best);
+                *out = if is_better { u64::MAX } else { 0 };
+                if is_better {
+                    best = x.at(k);
+                }
+            }
+        });
     }
 
     fn count(&mut self, before: Lane, after: Lane, place: Place, by: Value, is_minus: bool) {

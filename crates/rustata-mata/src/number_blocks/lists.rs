@@ -383,7 +383,7 @@ impl ListFunction {
             }
         };
         match (self, y) {
-            (Self::Exp, None) => whole_list(out, crate::vmath::exp),
+            (Self::Exp, None) => whole_list(out, crate::stdlib::elementary::exps),
             (Self::Ln, None) => whole_list(out, crate::vmath::ln),
             (Self::Sqrt, None) => {
                 fast(

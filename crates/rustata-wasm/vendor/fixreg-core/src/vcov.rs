@@ -14,6 +14,7 @@ use crate::error::RfError;
 use crate::factor::{self, Codes};
 use crate::par::{self, CHUNK, Pool, dispatch_width};
 use crate::stats::{Sums, add_rows};
+use crate::sweeps::{Leaves, Order, Sweep, symmetrize};
 
 /// Relative pivot tolerance of [`invsym`]: a pivot is zero when it is <= `INVSYM_TOL`*(its
 /// original diagonal). Stata does not document the tolerance of Mata `invsym()`; plan sec. 3.2 fixes it.
@@ -54,72 +55,75 @@ fn sweep_inner(m: &mut [f64], k: usize, p: usize, d: f64) {
     }
 }
 
+/// From this size on [`Sweep`] is faster than one pass over the matrix per pivot.
+const LARGE: usize = 200;
+
 /// Mata `invsym(A, 1..k)`: generalized inverse of the symmetric k x k matrix `a` (row-major) by
 /// sweeping the pivots in column order. A pivot <= `tol`*(original diagonal) (or <= 0) marks the
 /// column as dropped: its row and column of the result are 0. Returns (inverse, dropped).
 pub(crate) fn invsym(a: &[f64], k: usize, tol: f64) -> (Vec<f64>, Vec<bool>) {
-    assert_eq!(a.len(), k * k);
-    let mut m = a.to_vec();
-    let diag: Vec<f64> = (0..k).map(|i| a[i * k + i]).collect();
-    let mut dropped = vec![false; k];
-    for p in 0..k {
-        let d = m[p * k + p];
-        if d.is_nan() || d <= tol * diag[p] || d <= 0.0 {
-            dropped[p] = true;
-            for j in 0..k {
-                m[p * k + j] = 0.0;
-                m[j * k + p] = 0.0;
-            }
-            continue;
-        }
-        sweep(&mut m, k, p, d);
-    }
-    // Exact symmetry (the sweep is symmetric up to rounding).
-    for i in 0..k {
-        for j in 0..i {
-            let v = 0.5 * (m[i * k + j] + m[j * k + i]);
-            m[i * k + j] = v;
-            m[j * k + i] = v;
-        }
-    }
-    (m, dropped)
+    swept_inverse(a, k, tol, Order::Ascending, LARGE)
 }
 
 /// Stata `invsym(A)` without a fixed order: sweeps unvisited pivots in decreasing order of
 /// remaining diagonal (first index on ties). A pivot `<= tol * orig_diag` (or `<= 0` or `NaN`)
 /// is dropped and its row and column zeroed.
 pub(crate) fn invsym_greedy(a: &[f64], k: usize, tol: f64) -> (Vec<f64>, Vec<bool>) {
+    swept_inverse(a, k, tol, Order::LargestFirst, LARGE)
+}
+
+/// The pivot number `step`. `left` is the diagonal as it is now.
+#[inline(always)]
+fn next_pivot(order: Order, step: usize, visited: &mut [bool], left: impl Fn(usize) -> f64) -> usize {
+    if order == Order::Ascending {
+        return step;
+    }
+    let mut p = usize::MAX;
+    for i in 0..visited.len() {
+        if !visited[i] && (p == usize::MAX || left(i) > left(p)) {
+            p = i;
+        }
+    }
+    visited[p] = true;
+    p
+}
+
+/// [`invsym`] and [`invsym_greedy`], from the size `large` on with many pivots in one pass.
+fn swept_inverse(a: &[f64], k: usize, tol: f64, order: Order, large: usize) -> (Vec<f64>, Vec<bool>) {
     assert_eq!(a.len(), k * k);
     let mut m = a.to_vec();
-    let diag: Vec<f64> = (0..k).map(|i| a[i * k + i]).collect();
     let mut visited = vec![false; k];
     let mut dropped = vec![false; k];
-    for _ in 0..k {
-        let mut p = usize::MAX;
-        for i in 0..k {
-            if !visited[i] && (p == usize::MAX || m[i * k + i] > m[p * k + p]) {
-                p = i;
+    let is_zero = |p: usize, d: f64| d.is_nan() || d <= tol * a[p * k + p] || d <= 0.0;
+    if k >= large {
+        let mut sweep = Sweep::new(&mut m, k, Leaves::Inverse, order);
+        for step in 0..k {
+            let p = next_pivot(order, step, &mut visited, |i| sweep.diagonal()[i]);
+            dropped[p] = is_zero(p, sweep.diagonal()[p]);
+            if dropped[p] {
+                sweep.clear(p);
+            } else {
+                sweep.pivot(p);
             }
         }
-        visited[p] = true;
-        let d = m[p * k + p];
-        if d.is_nan() || d <= tol * diag[p] || d <= 0.0 {
-            dropped[p] = true;
-            for j in 0..k {
-                m[p * k + j] = 0.0;
-                m[j * k + p] = 0.0;
+        sweep.finish();
+    } else {
+        for step in 0..k {
+            let p = next_pivot(order, step, &mut visited, |i| m[i * k + i]);
+            let d = m[p * k + p];
+            dropped[p] = is_zero(p, d);
+            if dropped[p] {
+                for j in 0..k {
+                    m[p * k + j] = 0.0;
+                    m[j * k + p] = 0.0;
+                }
+            } else {
+                sweep(&mut m, k, p, d);
             }
-            continue;
-        }
-        sweep(&mut m, k, p, d);
-    }
-    for i in 0..k {
-        for j in 0..i {
-            let v = 0.5 * (m[i * k + j] + m[j * k + i]);
-            m[i * k + j] = v;
-            m[j * k + i] = v;
         }
     }
+    // Exact symmetry (the sweep is symmetric up to rounding).
+    symmetrize(&mut m, k);
     (m, dropped)
 }
 
@@ -744,6 +748,21 @@ mod tests {
                 let mut m = a.clone();
                 sweep(&mut m, k, p, d);
                 assert_eq!(bits(&m), bits(&swept), "sweep {k} {special}");
+            }
+        }
+    }
+
+    #[test]
+    fn many_pivots_in_one_pass_have_the_bits_of_one_pass_per_pivot() {
+        let bits = |m: &[f64]| -> Vec<u64> { m.iter().map(|v| if v.is_nan() { 1 } else { v.to_bits() }).collect() };
+        for (case, (a, k)) in crate::sweeps::test_matrices(60, 230).into_iter().enumerate() {
+            for order in [Order::Ascending, Order::LargestFirst] {
+                for tol in [0.0, INVSYM_TOL, 1e-6] {
+                    let (plain, plain_dropped) = swept_inverse(&a, k, tol, order, usize::MAX);
+                    let (inverse, dropped) = swept_inverse(&a, k, tol, order, 0);
+                    assert_eq!(dropped, plain_dropped, "case {case}, size {k}, {order:?}, {tol}");
+                    assert!(bits(&inverse) == bits(&plain), "case {case}, size {k}, {order:?}, {tol}");
+                }
             }
         }
     }

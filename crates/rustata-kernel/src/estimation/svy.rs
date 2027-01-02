@@ -2130,7 +2130,7 @@ fn exec_svy_proportion(
         ..DisplayOptions::default()
     };
     let mut percent = false;
-    let mut citype = "logit".to_string();
+    let mut citype = crate::estimation::mean::default_citype(session).to_string();
     for opt in parse_options(opts_raw)? {
         let lower = opt.name.to_ascii_lowercase();
         if let Some(d) = abbreviated_display_option(&lower)

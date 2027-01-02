@@ -1,0 +1,652 @@
+{
+  "schema_version": 1,
+  "case_id": "by_runs_nothing_without_observations",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 154,
+      "variables": [
+        {
+          "name": "v1",
+          "storage_type": {
+            "kind": "str",
+            "width": 62
+          },
+          "label": null,
+          "display_format": "%62s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "by g: generate a3 = 1: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: generate a3 = 1: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: generate a3 = 1: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: generate a3 = 1 if nosuch == 1: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: generate a3 = 1 if nosuch == 1: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: generate a3 = 1 if nosuch == 1: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: generate a3 = nosuch: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: generate a3 = nosuch: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: generate a3 = nosuch: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: generate a3 = 1 if s == 1: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: generate a3 = 1 if s == 1: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: generate a3 = 1 if s == 1: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: generate x = 1: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: generate x = 1: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: generate x = 1: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: replace x = nosuch: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: replace x = nosuch: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: replace x = nosuch: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: replace nosuch = 1: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: replace nosuch = 1: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: replace nosuch = 1: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: drop if nosuch: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: drop if nosuch: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: drop if nosuch: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: count if nosuch == 1: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: count if nosuch == 1: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: count if nosuch == 1: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: count: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: count: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: count: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: summarize x: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: summarize x: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: summarize x: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: summarize nosuch: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: summarize nosuch: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: summarize nosuch: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: regress x y: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: regress x y: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: regress x y: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = mean(nosuch): 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: egen m = mean(nosuch): 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: egen m = mean(nosuch): 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = mean(x): 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: egen m = mean(x): 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: egen m = mean(x): 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: nosuchcommand: 199 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: nosuchcommand: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: nosuchcommand: 199 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: showme: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: showme: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: showme: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "ran once"
+            },
+            {
+              "kind": "str",
+              "value": "by g: onecall: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: onecall: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "ran once"
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: onecall: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: list nosuch: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: list nosuch: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: list nosuch: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: generate: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: generate: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: generate: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: generate a3 = 1 +: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: generate a3 = 1 +: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: generate a3 = 1 +: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: tabulate nosuch: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: tabulate nosuch: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: tabulate nosuch: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: display 1: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: display 1: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: display 1: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: set obs 5: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: set obs 5: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: set obs 5: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: gsort x: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: gsort x: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: gsort x: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: assert nosuch == 1: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: assert nosuch == 1: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: assert nosuch == 1: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: assert 0: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: assert 0: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: assert 0: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: keep in 1: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: keep in 1: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: keep in 1: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: sort x: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: sort x: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: sort x: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: merge: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: merge: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: merge: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: drop x: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: drop x: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: drop x: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: drop x in 1: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: drop x in 1: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: drop x in 1: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: describe: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: describe: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: describe: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = nofcn(x): 133 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: egen m = nofcn(x): 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: egen m = nofcn(x): 133 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: list x: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: list x: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: list x: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: mean x: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: mean x: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: mean x: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: correlate x y: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by nosuch: correlate x y: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "bysort g: correlate x y: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: generate a3 = 1: 0 [g x y s a3] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: generate a3 = 1 if nosuch == 1: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: generate a3 = nosuch: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: generate a3 = 1 if s == 1: 109 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: generate x = 1: 110 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: replace x = nosuch: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: replace nosuch = 1: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: drop if nosuch: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: count if nosuch == 1: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: count: 0 [g x y s] r(N) 1"
+            },
+            {
+              "kind": "str",
+              "value": "by g: summarize x: 0 [g x y s] r(N) 1"
+            },
+            {
+              "kind": "str",
+              "value": "by g: summarize nosuch: 111 [g x y s] r(N) 1"
+            },
+            {
+              "kind": "str",
+              "value": "by g: regress x y: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = mean(nosuch): 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = mean(x): 0 [g x y s m] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: nosuchcommand: 199 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "ran"
+            },
+            {
+              "kind": "str",
+              "value": "ran"
+            },
+            {
+              "kind": "str",
+              "value": "ran"
+            },
+            {
+              "kind": "str",
+              "value": "by g: showme: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "ran once"
+            },
+            {
+              "kind": "str",
+              "value": "by g: onecall: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: list nosuch: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: generate: 100 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: generate a3 = 1 +: 198 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: tabulate nosuch: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: display 1: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: set obs 5: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: gsort x: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: assert nosuch == 1: 111 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: assert 0: 9 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: keep in 1: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: sort x: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: merge: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: drop x: 198 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: drop x in 1: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: describe: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = nofcn(x): 133 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: list x: 0 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: mean x: 190 [g x y s] r(N) "
+            },
+            {
+              "kind": "str",
+              "value": "by g: correlate x y: 0 [g x y s] r(N) 0"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "(file out.txt not found)\nvariable nosuch not found\nvariable nosuch not found\nvariable nosuch not found\nvariable nosuch not found\nvariable nosuch not found\nvariable nosuch not found\nvariable nosuch not found\nvariable nosuch not found\n\nvariable nosuch not found\n\n\nvariable nosuch not found\n\n\nvariable nosuch not found\n\n\nvariable nosuch not found\n\nvariable nosuch not found\nnosuch not found\nvariable nosuch not found\nnosuch not found\nvariable __000001 not found\nvariable nosuch not found\nvariable __000001 not found\ncommand nosuchcommand is unrecognized\nvariable nosuch not found\ncommand nosuchcommand is unrecognized\nvariable nosuch not found\nvariable nosuch not found\n\nvariable nosuch not found\n\nvariable nosuch not found\nvariable nosuch not found\n\nvariable nosuch not found\n\ndisplay may not be combined with by\nvariable nosuch not found\ndisplay may not be combined with by\nset may not be combined with by\nvariable nosuch not found\nset may not be combined with by\ngsort may not be combined with by\nvariable nosuch not found\ngsort may not be combined with by\nvariable nosuch not found\nvariable nosuch not found\nvariable nosuch not found\nsort may not be combined with by\nvariable nosuch not found\nsort may not be combined with by\nmerge may not be combined with by\nvariable nosuch not found\nmerge may not be combined with by\nvariable nosuch not found\nvariable nosuch not found\ndescribe may not be combined with by\nvariable nosuch not found\ndescribe may not be combined with by\nunknown egen function nofcn()\nvariable nosuch not found\nunknown egen function nofcn()\n\nvariable nosuch not found\n\nmean may not be combined with by\nvariable nosuch not found\nmean may not be combined with by\n\nvariable nosuch not found\n\nnosuch not found\nnosuch not found\ntype mismatch\nvariable x already defined\nnosuch not found\nvariable nosuch not found\nnosuch not found\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 1\nnosuch not found\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 1\n  1\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 2\n  1\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 3\n  1\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 1\n\n    Variable |        Obs        Mean    Std. dev.       Min        Max\n-------------+---------------------------------------------------------\n           x |          1           1           .          1          1\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 2\n\n    Variable |        Obs        Mean    Std. dev.       Min        Max\n-------------+---------------------------------------------------------\n           x |          1           2           .          2          2\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 3\n\n    Variable |        Obs        Mean    Std. dev.       Min        Max\n-------------+---------------------------------------------------------\n           x |          1           3           .          3          3\n\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 1\nvariable nosuch not found\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 1\ninsufficient observations\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 2\ninsufficient observations\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 3\ninsufficient observations\nnosuch not found\ncommand nosuchcommand is unrecognized\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 1\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 2\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 3\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 1\nvariable nosuch not found\n=exp required\ninvalid syntax\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 1\nvariable nosuch not found\ndisplay may not be combined with by\nset may not be combined with by\ngsort may not be combined with by\nnosuch not found\n3 contradictions in 3 by-groups\nassertion is false\n'in' may not be combined with 'by'\nsort may not be combined with by\nmerge may not be combined with by\ninvalid syntax\n'in' may not be combined with 'by'\ndescribe may not be combined with by\nunknown egen function nofcn()\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 1\n\n     +---+\n     | x |\n     |---|\n  1. | 1 |\n     +---+\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 2\n\n     +---+\n     | x |\n     |---|\n  1. | 2 |\n     +---+\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 3\n\n     +---+\n     | x |\n     |---|\n  1. | 3 |\n     +---+\n\nmean may not be combined with by\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 1\ninsufficient observations\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 2\ninsufficient observations\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 3\ninsufficient observations\n\n(encoding automatically selected: ISO-8859-1)\n(1 var, 154 obs)\n",
+    "output_files": {},
+    "completed": true
+  }
+}

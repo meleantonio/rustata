@@ -5,7 +5,11 @@
 //! profile likelihood of `theta`. Black-box: Stata 19.5 takes the variance of the coefficients from the
 //! information of coefficients and frailties at the estimate of `theta`, which it treats as known.
 
-use super::{CoxProblem, FailTime, OuterSums, Ties, Twofold, squares_of_rows, sym_invsym_pivoted};
+use super::{
+    CellKey, CoxProblem, FailTime, OuterSums, Ties, Twofold, cell_key, data_of, squares_of_rows,
+    sym_invsym_pivoted,
+};
+use crate::dataset::StataNum;
 use crate::estimation::mixed_effects::{cholesky_lower, cholesky_solve};
 use crate::estimation::result::{AbsorbedFeRows, AregSampleSignature, EstimationResult};
 use crate::session::{CancelToken, SessionError, StataSession};
@@ -348,31 +352,24 @@ impl<'a> Shared<'a> {
     }
 }
 
-/// The log frailty of each row in the sample of `stcox, shared()`, `None` after another `stcox`.
+/// Checks that the data are still those of `stcox`. Gives the log frailty of each row in the sample,
+/// `None` without `shared()`.
 ///
 /// Black-box Stata 19.5: in the risk sets of residuals, baseline functions and `estat phtest` it counts
-/// like an offset. Changed data are r(459).
+/// like an offset. Changed data are r(459), a variable that is gone r(111).
 pub(in crate::estimation) fn of_rows(
     session: &StataSession,
     est: &EstimationResult,
     sample: &[bool],
 ) -> Result<Option<Vec<f64>>, SessionError> {
-    let Some(group) = est.macros.get("shared") else {
-        return Ok(None);
-    };
-    for name in [Some(group), est.macros.get("offset")]
-        .into_iter()
-        .flatten()
-    {
-        if session.dataset().variable(name).is_none() {
-            let message = format!("variable {name} not found");
-            return Err(SessionError::runtime(111, message));
-        }
-    }
     let changed = || SessionError::runtime(459, "data have changed since estimation");
-    let taken = est.areg_sample_signature.as_ref().ok_or_else(changed)?;
-    if signature(session, est, group, sample)?.as_ref() != Some(taken) {
+    if let Some(taken) = &est.areg_sample_signature
+        && signature(session, est, sample)? != *taken
+    {
         return Err(changed());
+    }
+    if !est.macros.contains_key("shared") {
+        return Ok(None);
     }
     let effects = est.absorbed_fe.first().ok_or_else(changed)?;
     let effects = AbsorbedFeRows::new(effects, session.dataset());
@@ -383,24 +380,59 @@ pub(in crate::estimation) fn of_rows(
     Ok(Some(rows))
 }
 
-/// Tells whether the records, their covariates and groups are still those of the fit, in any order.
+/// Tells whether the sample still holds the numbers of the fit, in any order.
+///
+/// Black-box Stata 19.5: the variables of `e(datasignaturevars)` and the weight count, each on its own
+/// (values that two records swap are not seen), with their storage types.
 pub(super) fn signature(
     session: &StataSession,
     est: &EstimationResult,
-    group: &str,
     sample: &[bool],
-) -> Result<Option<AregSampleSignature>, SessionError> {
-    let rows: Vec<usize> = (0..sample.len()).filter(|&row| sample[row]).collect();
-    let offset = est.macros.get("offset").map(String::as_str);
-    let of = |variable| {
-        AregSampleSignature::compute(session, variable, &est.design, group, offset, &rows)
+) -> Result<AregSampleSignature, SessionError> {
+    let mix = |hash: u64, word: u64| {
+        let hash = (hash ^ word).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        hash ^ (hash >> 32)
     };
-    let (Some(mut all), Some(starts), Some(failed)) = (of("_t")?, of("_t0")?, of("_d")?) else {
-        return Ok(None);
-    };
-    for (turn, other) in [(1, starts), (2, failed)] {
-        all.hash_sum = all.hash_sum.wrapping_add(other.hash_sum.rotate_left(turn));
-        all.hash_xor ^= other.hash_xor.rotate_left(turn);
+    let listed = est.macros.get("datasignaturevars").into_iter();
+    let weight = est
+        .macros
+        .get("wexp")
+        .map(|text| text.trim_matches([' ', '=']));
+    let (mut hash_sum, mut hash_xor) = (0_u64, 0_u64);
+    for name in listed
+        .flat_map(|names| names.split_whitespace())
+        .chain(weight)
+    {
+        // The data hold `x`, not `L.x`.
+        let name = name.rsplit('.').next().unwrap_or(name);
+        let data = data_of(session, name)
+            .ok_or_else(|| SessionError::runtime(111, format!("variable {name} not found")))?;
+        let kind = format!("{:?}", data.storage_type());
+        let kind = kind.bytes().fold(0, |hash, byte| mix(hash, byte.into()));
+        let text = data.storage_type().is_string();
+        let mut sum = 0_u64;
+        for row in (0..sample.len()).filter(|&row| sample[row]) {
+            let word = match data.get_num(row) {
+                Some(StataNum::Finite(value)) => (value + 0.0).to_bits(),
+                Some(StataNum::Missing(code)) => code as u64,
+                None if text => match cell_key(session, name, row) {
+                    Some(CellKey::Bytes(bytes)) => {
+                        bytes.iter().fold(1, |hash, &byte| mix(hash, byte.into()))
+                    }
+                    _ => 0,
+                },
+                None => 0,
+            };
+            sum = sum.wrapping_add(mix(mix(kind, word), 1));
+        }
+        hash_sum = mix(hash_sum, sum);
+        hash_xor = mix(hash_xor, sum.rotate_left(32));
     }
-    Ok(Some(all))
+    Ok(AregSampleSignature {
+        n_esample: sample.iter().filter(|&&row| row).count(),
+        absorb_var: String::new(),
+        weight_expr: None,
+        hash_sum,
+        hash_xor,
+    })
 }

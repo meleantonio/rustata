@@ -3,6 +3,9 @@
 //! Each is NaN, which stands for missing, only where the function itself is undefined: a
 //! distribution function is 0 or 1 beyond the support, and a density is 0 there.
 
+use super::elementary::{
+    exp, hazard_of_share, ln_normal, normal, normal_den, share_of_hazard, tan,
+};
 use super::*;
 
 /// A function of one to four reals.
@@ -48,7 +51,7 @@ pub fn numeric_function(name: &str, args: usize) -> Option<Numeric> {
         "ln1m" | "log1m" => One(|x| (-x).ln_1p()),
         "ln1p" | "log1p" => One(f64::ln_1p),
         "cloglog" => One(|p| (-(-p).ln_1p()).ln()),
-        "invcloglog" => One(|x| -(-x.exp()).exp_m1()),
+        "invcloglog" => One(|x| if x > 709.0 { 1.0 } else { -(-exp(x)).exp_m1() }),
         "lngamma" => One(lngamma),
         "gamma" => One(|x| match gamma(x) {
             _ if pole(x) => f64::NAN,
@@ -195,11 +198,11 @@ pub fn numeric_function(name: &str, args: usize) -> Option<Numeric> {
                 _ => beta_power(n, k, p, 1.0 - p) / k,
             })
         }),
-        "exponential" => Two(|b, x| exponential(b, x, |z| -(-z).exp_m1())),
-        "exponentialtail" => Two(|b, x| exponential(b, x, |z| (-z).exp())),
-        "exponentialden" => Two(|b, x| exponential(b, x, |z| (-z).exp() / b)),
-        "invexponential" => Two(|b, p| inv_weibull(1.0, 1.0, b, 0.0, (-p).ln_1p())),
-        "invexponentialtail" => Two(|b, p| inv_weibull(1.0, 1.0, b, 0.0, p.ln())),
+        "exponential" => Two(|b, x| exponential(b, x, share_of_hazard)),
+        "exponentialtail" => Two(|b, x| exponential(b, x, |z| exp(-z))),
+        "exponentialden" => Two(|b, x| exponential(b, x, |z| exp(-z) / b)),
+        "invexponential" => Two(|b, p| inv_exponential(b, hazard_of_share(p))),
+        "invexponentialtail" => Two(|b, p| inv_exponential(b, -p.ln())),
         "hypergeometric" => Four(|m, s, n, k| hypergeometric([m, s, n, k], true)),
         "hypergeometricp" => Four(|m, s, n, k| hypergeometric([m, s, n, k], false)),
         "nchi2" => Three(|df, np, x| noncentral_chi2(df, np, x, true)),
@@ -346,40 +349,46 @@ fn located(name: &str, args: usize) -> Option<Numeric> {
         };
     }
     Some(match name {
-        "weibull" => shaped!(|a, s, g, x| weibull(a, 1.0, s, g, x, |h, _| -(-h).exp_m1())),
-        "weibulltail" => shaped!(|a, s, g, x| weibull(a, 1.0, s, g, x, weibull_tail)),
-        "weibullden" => shaped!(|a, s, g, x| weibull(a, 1.0, s, g, x, weibull_den)),
-        "invweibull" => shaped!(|a, s, g, p: f64| inv_weibull(a, 1.0, s, g, (-p).ln_1p())),
-        "invweibulltail" => shaped!(|a, s, g, p: f64| inv_weibull(a, 1.0, s, g, p.ln())),
-        "weibullph" => shaped!(|a, b, g, x| weibull(a, b, 1.0, g, x, |h, _| -(-h).exp_m1())),
-        "weibullphtail" => shaped!(|a, b, g, x| weibull(a, b, 1.0, g, x, weibull_tail)),
-        "weibullphden" => shaped!(|a, b, g, x| weibull(a, b, 1.0, g, x, weibull_den)),
-        "invweibullph" => shaped!(|a, b, g, p: f64| inv_weibull(a, b, 1.0, g, (-p).ln_1p())),
-        "invweibullphtail" => shaped!(|a, b, g, p: f64| inv_weibull(a, b, 1.0, g, p.ln())),
-        "logistic" => scaled!(1, |m, s, x| at(m, s, x, |z| 1.0 / (1.0 + (-z).exp()))),
-        "logistictail" => scaled!(1, |m, s, x| at(m, s, x, |z| 1.0 / (1.0 + z.exp()))),
+        "weibull" => shaped!(|a, s, g, x| weibull(a, 1.0, s, g, x, share_of_hazard)),
+        "weibulltail" => shaped!(|a, s, g, x| weibull(a, 1.0, s, g, x, |h| exp(-h))),
+        "weibullden" => shaped!(|a, s, g, x| weibull_den(a, 1.0, s, g, x)),
+        "invweibull" => shaped!(|a, s, g, p| inv_weibull(a, 1.0, s, g, hazard_of_share(p))),
+        "invweibulltail" => shaped!(|a, s, g, p: f64| inv_weibull(a, 1.0, s, g, -p.ln())),
+        "weibullph" => shaped!(|a, b, g, x| weibull(a, b, 1.0, g, x, share_of_hazard)),
+        "weibullphtail" => shaped!(|a, b, g, x| weibull(a, b, 1.0, g, x, |h| exp(-h))),
+        "weibullphden" => shaped!(|a, b, g, x| weibull_den(a, b, 1.0, g, x)),
+        "invweibullph" => shaped!(|a, b, g, p| inv_weibull(a, b, 1.0, g, hazard_of_share(p))),
+        "invweibullphtail" => shaped!(|a, b, g, p: f64| inv_weibull(a, b, 1.0, g, -p.ln())),
+        "logistic" => scaled!(1, |m, s, x| at(m, s, x, logistic)),
+        "logistictail" => scaled!(1, |m, s, x| at(m, s, x, |z| logistic(-z))),
         "logisticden" => scaled!(1, |m, s, x| at(m, s, x, |z| {
-            let e = (-z.abs()).exp();
-            e / ((1.0 + e) * (1.0 + e))
-        }) / s),
+            let e = exp(-z.abs());
+            e / (s * (1.0 + e) * (1.0 + e))
+        })),
         "invlogistic" => scaled!(1, |m, s, p| back(m, s, p, |p| (p / (1.0 - p)).ln())),
-        "invlogistictail" => scaled!(1, |m, s, p| back(m, s, p, |p| ((1.0 - p) / p).ln())),
+        "invlogistictail" => scaled!(1, |m, s, p| back(m, s, p, |p| -(p / (1.0 - p)).ln())),
         "cauchy" => scaled!(3, |m, s, x| at(m, s, x, |z| 0.5 + z.atan() / PI)),
         "cauchytail" => scaled!(3, |m, s, x| at(m, s, x, |z| 0.5 - z.atan() / PI)),
-        "cauchyden" => scaled!(3, |m, s, x| at(m, s, x, |z| 1.0 / (PI * (1.0 + z * z))) / s),
+        "cauchyden" => scaled!(3, |m, s, x| at(0.0, s, 0.0, |_| {
+            s / PI / (s * s + (x - m) * (x - m))
+        })),
         "lncauchyden" => scaled!(3, |m, s: f64, x| at(m, s, x, |z| {
-            -PI.ln() - 2.0 * z.hypot(1.0).ln()
-        }) - s.ln()),
-        "invcauchy" => scaled!(3, |m, s, p| back(m, s, not_beyond(1e-8, p), |p| (PI
-            * (p - 0.5))
-            .tan())),
-        "invcauchytail" => scaled!(3, |m, s, p| back(m, s, not_beyond(1e-8, p), |p| (PI
-            * (0.5 - p))
-            .tan())),
+            let square = match z.abs() {
+                far if far > 1e150 => 2.0 * far.ln(),
+                near => (near * near).ln_1p(),
+            };
+            -PI.ln() - s.ln() - square
+        })),
+        "invcauchy" => scaled!(3, |m, s, p| back(m, s, not_beyond(1e-8, p), |p| {
+            tan(PI * (p - 0.5))
+        })),
+        "invcauchytail" => scaled!(3, |m, s, p| back(m, s, not_beyond(1e-8, p), |p| {
+            tan(PI * (0.5 - p))
+        })),
         "laplace" => scaled!(3, |m, s, x| at(m, s, x, laplace)),
         "laplacetail" => scaled!(3, |m, s, x| at(m, s, x, |z| laplace(-z))),
-        "laplaceden" => scaled!(3, |m, s, x| at(m, s, x, |z| 0.5 * (-z.abs()).exp()) / s),
-        "lnlaplaceden" => scaled!(3, |m, s: f64, x| at(m, s, x, |z| -LN_2 - z.abs()) - s.ln()),
+        "laplaceden" => scaled!(3, |m, s, x| at(m, s, x, |z| 0.5 / s * exp(-z.abs()))),
+        "lnlaplaceden" => scaled!(3, |m, s: f64, x| at(m, s, x, |z| -z.abs() - LN_2) - s.ln()),
         "invlaplace" => scaled!(3, |m, s, p| back(m, s, not_beyond(1e-8, p), inv_laplace)),
         "invlaplacetail" => scaled!(3, |m, s, p| back(m, s, not_beyond(1e-8, p), |p| {
             -inv_laplace(p)
@@ -390,7 +399,7 @@ fn located(name: &str, args: usize) -> Option<Numeric> {
             if x <= 0.0 {
                 0.0
             } else {
-                ln_igaussian_den(m, a, x).exp()
+                exp(ln_igaussian_den(m, a, x))
             }
         }),
         "lnigaussianden" => scaled!(3, ln_igaussian_den),
@@ -697,120 +706,6 @@ fn centre(
     root(|np| p - part(np), start, limits, |np, by| np + by)
 }
 
-/// `ln(normal(z))`, also where `normal(z)` is 0 or 1.
-pub fn ln_normal(z: f64) -> f64 {
-    if z > 1.0 {
-        (-normal(-z)).ln_1p()
-    } else if z > -37.0 {
-        normal(z).ln()
-    } else {
-        ln_normal_far(z)
-    }
-}
-
-fn normal_den(z: f64) -> f64 {
-    (-0.5 * z * z).exp() / std::f64::consts::TAU.sqrt()
-}
-
-/// Density, and ratio of tail and density, at 0, 1/16, 2/16, ...
-static NORMAL_NODES: std::sync::LazyLock<Vec<[f64; 2]>> = std::sync::LazyLock::new(|| {
-    let node = |z: f64| [normal_den(z), norm_cdf(-z) / normal_den(z)];
-    (0..=604).map(|i| node(f64::from(i) / 16.0)).collect()
-});
-
-/// The number and the place of the node next to `size`: `(16.0 * size).round()`, without a call.
-#[inline(always)]
-fn nearest_node(size: f64) -> (usize, f64) {
-    let whole = (16.0 * size) as usize;
-    let node = whole + usize::from(16.0 * size - whole as f64 >= 0.5);
-    (node, node as f64 / 16.0)
-}
-
-/// `norm_cdf` up to the last bits, and a lot faster. The ratio of tail and density comes from its
-/// Taylor series at the next of the points 0, 1/16, 2/16, ..., whose squares are exact.
-pub fn normal(z: f64) -> f64 {
-    let size = z.abs();
-    if size >= 37.7 {
-        return f64::from(u8::from(z > 0.0));
-    }
-    let (node, at) = nearest_node(size);
-    let [density, first] = NORMAL_NODES[node];
-    let h = size - at;
-    let (mut before, mut term, mut sum) = (first, (at * first - 1.0) * h, first);
-    for n in (2..=9).map(f64::from) {
-        sum += term;
-        (before, term) = (term, (at * term + before * h) * h / n);
-    }
-    let tail = density * (-0.5 * h * (size + at)).exp() * (sum + term);
-    if z > 0.0 { 1.0 - tail } else { tail }
-}
-
-/// Replaces every value by [`normal`] of it, the same bits.
-pub fn normals(values: &mut [f64]) {
-    const BLOCK: usize = 64;
-    let nodes = &NORMAL_NODES[..605];
-    for z in values.chunks_mut(BLOCK) {
-        let mut ratio = [0.0; BLOCK];
-        let (mut density, mut power) = ([0.0; BLOCK], [0.0; BLOCK]);
-        // Sorted into steps that a processor with wide registers can take for several values at
-        // a time: the divisions of the series are most of the work.
-        let (mut at, mut h) = ([0.0; BLOCK], [0.0; BLOCK]);
-        for (i, z) in z.iter().enumerate() {
-            let size = z.abs();
-            let node;
-            (node, at[i]) = nearest_node(size.min(37.7));
-            [density[i], ratio[i]] = nodes[node];
-            h[i] = size - at[i];
-            power[i] = -0.5 * h[i] * (size + at[i]);
-        }
-        pulp::Arch::new().dispatch(TailSeries {
-            at: &at,
-            h: &h,
-            ratio: &mut ratio,
-        });
-        let n = z.len();
-        crate::vmath::exp(&mut power[..n]);
-        for (i, z) in z.iter_mut().enumerate() {
-            let tail = density[i] * power[i] * ratio[i];
-            *z = if z.abs() >= 37.7 {
-                f64::from(u8::from(*z > 0.0))
-            } else if *z > 0.0 {
-                1.0 - tail
-            } else {
-                tail
-            };
-        }
-    }
-}
-
-/// The series of [`normal`] at `at + h` from its first term `ratio`, which the sum replaces.
-struct TailSeries<'a> {
-    at: &'a [f64; 64],
-    h: &'a [f64; 64],
-    ratio: &'a mut [f64; 64],
-}
-
-impl pulp::WithSimd for TailSeries<'_> {
-    type Output = ();
-
-    #[inline(always)]
-    fn with_simd<S: pulp::Simd>(self, simd: S) {
-        let (at, h) = (S::as_simd_f64s(self.at).0, S::as_simd_f64s(self.h).0);
-        let ratios = S::as_mut_simd_f64s(self.ratio).0;
-        for ((&at, &h), ratio) in at.iter().zip(h).zip(ratios) {
-            let (mul, add) = (|a, b| simd.mul_f64s(a, b), |a, b| simd.add_f64s(a, b));
-            let (mut before, mut sum) = (*ratio, *ratio);
-            let mut term = mul(simd.sub_f64s(mul(at, before), simd.splat_f64s(1.0)), h);
-            for n in 2..=9 {
-                sum = add(sum, term);
-                let next = mul(add(mul(at, term), mul(before, h)), h);
-                (before, term) = (term, simd.div_f64s(next, simd.splat_f64s(f64::from(n))));
-            }
-            *ratio = add(sum, term);
-        }
-    }
-}
-
 /// The mean of `f(s)` for an estimate `s` of a standard deviation of 1 with `df` degrees of
 /// freedom. `f` is a function of `t * s - np`, which hardly changes for very small `s`.
 fn over_scale(df: f64, np: f64, t: f64, f: impl Fn(f64) -> f64) -> f64 {
@@ -1064,62 +959,92 @@ fn back(m: f64, s: f64, p: f64, f: impl Fn(f64) -> f64) -> f64 {
     inner(s > 0.0, p, |p| m + s * f(p))
 }
 
-/// `f(h, d)` for the cumulative hazard `h = b * ((x - g) / s)^a` and its derivative.
-fn weibull(a: f64, b: f64, s: f64, g: f64, x: f64, f: impl Fn(f64, f64) -> f64) -> f64 {
+/// The cumulative hazard `b * ((x - g) / s)^a`.
+fn weibull_hazard(a: f64, b: f64, s: f64, g: f64, x: f64) -> f64 {
+    let z = (x - g) / s;
+    // The quotient may be too large or too small for a number although its power is not.
+    let ln = if z.is_normal() {
+        z.ln()
+    } else {
+        (x - g).ln() - s.ln()
+    };
+    (b.ln() + a * ln).exp()
+}
+
+/// `f` of the cumulative hazard at `x`.
+fn weibull(a: f64, b: f64, s: f64, g: f64, x: f64, f: impl Fn(f64) -> f64) -> f64 {
+    if !(a > 0.0 && b > 0.0 && s > 0.0) {
+        f64::NAN
+    } else if x < g {
+        // Stata's tail is zero there too.
+        0.0
+    } else {
+        f(weibull_hazard(a, b, s, g, x))
+    }
+}
+
+fn weibull_den(a: f64, b: f64, s: f64, g: f64, x: f64) -> f64 {
     if !(a > 0.0 && b > 0.0 && s > 0.0) {
         return f64::NAN;
     }
-    // Stata's tail is zero there too.
-    if x < g {
+    if x < g || x == g && a > 1.0 {
         return 0.0;
     }
-    let z = (x - g) / s;
     if x == g {
-        let slope = a * (b / s * z.powf(a - 1.0));
-        return f(0.0, if a > 1.0 { 0.0 } else { slope });
+        return if a == 1.0 { b / s } else { f64::NAN };
     }
-    let h = b * z.powf(a);
-    if h.is_normal() {
-        return f(h, a * h / (x - g));
+    if a == 1.0 {
+        // Stata's density of shape 1 is that of the exponential distribution, to the last digit.
+        return b * exp(-b * ((x - g) / s)) / s;
     }
-    let ln = b.ln() + a * ((x - g).ln() - s.ln());
-    f(ln.exp(), (a.ln() + ln - (x - g).ln()).exp())
-}
-
-fn weibull_tail(h: f64, _: f64) -> f64 {
-    (-h).exp()
-}
-
-fn weibull_den(h: f64, d: f64) -> f64 {
-    match (-h).exp() {
+    let h = weibull_hazard(a, b, s, g, x);
+    match exp(-h) {
         0.0 => 0.0,
-        tail => d * tail,
+        tail => tail * h * a / (x - g),
     }
 }
 
-/// Where the logarithm of the survivor function is `ln_tail`.
-fn inv_weibull(a: f64, b: f64, s: f64, g: f64, ln_tail: f64) -> f64 {
-    if a > 0.0 && b > 0.0 && s > 0.0 && ln_tail < 0.0 && ln_tail > f64::NEG_INFINITY {
-        g + s * (-ln_tail / b).powf(1.0 / a)
+/// Where the cumulative hazard is `h`.
+fn inv_weibull(a: f64, b: f64, s: f64, g: f64, h: f64) -> f64 {
+    if !(a > 0.0 && b > 0.0 && s > 0.0 && h > 0.0 && h < f64::INFINITY) {
+        f64::NAN
+    } else if a == 1.0 {
+        g + s * (h / b)
+    } else {
+        g + s * ((h / b).ln() / a).exp()
+    }
+}
+
+fn inv_exponential(b: f64, h: f64) -> f64 {
+    if b > 0.0 && h > 0.0 && h < f64::INFINITY {
+        b * h
     } else {
         f64::NAN
     }
 }
 
+/// The part of the standard logistic distribution below `z`: 0 where Stata's `exp(-z)` is missing.
+fn logistic(z: f64) -> f64 {
+    if z < -709.0 {
+        0.0
+    } else {
+        1.0 / (1.0 + (-z).exp())
+    }
+}
+
 fn laplace(z: f64) -> f64 {
     if z <= 0.0 {
-        0.5 * z.exp()
+        0.5 * exp(z)
     } else {
-        1.0 - 0.5 * (-z).exp()
+        1.0 - 0.5 * exp(-z)
     }
 }
 
 fn inv_laplace(p: f64) -> f64 {
-    if p <= 0.5 {
-        (2.0 * p).ln()
-    } else {
-        -(2.0 * (1.0 - p)).ln()
-    }
+    let from_the_middle = p - 0.5;
+    (-2.0 * from_the_middle.abs())
+        .ln_1p()
+        .copysign(from_the_middle)
 }
 
 /// The inverse Gaussian distribution of mean `m` and shape `a` below `x`, or above it.
@@ -1132,16 +1057,11 @@ fn igaussian(m: f64, a: f64, x: f64, below: bool) -> f64 {
     }
     let root = (a / x).sqrt();
     let far = -root * (x / m + 1.0);
-    let ln_far = if far < -30.0 {
-        ln_normal_far(far)
-    } else {
-        norm_cdf(far).ln()
-    };
-    let second = (2.0 * a / m + ln_far).exp();
+    let second = (2.0 * a / m + ln_normal(far)).exp();
     if below {
-        norm_cdf(root * (x / m - 1.0)) + second
+        normal(root * (x / m - 1.0)) + second
     } else {
-        norm_cdf(-root * (x / m - 1.0)) - second
+        normal(-root * (x / m - 1.0)) - second
     }
 }
 
@@ -1598,39 +1518,4 @@ pub(super) fn stirling(x: f64) -> f64 {
     }
     let y = 1.0 / (x * x);
     (1.0 / 12.0 - y * (1.0 / 360.0 - y * (1.0 / 1260.0 - y * (1.0 / 1680.0 - y / 1188.0)))) / x
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{normal, normals};
-
-    #[test]
-    fn normal_of_a_block_has_the_bits_of_single_numbers() {
-        let special = [
-            0.0,
-            1.0 / 32.0,
-            37.69,
-            37.7,
-            38.6,
-            1e300,
-            f64::MIN_POSITIVE,
-            f64::INFINITY,
-        ];
-        let below = special.map(f64::next_down);
-        let mut z: Vec<f64> = (0..40_000).map(|i| f64::from(i) * 0.000_971).collect();
-        z.extend([special, below].concat());
-        z.extend(z.clone().iter().map(|z| -z));
-        z.push(f64::NAN);
-        for len in [1, 3, 64, 65, z.len()] {
-            let mut block = z[z.len() - len..].to_vec();
-            normals(&mut block);
-            for (&z, p) in z[z.len() - len..].iter().zip(block) {
-                let one = normal(z);
-                assert!(
-                    p.to_bits() == one.to_bits() || p.is_nan() && one.is_nan(),
-                    "{z}: {p} {one}"
-                );
-            }
-        }
-    }
 }

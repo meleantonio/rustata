@@ -52,6 +52,7 @@ use crate::estimation::timeseries::{
     DeclaredSeries, PraisVce, SeriesKey, UR_PERFECT, kept_panels, not_one_panel, numbers,
     panel_numbers, prais_ols, prais_variance, read_call, time_not_set, tsset_names, ur_kept,
 };
+use crate::estimation::xb_rows::Covariance;
 use crate::parallel::{CHUNK_SIZE, for_each_task};
 use crate::runtime::ado_loader::split_option_tokens;
 use crate::runtime::expr_ext::parse_display_format;
@@ -4033,6 +4034,10 @@ fn estat_phtest(session: &mut StataSession, args: &str) -> Result<(), SessionErr
             "estat phtest is only valid after stcox",
         ));
     }
+    if session.dataset().characteristic("_dta", "_dta") != Some("st") {
+        let message = "data not st; use stset to declare";
+        return Err(SessionError::runtime(119, message));
+    }
     if session
         .e_returns()
         .get_macro("texp")
@@ -4663,15 +4668,45 @@ fn estat_ovtest(session: &mut StataSession, args: &str) -> Result<(), SessionErr
     Ok(())
 }
 
+/// Whether the products of each zero of `columns` with cells of `a` are zeros, so that a sum needs
+/// only the others.
+fn zeros_add_nothing(columns: &[Vec<f64>], a: &[f64]) -> bool {
+    let largest = |cells: &[f64]| cells.iter().fold(0.0_f64, |max, cell| max.max(cell.abs()));
+    let largest_x = columns.iter().map(|x| largest(x)).fold(0.0, f64::max);
+    (largest_x * largest(a)).is_finite() && a.iter().all(|cell| cell.is_finite())
+}
+
 /// `x' A x` for every row `x` of `columns`, with `a` stored by rows. The terms of a row are added
-/// in the order of the elements of `a`.
-fn row_quadratic_forms(columns: &[Vec<f64>], a: &[f64]) -> Vec<f64> {
+/// in the order of the elements of `a`. `skip_zeros` leaves out those of the zeros of a row.
+fn row_quadratic_forms(columns: &[Vec<f64>], a: &[f64], skip_zeros: bool) -> Vec<f64> {
     const ROWS: usize = 256;
+    // A term from a list takes as long as this many from a block of rows.
+    const LIST: f64 = 8.0;
     let n = columns.first().map_or(0, Vec::len);
     let mut out = vec![0.0; n];
+    let forms = Covariance::new(a, columns.len());
+    let mut lists = vec![Vec::new(); ROWS];
     for (block, out) in out.chunks_mut(ROWS).enumerate() {
         let start = block * ROWS;
         let rows = start..start + out.len();
+        if skip_zeros {
+            let count = |x: &Vec<f64>| x[rows.clone()].iter().filter(|&&x| x != 0.0).count();
+            let found: usize = columns.iter().map(count).sum();
+            // The rows have at least as many terms as if each had the same number of cells.
+            if (found as f64).powi(2) * LIST < (out.len() as f64 * columns.len() as f64).powi(2) {
+                lists.iter_mut().for_each(Vec::clear);
+                for (c, x) in columns.iter().enumerate() {
+                    let cells = lists.iter_mut().zip(&x[rows.clone()]);
+                    for (list, &x) in cells.filter(|&(_, &x)| x != 0.0) {
+                        list.push((c, x));
+                    }
+                }
+                for (sum, list) in out.iter_mut().zip(&lists) {
+                    *sum = forms.quad_form(list, &[]);
+                }
+                continue;
+            }
+        }
         for (left, weights) in columns.iter().zip(a.chunks(columns.len())) {
             for (right, &weight) in columns.iter().zip(weights) {
                 let factors = left[rows.clone()].iter().zip(&right[rows.clone()]);
@@ -4682,6 +4717,16 @@ fn row_quadratic_forms(columns: &[Vec<f64>], a: &[f64]) -> Vec<f64> {
         }
     }
     out
+}
+
+/// The cells that are not zero, with their rows, if they are few.
+fn few_cells(column: &[f64]) -> Option<Vec<(usize, f64)>> {
+    let cells = column.iter().copied().enumerate();
+    let cells: Vec<_> = cells
+        .filter(|&(_, x)| x != 0.0)
+        .take(column.len() / 8 + 1)
+        .collect();
+    (cells.len() <= column.len() / 8).then_some(cells)
 }
 
 /// `dfbeta [varlist] [, stub(name)]`: generate leave-one-out DFBETA influence variables
@@ -5022,14 +5067,21 @@ pub fn exec_dfbeta(session: &mut StataSession, rest: &str) -> Result<(), Session
         next_idx += 1;
     }
 
-    let leverages = row_quadratic_forms(&x_cols, &xtx_inv);
+    let skip_zeros = zeros_add_nothing(&x_cols, &xtx_inv);
+    let leverages = row_quadratic_forms(&x_cols, &xtx_inv, skip_zeros);
+    let few = |x: &Vec<f64>| few_cells(x).filter(|_| skip_zeros);
+    let few_x: Vec<_> = x_cols.iter().map(few).collect();
     let mut scores = vec![0.0; n];
     for (k_col, var_label) in target_indices {
         let diag_kk = xtx_inv[k_col * p + k_col];
         let denom_scale = diag_kk.max(0.0).sqrt();
         let mut full_vals = vec![crate::dataset::PackedFloat::MISSING_DOT; total_obs];
         scores.fill(0.0);
-        for (column, &weight) in x_cols.iter().zip(&xtx_inv[k_col * p..]) {
+        for ((column, few), &weight) in x_cols.iter().zip(&few_x).zip(&xtx_inv[k_col * p..]) {
+            if let Some(cells) = few {
+                cells.iter().for_each(|&(i, x)| scores[i] += weight * x);
+                continue;
+            }
             for (score, &x) in scores.iter_mut().zip(column) {
                 *score += weight * x;
             }
@@ -12716,7 +12768,7 @@ fn estat_sargan(session: &mut StataSession, _args: &str) -> Result<(), SessionEr
 mod tests {
     use super::{
         AuxColumn, AuxDesign, OLD_LOOPS, aux_ols_basis, aux_ols_fit, aux_ols_fit_products,
-        aux_ols_fit_w, dot, vifs_at_once,
+        aux_ols_fit_w, dot, few_cells, row_quadratic_forms, vifs_at_once, zeros_add_nothing,
     };
     use crate::session::{CancelToken, StataSession};
 
@@ -12733,6 +12785,66 @@ mod tests {
 
     fn sum(a: &[f64], b: &[f64], factor: f64) -> Vec<f64> {
         a.iter().zip(b).map(|(a, b)| a + factor * b).collect()
+    }
+
+    #[test]
+    fn quadratic_forms_without_the_zeros_have_the_bits_of_all_terms() {
+        // Dummies, few and many columns without zeros, a block that is not full.
+        for (n, dense, dummies) in [
+            (700, 2, 40),
+            (600, 9, 3),
+            (257, 12, 0),
+            (1, 1, 1),
+            (300, 0, 5),
+        ] {
+            let p = dense + dummies;
+            let mut x: Vec<Vec<f64>> = (0..dense).map(|c| noise(n, c as u64 + 1)).collect();
+            x.extend((0..dummies).map(|d| {
+                let is_here = |i: usize| f64::from(i * 31 % (dummies + 1) == d);
+                (0..n).map(is_here).collect()
+            }));
+            let a = noise(p * p, 77);
+            assert!(zeros_add_nothing(&x, &a));
+            let all = row_quadratic_forms(&x, &a, false);
+            let few = row_quadratic_forms(&x, &a, true);
+            for (i, (all, few)) in all.iter().zip(&few).enumerate() {
+                let cells = (0..p).flat_map(|l| (0..p).map(move |r| (l, r)));
+                let plain = cells.fold(0.0, |sum, (l, r)| sum + x[l][i] * a[l * p + r] * x[r][i]);
+                assert_eq!(
+                    all.to_bits(),
+                    plain.to_bits(),
+                    "row {i} of {n}, {p} columns"
+                );
+                assert_eq!(
+                    few.to_bits(),
+                    plain.to_bits(),
+                    "row {i} of {n}, {p} columns"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn zeros_count_where_their_products_are_not_zero() {
+        let x = [vec![0.0, 1e200], vec![1.0, 0.0]];
+        assert!(zeros_add_nothing(&x, &[1.0, 2.0, 2.0, 1e100]));
+        // 1e200 * 1e150 is no number any more.
+        assert!(!zeros_add_nothing(&x, &[1.0, 2.0, 2.0, 1e150]));
+        assert!(!zeros_add_nothing(&x, &[1.0, 2.0, 2.0, f64::NAN]));
+        assert!(!zeros_add_nothing(&x, &[1.0, 2.0, 2.0, f64::INFINITY]));
+    }
+
+    #[test]
+    fn few_cells_are_at_most_an_eighth() {
+        let column = |cells: &[usize]| -> Vec<f64> {
+            (0..16).map(|i| f64::from(cells.contains(&i))).collect()
+        };
+        assert_eq!(few_cells(&column(&[])), Some(Vec::new()));
+        assert_eq!(
+            few_cells(&column(&[3, 15])),
+            Some(vec![(3, 1.0), (15, 1.0)])
+        );
+        assert_eq!(few_cells(&column(&[3, 8, 15])), None);
     }
 
     fn at_once(cols: &[Vec<f64>], w: &[f64], sorted: bool) -> Vec<Option<f64>> {

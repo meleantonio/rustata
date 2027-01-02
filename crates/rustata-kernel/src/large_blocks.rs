@@ -6,10 +6,14 @@
 //! request gets it.
 //!
 //! The kept blocks never raise the most memory that blocks from [`COUNTED`] on have needed at one
-//! time, and they are never more than [`ALWAYS_ALLOWED`] or than the blocks in use.
+//! time, and they are never more than [`ALWAYS_ALLOWED`] or than the blocks in use. Blocks that are
+//! [set aside](LargeBlocks::set_aside) do not count for either, and when memory is short,
+//! [they go first](LargeBlocks::make_way).
 
 use std::alloc::{GlobalAlloc as _, Layout, System};
 use std::cell::UnsafeCell;
+use std::fmt;
+use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// From this size on, a block has a mapping of its own.
@@ -25,6 +29,9 @@ const IMPOSSIBLE: usize = usize::MAX >> 17;
 /// Kept even if fewer bytes are in use.
 const ALWAYS_ALLOWED: usize = 256 << 20;
 
+/// More blocks in use than this are a reason to look how much memory is free.
+const MUCH: usize = 64 << 20;
+
 /// The most blocks that wait.
 const PLACES: usize = 32;
 
@@ -32,7 +39,12 @@ const PLACES: usize = 32;
 pub(crate) struct LargeBlocks {
     is_on: AtomicBool,
     in_use: AtomicUsize,
+    /// Those of [`Self::in_use`] that are set aside.
+    aside: AtomicUsize,
+    /// Without those.
     most_in_use: AtomicUsize,
+    /// See [`LargeBlocks::growth`].
+    known: AtomicUsize,
     is_locked: AtomicBool,
     kept: UnsafeCell<Kept>,
 }
@@ -48,6 +60,50 @@ struct Kept {
 struct Block {
     start: *mut u8,
     size: usize,
+}
+
+/// The place of a block with results that may be of use later.
+pub(crate) struct Place<'a> {
+    list: &'a LargeBlocks,
+    size: usize,
+}
+
+/// What is in such a block.
+#[derive(Debug)]
+pub(crate) struct SetAside<'a, T> {
+    /// It goes before the block: one that is freed while it still counts as set aside lets more blocks
+    /// wait than there may be.
+    _place: Place<'a>,
+    results: T,
+}
+
+impl<'a> Place<'a> {
+    pub(crate) const fn with<T>(self, results: T) -> SetAside<'a, T> {
+        SetAside {
+            _place: self,
+            results,
+        }
+    }
+}
+
+impl Drop for Place<'_> {
+    fn drop(&mut self) {
+        self.list.aside.fetch_sub(self.size, Ordering::Relaxed);
+    }
+}
+
+impl fmt::Debug for Place<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} bytes", self.size)
+    }
+}
+
+impl<T> Deref for SetAside<'_, T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.results
+    }
 }
 
 // SAFETY: `kept` is only used while `is_locked` is held, and a waiting block belongs to nobody else.
@@ -89,7 +145,9 @@ impl LargeBlocks {
         Self {
             is_on: AtomicBool::new(false),
             in_use: AtomicUsize::new(0),
+            aside: AtomicUsize::new(0),
             most_in_use: AtomicUsize::new(0),
+            known: AtomicUsize::new(0),
             is_locked: AtomicBool::new(false),
             kept: UnsafeCell::new(Kept {
                 count: 0,
@@ -133,15 +191,30 @@ impl LargeBlocks {
         }
     }
 
+    /// Says that a block of `size` bytes, which comes now, holds results for later. What waits is
+    /// for the work, and that needs as much as before: nothing has to make room for this block.
+    pub(crate) fn set_aside(&self, size: usize) -> Place<'_> {
+        let size = if self.takes(size, 1) { size } else { 0 };
+        self.aside.fetch_add(size, Ordering::Relaxed);
+        Place { list: self, size }
+    }
+
+    /// The bytes in use, without those that are set aside.
+    fn in_use_now(&self) -> usize {
+        let aside = self.aside.load(Ordering::Relaxed);
+        self.in_use.load(Ordering::Relaxed).saturating_sub(aside)
+    }
+
     /// The bytes that may wait now.
     fn allowed(&self) -> usize {
-        let in_use = self.in_use.load(Ordering::Relaxed);
+        let in_use = self.in_use_now();
         let most = self.most_in_use.load(Ordering::Relaxed);
         in_use.max(ALWAYS_ALLOWED).min(most.saturating_sub(in_use))
     }
 
     fn count_new(&self, size: usize) {
-        let in_use = self.in_use.fetch_add(size, Ordering::Relaxed) + size;
+        self.in_use.fetch_add(size, Ordering::Relaxed);
+        let in_use = self.in_use_now();
         self.most_in_use.fetch_max(in_use, Ordering::Relaxed);
     }
 
@@ -154,9 +227,44 @@ impl LargeBlocks {
 
     fn count_freed(&self, size: usize) {
         let less = |in_use: usize| Some(in_use.saturating_sub(size));
-        let _ = self
+        let before = self
             .in_use
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, less);
+        if let Ok(before) = before {
+            let in_use = before.saturating_sub(size);
+            self.known.fetch_min(in_use, Ordering::Relaxed);
+        }
+    }
+
+    /// By how many bytes the blocks in use have grown since the last answer, or since there were
+    /// fewer. `None` if that is not much.
+    pub(crate) fn growth(&self) -> Option<usize> {
+        let in_use = self.in_use.load(Ordering::Relaxed);
+        let growth = in_use.saturating_sub(self.known.load(Ordering::Relaxed));
+        (growth >= MUCH).then(|| {
+            self.known.store(in_use, Ordering::Relaxed);
+            growth
+        })
+    }
+
+    /// Calls `release` if the blocks have grown much and fewer than `reserve` bytes would be `free`
+    /// after as much again. True if that has let go of something. Its blocks are not for the work: they
+    /// go back to the system with those that wait.
+    pub(crate) fn make_way(
+        &self,
+        reserve: usize,
+        free: impl FnOnce() -> Option<usize>,
+        release: impl FnOnce() -> bool,
+    ) -> bool {
+        let Some(growth) = self.growth() else {
+            return false;
+        };
+        let needed = growth.saturating_add(reserve);
+        let has_released = free().is_some_and(|free| free < needed) && release();
+        if has_released {
+            self.give_back();
+        }
+        has_released
     }
 
     /// Gives the oldest blocks back until at most `allowed` bytes wait. True if it gave any back.
@@ -281,6 +389,23 @@ mod tests {
         list
     }
 
+    /// A block of the list, which gets it back in the end.
+    struct Block<'a>(&'a LargeBlocks, *mut u8, usize);
+
+    impl<'a> Block<'a> {
+        /// With so many MB, all zero.
+        fn new(list: &'a LargeBlocks, size: usize) -> Self {
+            Self(list, list.allocate(size * MB, true), size * MB)
+        }
+    }
+
+    impl Drop for Block<'_> {
+        fn drop(&mut self) {
+            // SAFETY: the block came from the list with this size, and nobody else uses it.
+            unsafe { self.0.free(self.1, self.2) };
+        }
+    }
+
     /// The sizes of the waiting blocks in MB, the oldest first.
     fn waiting(list: &LargeBlocks) -> Vec<usize> {
         let sizes = |kept: &mut Kept| {
@@ -391,6 +516,80 @@ mod tests {
         list.give_back();
     }
 
+    /// They neither make waiting blocks go nor let more blocks wait.
+    #[test]
+    fn blocks_that_are_set_aside_do_not_count() {
+        let list = list(0);
+        use_blocks(&list, &[40, 40]);
+        for _ in 0..3 {
+            let place = list.set_aside(18 * MB);
+            // Zeros, for which nobody takes a larger block.
+            let block = place.with(Block::new(&list, 18));
+            assert_eq!(waiting(&list), [40, 40]);
+            assert_eq!(list.allowed(), 80 * MB);
+            drop(block);
+            // Now it waits itself, in the place of an older one.
+            assert_eq!(waiting(&list), [40, 18]);
+            list.give_back();
+            use_blocks(&list, &[40, 40]);
+        }
+        let block = list.allocate(18 * MB, true);
+        assert_eq!(waiting(&list), [40]);
+        // SAFETY: as above.
+        unsafe { list.free(block, 18 * MB) };
+        list.give_back();
+        // Small blocks are not counted in the first place.
+        assert_eq!(list.set_aside(COUNTED - 1).size, 0);
+        assert_eq!(list.in_use_now(), 0);
+    }
+
+    #[test]
+    fn a_block_is_no_longer_set_aside_when_it_goes() {
+        let list = list(0);
+        let work = Block::new(&list, 40);
+        let results = list.set_aside(40 * MB).with(Block::new(&list, 40));
+        // With it more would wait or be in use than the work has ever needed.
+        drop(results);
+        assert!(waiting(&list).is_empty());
+        drop(work);
+        assert_eq!(waiting(&list), [40]);
+        list.give_back();
+    }
+
+    /// When memory is short, what nobody keeps any more goes back to the system and does not wait.
+    #[test]
+    fn what_makes_way_does_not_wait() {
+        let list = list(1000 * MB);
+        let results = [20, 40].map(|size| {
+            let place = list.set_aside(size * MB);
+            place.with(Block::new(&list, size))
+        });
+        let never = || -> bool { panic!("there is enough") };
+        // It has grown by less than what counts.
+        assert!(!list.make_way(10 * MB, || Some(0), never));
+        list.count_new(MUCH);
+        let growth = 60 * MB + MUCH;
+        assert!(!list.make_way(10 * MB, || Some(growth + 10 * MB), never));
+        list.count_new(MUCH);
+        assert!(!list.make_way(10 * MB, || None, never));
+        list.count_new(MUCH);
+        assert!(!list.make_way(10 * MB, || Some(0), || false));
+        list.count_new(MUCH);
+        let release = || {
+            drop(results);
+            // They would wait for the work otherwise.
+            assert_eq!(waiting(&list), [20, 40]);
+            true
+        };
+        assert!(list.make_way(10 * MB, || Some(MUCH + 10 * MB - 1), release));
+        assert!(waiting(&list).is_empty());
+        list.count_freed(4 * MUCH);
+        assert_eq!(
+            (list.in_use_now(), list.in_use.load(Ordering::Relaxed)),
+            (0, 0)
+        );
+    }
+
     #[test]
     fn few_bytes_wait_while_few_are_in_use() {
         let list = list(4096 * MB);
@@ -403,6 +602,26 @@ mod tests {
         use_blocks(&list, &[16; 20]);
         assert_eq!(waiting(&list), [16; 16]);
         list.give_back();
+    }
+
+    #[test]
+    fn growth_is_told_once() {
+        let list = list(0);
+        list.count_new(MUCH - 1);
+        assert_eq!(list.growth(), None);
+        // Many small steps count like a large one.
+        list.count_new(1);
+        assert_eq!(list.growth(), Some(MUCH));
+        assert_eq!(list.growth(), None);
+        list.count_new(3 * MUCH);
+        assert_eq!(list.growth(), Some(3 * MUCH));
+        // What was given back in between is new again.
+        list.count_freed(2 * MUCH);
+        assert_eq!(list.growth(), None);
+        list.count_new(MUCH);
+        assert_eq!(list.growth(), Some(MUCH));
+        list.make_room(5 * MUCH);
+        assert_eq!(list.growth(), None);
     }
 
     #[test]

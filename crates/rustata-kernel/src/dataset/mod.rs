@@ -6,9 +6,11 @@ mod dta_stream;
 mod dta_text;
 mod equal_rows;
 mod falling;
+mod fingerprint;
 mod levels;
 mod no_rows;
 mod parts;
+mod reads;
 mod shared;
 mod sort_group;
 mod tie_order;
@@ -31,7 +33,9 @@ use self::column_cell::ColumnCell;
 use self::equal_rows::PreparedColumns;
 pub(crate) use self::no_rows::FormerRow;
 pub(crate) use self::parts::{Characteristics, StoredSamples, ValueLabels, of_target};
-use self::shared::Shared;
+use self::reads::SampleReads;
+pub(crate) use self::reads::{LabelSizes, LiveSample, NotedSince, Shape, SmallMarks};
+pub(crate) use self::shared::Shared;
 use crate::session::SessionError;
 #[cfg(test)]
 use crate::session::StataMissing;
@@ -334,7 +338,16 @@ impl StataVariable {
     /// Token of the exact cells: variables with equal tokens hold the same values in the same
     /// rows. (`col_epoch` survives row changes, which `verified_sort` relies on.)
     pub(crate) fn cells_epoch(&self) -> u64 {
+        // Whoever knows the token can know what somebody has found out about the cells before.
+        self.data.note_read();
         self.cells_epoch.0
+    }
+
+    /// Token of the column: it stays when rows are added, dropped or reordered and in copies, and no
+    /// other variable has it. New values renew it.
+    pub(crate) fn column_epoch(&self) -> u64 {
+        self.data.note_read();
+        self.col_epoch.0
     }
 
     /// The epochs and the bound, for [`StataDataset::cells_left_alone`].
@@ -398,6 +411,11 @@ static NEXT_DATASET_EPOCH: AtomicU64 = AtomicU64::new(1);
 
 fn next_dataset_epoch() -> u64 {
     NEXT_DATASET_EPOCH.fetch_add(1, Ordering::Relaxed)
+}
+
+/// A mark in time for [`StataDataset::made_temporary_since`].
+pub(crate) fn dataset_epoch_now() -> u64 {
+    NEXT_DATASET_EPOCH.load(Ordering::Relaxed)
 }
 
 /// Opaque change tokens of one [`StataDataset`] value.
@@ -478,6 +496,17 @@ impl PartialEq for EpochStamp {
 impl fmt::Debug for EpochStamp {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("EpochStamp")
+    }
+}
+
+/// The epoch of the last variable with a name like those of temporary variables; 0 if there was
+/// none. It tells about the past of the data, so equality ignores it.
+#[derive(Debug, Clone, Copy, Default)]
+struct LatestTemporary(u64);
+
+impl PartialEq for LatestTemporary {
+    fn eq(&self, _other: &Self) -> bool {
+        true
     }
 }
 
@@ -706,10 +735,13 @@ impl From<StataDatasetSerde> for StataDataset {
             verified_sort: VerifiedSortCache::default(),
             prepared_columns: PreparedColumns::default(),
             lagged_columns: ts_ops::LaggedColumns::default(),
+            latest_temporary: LatestTemporary::default(),
             source_path: SourcePath::default(),
             file_date: SourcePath::default(),
             legacy_sync_wrote_delta: LegacySyncDeltaFlag::default(),
             former_row: FormerRow::default(),
+            sample_reads: SampleReads::default(),
+            samples_changed: reads::SamplesChanged::default(),
         }
     }
 }
@@ -795,6 +827,9 @@ pub struct StataDataset {
     /// Columns like `L.x` that commands ask for again and again.
     #[serde(skip)]
     lagged_columns: ts_ops::LaggedColumns,
+    /// When a variable last got a name like those of temporary variables.
+    #[serde(skip)]
+    latest_temporary: LatestTemporary,
     /// Last `.dta` filename loaded via `use` or written via `save`/`saveold` (`c(filename)`),
     /// preserved across `preserve`/`restore` and frame switches, ignored by value equality.
     #[serde(skip)]
@@ -803,6 +838,13 @@ pub struct StataDataset {
     /// preserved across `preserve`/`restore` and frame switches, ignored by value equality.
     #[serde(skip)]
     file_date: SourcePath,
+    /// Which samples were read, see [`reads`].
+    #[serde(skip)]
+    sample_reads: SampleReads,
+    /// The data token after the last change of a sample, and what it was before if only samples have
+    /// changed since: see [`Self::token_beside_samples`].
+    #[serde(skip)]
+    samples_changed: reads::SamplesChanged,
     /// Bitmask tracking whether the most recent [`Self::sync_legacy_iis_tis_for_xt`] created
     /// `_TSdelta` (bit 0) and/or `_TSitrvl` (bit 1), so [`Self::rollback_synced_legacy_ts_chars`]
     /// preserves any pre-existing `_TSdelta`/`_TSitrvl` characteristics.
@@ -956,7 +998,8 @@ impl StataDataset {
     }
 
     #[must_use]
-    pub const fn is_dirty(&self) -> bool {
+    pub fn is_dirty(&self) -> bool {
+        self.sample_reads.note_changed();
         self.dirty
     }
 
@@ -968,6 +1011,46 @@ impl StataDataset {
         name.starts_with("__")
     }
 
+    /// Whether a variable got a name like those of temporary variables after
+    /// [`dataset_epoch_now`] gave `mark`. It may be gone again.
+    pub(crate) fn made_temporary_since(&self, mark: u64) -> bool {
+        self.latest_temporary.0 >= mark
+    }
+
+    /// Another number after each variable with a name like those of temporary variables.
+    pub(crate) const fn temporary_mark(&self) -> u64 {
+        self.latest_temporary.0
+    }
+
+    /// As if such a variable had been made and dropped again.
+    pub(crate) fn renew_temporary_mark(&mut self) {
+        self.latest_temporary.0 = next_dataset_epoch();
+    }
+
+    /// These data take the place of `gone`, or those go away beside them: what
+    /// [`Self::made_temporary_since`] tells about `gone` stays true.
+    pub(crate) fn outlive(&mut self, gone: &Self) {
+        let latest = self.latest_temporary.0.max(gone.latest_temporary.0);
+        self.latest_temporary = LatestTemporary(latest);
+    }
+
+    /// Removes the variable `name` if it has the column with this [`StataVariable::column_epoch`].
+    pub(crate) fn remove_column(&mut self, name: &str, column: u64) {
+        let of_name = self.variable_index(name);
+        if of_name.is_some_and(|index| self.variables()[index].column_epoch() == column) {
+            let _ = self.remove_variable(name);
+        }
+    }
+
+    /// Makes a change whose names are those of the command, such as a column that it needs for
+    /// itself. To [`Self::made_temporary_since`] the program made none of them.
+    pub(crate) fn with_hidden_names<R>(&mut self, change: impl FnOnce(&mut Self) -> R) -> R {
+        let latest = self.latest_temporary;
+        let result = change(self);
+        self.latest_temporary = latest;
+        result
+    }
+
     #[inline]
     fn mark_dirty_if_user_var(&mut self, name: &str) {
         if !Self::is_temp_var_name(name) {
@@ -976,16 +1059,19 @@ impl StataDataset {
     }
 
     pub fn mark_clean(&mut self) {
+        self.sample_reads.note_changed();
         self.dirty = false;
     }
 
     pub fn mark_dirty(&mut self) {
+        self.sample_reads.note_changed();
         self.dirty = true;
     }
 
     /// Last `.dta` filename loaded via `use` or saved via `save`/`saveold`.
     #[must_use]
     pub fn source_path(&self) -> Option<&str> {
+        self.sample_reads.note_file();
         self.source_path.0.as_deref()
     }
 
@@ -997,6 +1083,7 @@ impl StataDataset {
     /// Last `.dta` save timestamp loaded via `use` or saved via `save`/`saveold` (`c(filedate)`).
     #[must_use]
     pub fn file_date(&self) -> Option<&str> {
+        self.sample_reads.note_file();
         self.file_date.0.as_deref()
     }
 
@@ -1041,6 +1128,9 @@ impl StataDataset {
             verified_sort: _,
             prepared_columns: _,
             lagged_columns: _,
+            latest_temporary: _,
+            sample_reads: _,
+            samples_changed: _,
         } = self;
         let columns = || variables.iter().zip(&other.variables);
         let same = *n_obs == other.n_obs
@@ -1370,7 +1460,8 @@ impl StataDataset {
         self.replace_variable_shared(var_name, Arc::new(data))
     }
 
-    /// Give an existing variable the columnar buffer of a variable of a dataset, without a copy.
+    /// Give an existing variable the columnar buffer that somebody else holds, too, without a copy.
+    /// Whoever writes to it next gets one.
     pub(crate) fn replace_variable_shared(
         &mut self,
         var_name: &str,
@@ -1635,7 +1726,9 @@ impl StataDataset {
         let is_temp = Self::is_temp_var_name(&name);
         self.variables.push(var);
         self.name_index.make_mut().push(name);
-        if !is_temp {
+        if is_temp {
+            self.latest_temporary.0 = next_dataset_epoch();
+        } else {
             self.dirty = true;
         }
         self.mark_structure_changed();
@@ -1645,8 +1738,8 @@ impl StataDataset {
     /// Black-box Stata 19.5: dropping the last variable, as `drop _all` does, resets `_N` and
     /// `c(changed)` to 0 (so `use` needs no `clear`) and removes the dataset label, the sort order,
     /// the file name and every characteristic of `_dta`, with the notes and the settings of
-    /// `tsset` and `mi`. Value labels stay.
-    fn reset_without_variables(&mut self) {
+    /// `tsset` and `mi`. Value labels stay. `drop _all` does so too if there is no variable.
+    pub(crate) fn reset_without_variables(&mut self) {
         self.n_obs = 0;
         self.dataset_label = None;
         self.dataset_label_bytes = None;
@@ -1661,6 +1754,7 @@ impl StataDataset {
         self.dirty = false;
         self.characteristics = Shared::default();
         self.characteristic_bytes = Shared::default();
+        self.mark_structure_changed();
     }
 
     pub fn remove_variable(&mut self, name: &str) -> Result<StataVariable, SessionError> {
@@ -1878,6 +1972,9 @@ impl StataDataset {
         }
         if !Self::is_temp_var_name(old_name) || !Self::is_temp_var_name(new_name) {
             self.dirty = true;
+        }
+        if Self::is_temp_var_name(new_name) {
+            self.latest_temporary.0 = next_dataset_epoch();
         }
         self.mark_structure_changed();
         Ok(())
@@ -2465,6 +2562,8 @@ impl StataDataset {
             let Some(var) = self.variables.get(idx) else {
                 return false;
             };
+            // The order says something about the cells.
+            var.data.note_read();
             if var.col_epoch.0 != expected_epoch {
                 return false;
             }
@@ -2516,7 +2615,13 @@ impl StataDataset {
 
     #[must_use]
     pub fn active_sample(&self) -> Option<&[bool]> {
+        self.sample_reads.note_active();
         self.active_sample.as_ref().map(|mask| mask.as_slice())
+    }
+
+    /// [`Self::active_sample`] for an expression, which may not need it.
+    pub(crate) fn live_sample(&self) -> LiveSample<'_> {
+        LiveSample::of(self.active_sample_unnoted(), &self.sample_reads)
     }
 
     pub fn set_active_sample(&mut self, sample: Option<Vec<bool>>) -> Result<(), SessionError> {
@@ -2533,25 +2638,30 @@ impl StataDataset {
             ));
         }
         self.active_sample = sample.map(Shared::from);
-        self.mark_data_changed();
+        self.sample_reads.active_is_replaced();
+        self.mark_samples_changed();
         Ok(())
     }
 
     /// Take the active `e(sample)` mask without cloning, clearing it on the dataset and renewing
-    /// the data epoch (identical side effects to `set_active_sample(None)`).
-    pub fn take_active_sample(&mut self) -> Option<Vec<bool>> {
+    /// the data epoch (identical side effects to `set_active_sample(None)`). The session does that to
+    /// put it back after an error, which is not noted as a look at the rows.
+    pub(crate) fn take_active_sample(&mut self) -> Option<Vec<bool>> {
         let taken = self.active_sample.take().map(Shared::into_inner);
-        self.mark_data_changed();
+        self.sample_reads.active_is_replaced();
+        self.mark_samples_changed();
         taken
     }
 
     #[must_use]
     pub fn stored_samples(&self) -> &BTreeMap<String, Vec<bool>> {
+        self.sample_reads.note_stored();
         &self.stored_samples
     }
 
     #[must_use]
     pub fn stored_sample(&self, name: &str) -> Option<&[bool]> {
+        self.sample_reads.note_stored();
         self.stored_samples.get(name).map(Vec::as_slice)
     }
 
@@ -2572,14 +2682,16 @@ impl StataDataset {
             ));
         }
         let name = name.into();
+        self.sample_reads.note_stored();
         self.stored_sample_missing.remove(&name);
         self.stored_samples.insert(name, mask);
-        self.mark_data_changed();
+        self.mark_samples_changed();
         Ok(())
     }
 
     /// The missing (`.`) rows of a stored `_est_<name>` mask, if it has any.
     pub(crate) fn stored_sample_missing(&self, name: &str) -> Option<&[bool]> {
+        self.sample_reads.note_stored();
         self.stored_sample_missing.get(name).map(Vec::as_slice)
     }
 
@@ -2587,6 +2699,7 @@ impl StataDataset {
     /// `None` for a missing (`.`) row.
     #[must_use]
     pub fn stored_sample_tristate(&self, name: &str) -> Option<Vec<Option<bool>>> {
+        self.sample_reads.note_stored();
         let in_sample = self.stored_samples.get(name)?;
         let missing = self.stored_sample_missing.get(name);
         Some(
@@ -2629,6 +2742,7 @@ impl StataDataset {
 
     /// The stored samples, for a data set made from this one.
     pub(crate) fn shared_stored_samples(&self) -> StoredSamples {
+        self.sample_reads.note_stored();
         StoredSamples {
             in_sample: self.stored_samples.clone(),
             missing: self.stored_sample_missing.clone(),
@@ -2651,24 +2765,27 @@ impl StataDataset {
                 ),
             ));
         }
+        self.sample_reads.note_stored();
         self.stored_samples = samples.in_sample;
         self.stored_sample_missing = samples.missing;
-        self.mark_data_changed();
+        self.mark_samples_changed();
         Ok(())
     }
 
     pub fn remove_stored_sample(&mut self, name: &str) -> Option<Vec<bool>> {
+        self.sample_reads.note_stored();
         self.stored_sample_missing.remove(name);
         let removed = self.stored_samples.remove(name);
         if removed.is_some() {
-            self.mark_data_changed();
+            self.mark_samples_changed();
         }
         removed
     }
 
     pub fn clear_stored_samples(&mut self) {
+        self.sample_reads.note_stored();
         if !self.stored_samples.is_empty() {
-            self.mark_data_changed();
+            self.mark_samples_changed();
         }
         self.stored_samples = Shared::default();
         self.stored_sample_missing = Shared::default();
@@ -3510,6 +3627,7 @@ impl StataDataset {
                 .active_sample
                 .as_ref()
                 .map(|mask| Shared::from(rows.iter().map(|&row| mask[row]).collect::<Vec<_>>())),
+            latest_temporary: self.latest_temporary,
             stored_samples: Shared::default(),
             stored_sample_missing: Shared::default(),
             dirty: true,
@@ -3522,6 +3640,8 @@ impl StataDataset {
             file_date: self.file_date.clone(),
             legacy_sync_wrote_delta: LegacySyncDeltaFlag::default(),
             former_row: FormerRow::default(),
+            sample_reads: SampleReads::default(),
+            samples_changed: reads::SamplesChanged::default(),
         };
         self.pick_stored_samples(&mut out, |mask| rows.iter().map(|&row| mask[row]).collect());
         Ok(out)
@@ -3590,6 +3710,7 @@ impl StataDataset {
             characteristic_bytes: self.characteristic_bytes.clone(),
             sort_keys: Vec::new(),
             active_sample,
+            latest_temporary: self.latest_temporary,
             stored_samples: Shared::default(),
             stored_sample_missing: Shared::default(),
             dirty: true,
@@ -3602,6 +3723,8 @@ impl StataDataset {
             file_date: self.file_date.clone(),
             legacy_sync_wrote_delta: LegacySyncDeltaFlag::default(),
             former_row: FormerRow::default(),
+            sample_reads: SampleReads::default(),
+            samples_changed: reads::SamplesChanged::default(),
         };
         self.pick_stored_samples(&mut out, |mask| {
             let mut picked = Vec::with_capacity(total);

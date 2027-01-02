@@ -27,8 +27,10 @@
 
 #[cfg(target_arch = "x86_64")]
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use faer::{Mat, MatRef};
+use fixreg_core::sweeps::Waiting;
 use rustata_mata::dense;
 pub(crate) use rustata_mata::vectors::add_scaled;
 
@@ -3195,6 +3197,179 @@ pub(crate) struct LargestFirst {
     pub(crate) tied: bool,
 }
 
+/// From this many columns on, a sweep of cross products brings them up to date for many pivots at once.
+pub(crate) const MANY_COLUMNS: usize = 100;
+
+/// Cross products of columns of which some were taken out, for [`sweep_largest_first`].
+struct LeftOver {
+    /// The `m x m` cross products. With `pivots` only the rows of columns that are still there will be
+    /// right, once the pivots have been subtracted.
+    gram: Vec<f64>,
+    m: usize,
+    /// The sums of squares that are left.
+    squares: Vec<f64>,
+    pivots: Option<Waiting>,
+}
+
+impl LeftOver {
+    fn new(gram: Vec<f64>, m: usize, many: usize) -> Self {
+        let squares = (0..m).map(|j| gram[j * m + j]).collect();
+        let pivots = (m >= many).then(|| Waiting::new(m));
+        Self {
+            gram,
+            m,
+            squares,
+            pivots,
+        }
+    }
+
+    /// Takes the column `p` out of the columns `others`. Returns its share in each column: its cross
+    /// products, divided by the root of what was left of it.
+    fn take(&mut self, p: usize, others: &[usize]) -> Vec<f64> {
+        let m = self.m;
+        let root = self.squares[p].sqrt();
+        let share = |row: &[f64]| -> Vec<f64> { row.iter().map(|v| v / root).collect() };
+        let Some(pivots) = &mut self.pivots else {
+            let row = share(&self.gram[p * m..(p + 1) * m]);
+            for &j in others.iter().filter(|&&j| row[j] != 0.0) {
+                add_scaled(&mut self.gram[j * m..(j + 1) * m], -row[j], &row);
+                self.squares[j] = self.gram[j * m + j];
+            }
+            return row;
+        };
+        if pivots.is_full() {
+            pivots.subtract_from_matrix(&mut self.gram, |_, _| ());
+        }
+        let mut row = self.gram[p * m..(p + 1) * m].to_vec();
+        pivots.subtract_from_row(p, &mut row);
+        let row = share(&row);
+        let mut factors = vec![0.0; m];
+        for &j in others.iter().filter(|&&j| row[j] != 0.0) {
+            factors[j] = row[j];
+            self.squares[j] += -row[j] * row[j];
+        }
+        pivots.push(&row, &factors);
+        row
+    }
+}
+
+/// The rows of a column that are not zero, with their values.
+type Entries = Vec<(usize, f64)>;
+
+/// The columns that [`sweep_largest_first`] took, for taking them out of the columns that are left.
+struct Taken<'a> {
+    cols: &'a [&'a [f64]],
+    order: &'a [usize],
+    rows: &'a [Vec<f64>],
+    /// The triangle of `rows` by columns: what the rows before `q` have in column `order[q]`, for each
+    /// `q`.
+    above: Vec<f64>,
+    is_finite: bool,
+    /// For columns that are nearly empty, as dummies are.
+    entries: Vec<OnceLock<Option<Entries>>>,
+}
+
+impl<'a> Taken<'a> {
+    fn new(cols: &'a [&'a [f64]], order: &'a [usize], rows: &'a [Vec<f64>]) -> Self {
+        let above: Vec<f64> = (order.iter().enumerate())
+            .flat_map(|(q, &p)| rows[..q].iter().map(move |row| row[p]))
+            .collect();
+        Self {
+            is_finite: above.iter().all(|r| r.is_finite()),
+            above,
+            entries: order.iter().map(|_| OnceLock::new()).collect(),
+            cols,
+            order,
+            rows,
+        }
+    }
+
+    /// The entries of column `order[q]`, unless they are many.
+    fn entries(&self, q: usize) -> Option<&[(usize, f64)]> {
+        let list = || {
+            let column = self.cols[self.order[q]];
+            let most = column.len() / 16;
+            let filled = column.iter().copied().enumerate().filter(|e| e.1 != 0.0);
+            let list: Entries = filled.take(most + 1).collect();
+            (list.len() <= most).then_some(list)
+        };
+        self.entries[q].get_or_init(list).as_deref()
+    }
+
+    /// Turns shares of the basis into shares of the columns.
+    fn solve(&self, b: &mut [f64]) {
+        for q in (0..b.len()).rev() {
+            b[q] /= self.rows[q][self.order[q]];
+            let (before, by) = (&self.above[q * q.saturating_sub(1) / 2..][..q], b[q]);
+            // A share of zero changes at most the sign of zeros, and those are left out below.
+            if by != 0.0 || !self.is_finite {
+                add_scaled(&mut b[..q], -by, before);
+            }
+        }
+    }
+
+    /// `rest -= b[q] * column order[q]`, one `q` after the other. None after a cancellation.
+    fn subtract(&self, b: &[f64], rest: &mut [f64], cancel: &CancelToken) -> Option<()> {
+        // Zero times `b` changes nothing, unless `b` is infinite or a cell is -0.0. No step makes a
+        // -0.0 of another number.
+        let is_minus_zero = |e: &f64| e.to_bits() == (-0.0f64).to_bits();
+        let may_skip = b.iter().all(|b| b.is_finite()) && !rest.iter().any(is_minus_zero);
+        for (at, e) in rest.chunks_mut(CHUNK_SIZE).enumerate() {
+            if cancel.is_cancelled() {
+                return None;
+            }
+            let from = at * CHUNK_SIZE;
+            for (q, &b) in b.iter().enumerate().filter(|(_, b)| **b != 0.0) {
+                if may_skip && let Some(entries) = self.entries(q) {
+                    let first = entries.partition_point(|&(i, _)| i < from);
+                    for &(i, x) in &entries[first..] {
+                        let Some(e) = e.get_mut(i - from) else {
+                            break;
+                        };
+                        *e += -b * x;
+                    }
+                } else {
+                    add_scaled(e, -b, &self.cols[self.order[q]][from..from + e.len()]);
+                }
+            }
+        }
+        Some(())
+    }
+
+    /// What is left of column `j`, and the further shares of the rows in it. None if that is too
+    /// little to take the column.
+    fn clear(
+        &self,
+        j: usize,
+        weights: Option<&[f64]>,
+        least: f64,
+        cancel: &CancelToken,
+    ) -> Option<(Vec<f64>, Vec<f64>)> {
+        let mut rest = self.cols[j].to_vec();
+        let weight = |i: usize| weights.map_or(1.0, |w| w[i]);
+        // Once by the cross products, and once more for what their rounding has left.
+        let mut b: Vec<f64> = self.rows.iter().map(|row| row[j]).collect();
+        self.solve(&mut b);
+        self.subtract(&b, &mut rest, cancel)?;
+        let ss = |(i, e): (usize, &f64)| weight(i) * e * e;
+        if rest.iter().enumerate().map(ss).sum::<f64>() <= least {
+            return None;
+        }
+        for (q, &p) in self.order.iter().enumerate() {
+            let terms = self.cols[p].iter().zip(&rest).enumerate();
+            b[q] = terms.map(|(i, (x, e))| weight(i) * x * e).sum();
+            for (row, share) in self.rows[..q].iter().zip(0..) {
+                b[q] -= row[p] * b[share];
+            }
+            b[q] /= self.rows[q][p];
+        }
+        let further = b.clone();
+        self.solve(&mut b);
+        self.subtract(&b, &mut rest, cancel)?;
+        Some((rest, further))
+    }
+}
+
 /// Takes the column with the largest sum of squares left, removes it from the others, and so on,
 /// until at most `share` of the largest is left. Near ties go to the earlier column. The sum of
 /// squares `constant` of a constant counts for the largest. Black-box Stata 19.5: if the constant
@@ -3212,8 +3387,9 @@ pub(crate) fn sweep_largest_first(
 ) -> Result<LargestFirst, SessionError> {
     const SAFE_SHARE: f64 = 1e-6;
     let m = cols.len();
-    let mut gram = stream_uncentered_gram(cols, None, weights, threads, cancel)?.gram;
-    let first: Vec<f64> = (0..m).map(|j| gram[j * m + j]).collect();
+    let gram = stream_uncentered_gram(cols, None, weights, threads, cancel)?.gram;
+    let mut products = LeftOver::new(gram, m, MANY_COLUMNS);
+    let first = products.squares.clone();
     let least = share * first.iter().copied().fold(constant, f64::max);
     let mut tied = false;
     let mut largest = |left: &[f64]| {
@@ -3233,69 +3409,22 @@ pub(crate) fn sweep_largest_first(
     let mut rows: Vec<Vec<f64>> = Vec::new();
     let mut least_share = 1.0f64;
     while !waiting.is_empty() {
-        let left: Vec<f64> = waiting.iter().map(|&j| gram[j * m + j]).collect();
+        let left: Vec<f64> = waiting.iter().map(|&j| products.squares[j]).collect();
         let pick = largest(&left);
         let (p, d) = (waiting[pick], left[pick]);
         if d.is_nan() || d <= least.max(SAFE_SHARE * first[p]) {
             break;
         }
         waiting.remove(pick);
-        let row: Vec<f64> = gram[p * m..(p + 1) * m]
-            .iter()
-            .map(|v| v / d.sqrt())
-            .collect();
-        for &j in waiting.iter().filter(|&&j| row[j] != 0.0) {
-            add_scaled(&mut gram[j * m..(j + 1) * m], -row[j], &row);
-        }
         order.push(p);
-        rows.push(row);
+        rows.push(products.take(p, &waiting));
         least_share = least_share.min(d / first[p]);
     }
 
     let mut rest: Vec<Vec<f64>> = Vec::new();
     if !waiting.is_empty() {
-        // What is left of column `j`, and the further shares of the rows in it. None if that is
-        // too little to take the column.
-        let clear = |j: usize| -> Option<(Vec<f64>, Vec<f64>)> {
-            let mut rest = cols[j].to_vec();
-            let weight = |i: usize| weights.map_or(1.0, |w| w[i]);
-            // Once by the cross products, and once more for what their rounding has left.
-            let mut b: Vec<f64> = rows.iter().map(|row| row[j]).collect();
-            let mut further = Vec::new();
-            for again in [false, true] {
-                if again {
-                    let ss = |(i, e): (usize, &f64)| weight(i) * e * e;
-                    if rest.iter().enumerate().map(ss).sum::<f64>() <= least {
-                        return None;
-                    }
-                    for (q, &p) in order.iter().enumerate() {
-                        let terms = cols[p].iter().zip(&rest).enumerate();
-                        b[q] = terms.map(|(i, (x, e))| weight(i) * x * e).sum();
-                        for t in 0..q {
-                            b[q] -= rows[t][p] * b[t];
-                        }
-                        b[q] /= rows[q][p];
-                    }
-                    further.clone_from(&b);
-                }
-                for q in (0..order.len()).rev() {
-                    b[q] /= rows[q][order[q]];
-                    for t in 0..q {
-                        b[t] -= rows[t][order[q]] * b[q];
-                    }
-                }
-                for (at, e) in rest.chunks_mut(CHUNK_SIZE).enumerate() {
-                    if cancel.is_cancelled() {
-                        return None;
-                    }
-                    for (&p, &b) in order.iter().zip(&b).filter(|(_, b)| **b != 0.0) {
-                        let from = at * CHUNK_SIZE;
-                        add_scaled(e, -b, &cols[p][from..from + e.len()]);
-                    }
-                }
-            }
-            Some((rest, further))
-        };
+        let taken = Taken::new(cols, &order, &rows);
+        let clear = |j: usize| taken.clear(j, weights, least, cancel);
         let mut cleared: Vec<_> = waiting.iter().map(|&j| (j, None)).collect();
         for_each_task(threads, cleared.iter_mut().collect(), |(j, found)| {
             *found = clear(*j);
@@ -4719,6 +4848,169 @@ mod tests {
         assert_eq!(sweep(&[&c, &large]).order, [1, 0]);
         assert_eq!(sweep(&[&larger, &times(1e4)]).order, [0]);
         assert_eq!(sweep(&[&larger]).order, [0; 0]);
+    }
+
+    /// Taking columns out one at a time and many at once gives the same bits.
+    #[test]
+    fn many_columns_at_once_leave_the_bits_of_one_at_a_time() {
+        let bits = |v: &[f64]| -> Vec<u64> { v.iter().map(|v| v.to_bits()).collect() };
+        let mut seed = 20_261_231u64;
+        let mut below = |n: usize| {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (seed >> 33) as usize % n
+        };
+        for m in (1..30).chain([31, 32, 33, 64, 65, 100, 130, 170]) {
+            // Dummies on even sizes, dense columns on odd ones. Some repeat, some are tiny or empty.
+            let rows = 2 * m;
+            let mut x = vec![0.0; rows * m];
+            for j in 0..m {
+                let (kind, one) = (below(8), below(j + 1));
+                for i in 0..rows {
+                    let dense = below(2001) as f64 / 700.0 - 1.4;
+                    let fresh = [f64::from(below(9) == 0), dense][m % 2];
+                    x[i * m + j] = match kind {
+                        0 => 0.0,
+                        1 => x[i * m + one],
+                        2 => fresh * 1e-60,
+                        _ => fresh,
+                    };
+                }
+            }
+            let mut gram = vec![0.0; m * m];
+            for row in x.chunks_exact(m) {
+                for (i, &v) in row.iter().enumerate() {
+                    add_scaled(&mut gram[i * m..(i + 1) * m], v, row);
+                }
+            }
+            let mut plain = LeftOver::new(gram.clone(), m, usize::MAX);
+            let mut blocked = LeftOver::new(gram, m, 0);
+            let mut waiting: Vec<usize> = (0..m).collect();
+            while let Some(p) = (waiting.iter().copied())
+                .max_by(|&a, &b| plain.squares[a].total_cmp(&plain.squares[b]))
+                .filter(|&p| plain.squares[p] > 0.0)
+            {
+                waiting.retain(|&j| j != p);
+                let (row, other) = (plain.take(p, &waiting), blocked.take(p, &waiting));
+                assert_eq!(bits(&row), bits(&other), "{m} columns, column {p}");
+                assert_eq!(bits(&plain.squares), bits(&blocked.squares), "{m}, {p}");
+            }
+        }
+    }
+
+    /// Without the zeros of nearly empty columns, what is left of a column has the bits of a loop over
+    /// all rows.
+    #[test]
+    fn columns_are_cleared_as_by_a_loop_over_all_rows() {
+        let plain = |taken: &Taken, j: usize, weights: Option<&[f64]>, least: f64| {
+            let (cols, order, rows) = (taken.cols, taken.order, taken.rows);
+            let mut rest = cols[j].to_vec();
+            let weight = |i: usize| weights.map_or(1.0, |w| w[i]);
+            let mut b: Vec<f64> = rows.iter().map(|row| row[j]).collect();
+            let mut further = Vec::new();
+            for again in [false, true] {
+                if again {
+                    let ss = |(i, e): (usize, &f64)| weight(i) * e * e;
+                    if rest.iter().enumerate().map(ss).sum::<f64>() <= least {
+                        return None;
+                    }
+                    for (q, &p) in order.iter().enumerate() {
+                        let terms = cols[p].iter().zip(&rest).enumerate();
+                        b[q] = terms.map(|(i, (x, e))| weight(i) * x * e).sum();
+                        for t in 0..q {
+                            b[q] -= rows[t][p] * b[t];
+                        }
+                        b[q] /= rows[q][p];
+                    }
+                    further.clone_from(&b);
+                }
+                for q in (0..order.len()).rev() {
+                    b[q] /= rows[q][order[q]];
+                    for t in 0..q {
+                        b[t] -= rows[t][order[q]] * b[q];
+                    }
+                }
+                for (&p, &b) in order.iter().zip(&b).filter(|(_, b)| **b != 0.0) {
+                    add_scaled(&mut rest, -b, cols[p]);
+                }
+            }
+            Some((rest, further))
+        };
+        let bits = |v: &[f64]| -> Vec<u64> { v.iter().map(|v| v.to_bits()).collect() };
+        let (mut left, mut gone, mut listed) = (0, 0, 0);
+        // More rows than one chunk has, and few.
+        for (n, levels) in [(CHUNK_SIZE + 900, 120), (400, 100), (90, 7)] {
+            for kind in 0..4 {
+                // Dummies without the means of groups of five rows. With `i % levels`, those of the five
+                // levels of a group add up to zero.
+                let level = |i: usize| match kind {
+                    0 | 2 => i % levels,
+                    _ => i * 7 % (levels + 1),
+                };
+                let x = |i: usize, j: usize| f64::from(u8::from(level(i) == j));
+                let mut columns: Vec<Vec<f64>> = (0..levels)
+                    .map(|j| {
+                        let mean = |i: usize| {
+                            let group = i / 5 * 5..(i / 5 * 5 + 5).min(n);
+                            group.clone().map(|i| x(i, j)).sum::<f64>() / group.len() as f64
+                        };
+                        (0..n).map(|i| x(i, j) - mean(i)).collect()
+                    })
+                    .collect();
+                columns.push((0..n).map(|i| (i as f64 * 0.7).sin()).collect());
+                let near = |i: usize| columns[levels][i] + 1e-5 * (i as f64 * 1.3).cos();
+                columns.push((0..n).map(near).collect());
+                if kind == 2 {
+                    // A zero with the other sign: nothing may be left out.
+                    for column in &mut columns {
+                        column
+                            .iter_mut()
+                            .filter(|x| **x == 0.0)
+                            .for_each(|x| *x = -0.0);
+                    }
+                }
+                let w: Vec<f64> = (0..n).map(|i| 0.5 + (i % 3) as f64).collect();
+                let weights = (kind == 3).then_some(&w[..]);
+                let cols: Vec<&[f64]> = columns.iter().map(Vec::as_slice).collect();
+                let m = cols.len();
+                let cancel = CancelToken::new();
+                let gram = stream_uncentered_gram(&cols, None, weights, 1, &cancel).unwrap();
+                let mut products = LeftOver::new(gram.gram, m, usize::MAX);
+                let first = products.squares.clone();
+                let mut waiting: Vec<usize> = (0..m).collect();
+                let (mut order, mut rows) = (Vec::new(), Vec::new());
+                while let Some(p) = (waiting.iter().copied())
+                    .max_by(|&a, &b| products.squares[a].total_cmp(&products.squares[b]))
+                    .filter(|&p| products.squares[p] > 1e-6 * first[p])
+                {
+                    waiting.retain(|&j| j != p);
+                    rows.push(products.take(p, &waiting));
+                    order.push(p);
+                }
+                let taken = Taken::new(&cols, &order, &rows);
+                for &j in &waiting {
+                    for least in [1e-12, 0.0] {
+                        let found = taken.clear(j, weights, least, &cancel);
+                        let wanted = plain(&taken, j, weights, least);
+                        assert_eq!(found.is_some(), wanted.is_some(), "{n} {kind} {j}");
+                        let (Some(found), Some(wanted)) = (found, wanted) else {
+                            gone += 1;
+                            continue;
+                        };
+                        left += 1;
+                        assert!(bits(&found.0) == bits(&wanted.0), "{n} {kind} {j}");
+                        assert!(bits(&found.1) == bits(&wanted.1), "{n} {kind} {j}");
+                    }
+                }
+                let lists = taken.entries.iter().filter_map(OnceLock::get);
+                listed += lists.filter(|list| list.is_some()).count();
+            }
+        }
+        assert!(
+            left > 20 && gone > 20 && listed > 20,
+            "{left} {gone} {listed}"
+        );
     }
 
     #[test]

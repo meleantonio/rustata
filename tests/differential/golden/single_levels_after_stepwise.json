@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "case_id": "single_levels_after_stepwise",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 8,
+      "variables": [
+        {
+          "name": "names",
+          "storage_type": {
+            "kind": "str",
+            "width": 244
+          },
+          "label": null,
+          "display_format": "%244s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "2: 3.g x _cons"
+            },
+            {
+              "kind": "str",
+              "value": "2: 2b.g 3.g x _cons"
+            },
+            {
+              "kind": "str",
+              "value": "2: d:3.g d:x d:_cons"
+            },
+            {
+              "kind": "str",
+              "value": "2: d:2b.g d:3.g d:x d:_cons"
+            },
+            {
+              "kind": "str",
+              "value": "3: 1bn.g 3.g x _cons"
+            },
+            {
+              "kind": "str",
+              "value": "3: 1.g 2b.g 3.g x _cons"
+            },
+            {
+              "kind": "str",
+              "value": "3: d:1bn.g d:3.g d:x d:_cons"
+            },
+            {
+              "kind": "str",
+              "value": "3: d:1.g d:2b.g d:3.g d:x d:_cons"
+            }
+          ]
+        },
+        {
+          "name": "x",
+          "storage_type": {
+            "kind": "double"
+          },
+          "label": null,
+          "display_format": "%10.0g",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.8682347653107054
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.8682347653107054
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.029843914398657276
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.029843914398657276
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.8898066205042503
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.8898066205042503
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.03042919354879946
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.03042919354879946
+              }
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 120.\n(7 real changes made)\n(11 real changes made)\n.     local names : colfullnames e(b)\n.     post `fits' (\"`e(df_m)': `names'\") (_b[x] + _se[x])\n. }\n.     local names : colfullnames e(b)\n.     post `fits' (\"`e(df_m)': `names'\") (_b[x] + _se[x])\n. }\n.     local names : colfullnames e(b)\n.     post `fits' (\"`e(df_m)': `names'\") (_b[x] + _se[x])\n. }\n.     local names : colfullnames e(b)\n.     post `fits' (\"`e(df_m)': `names'\") (_b[x] + _se[x])\n. }\n.     local names : colfullnames e(b)\n.     post `fits' (\"`e(df_m)': `names'\") (_b[x] + _se[x])\n. }\n.     local names : colfullnames e(b)\n.     post `fits' (\"`e(df_m)': `names'\") (_b[x] + _se[x])\n. }\n.     local names : colfullnames e(b)\n.     post `fits' (\"`e(df_m)': `names'\") (_b[x] + _se[x])\n. }\n.     local names : colfullnames e(b)\n.     post `fits' (\"`e(df_m)': `names'\") (_b[x] + _se[x])\n. }\n",
+    "output_files": {},
+    "completed": true
+  }
+}

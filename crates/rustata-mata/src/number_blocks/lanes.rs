@@ -117,6 +117,13 @@ impl Op {
                 value(b, Reads, f);
                 f(Which::Mask, dst, Sets);
             }
+            Self::Record {
+                dst, x, mask: here, ..
+            } => {
+                value(x, Reads, f);
+                mask(here, Reads, f);
+                f(Which::Mask, dst, Sets);
+            }
             Self::Truth { dst, from } => {
                 value(from, Reads, f);
                 f(Which::Mask, dst, Sets);
@@ -188,8 +195,9 @@ impl Blocks {
             }
         }
 
-        // Where the passes meet is found out at the end.
-        for mask in (self.meetings.iter()).flat_map(|m| [m.reads, m.writes]) {
+        // Where the passes meet is found out at the end, and how many the inner loops have made.
+        let meetings = (self.meetings.iter()).flat_map(|m| [m.reads, m.writes]);
+        for mask in meetings.chain(self.inner.iter().copied()) {
             last.extend(mask.map(|mask| ((Which::Mask, mask), end)));
         }
 
@@ -228,10 +236,9 @@ impl Blocks {
                 *mask = shared[&(Which::Mask, *mask)];
             }
         }
-        for meeting in &mut self.meetings {
-            for mask in [&mut meeting.reads, &mut meeting.writes] {
-                *mask = mask.map(|mask| shared[&(Which::Mask, mask)]);
-            }
+        let meetings = (self.meetings.iter_mut()).flat_map(|m| [&mut m.reads, &mut m.writes]);
+        for mask in meetings.chain(&mut self.inner) {
+            *mask = mask.map(|mask| shared[&(Which::Mask, mask)]);
         }
         [self.lanes, self.masks] = counts;
     }

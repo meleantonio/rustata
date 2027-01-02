@@ -9,8 +9,8 @@
 //! - A variable that is set in a pass before it is read has a number of its own for each pass.
 //! - A running value (`z = z + e`) goes from pass to pass in their order. No sum is split.
 //! - Any other variable that one pass leaves for the next one stops the block before the pass that
-//!   changes it, if that depends on a condition (`if (x[i] > z) z = x[i]`). Otherwise the loop is
-//!   left to the steps.
+//!   changes it, if that depends on a condition. Otherwise the loop is left to the steps.
+//! - In `if (x[i] > z) z = x[i]`, each pass compares with what the ones before it have left.
 //! - Cells are written when the whole block is known. If a pass reads a cell that an earlier pass of
 //!   the block writes, the block ends before it.
 //! - `if` and `else` are both made for all passes, and each keeps the passes that it is for.
@@ -152,6 +152,13 @@ enum Op {
         a: Value,
         b: Value,
     },
+    /// The passes that give a [`Record`] a new number, one after the other.
+    Record {
+        dst: Mask,
+        record: Record,
+        x: Value,
+        mask: Option<Mask>,
+    },
     /// Where a number is not 0.
     Truth {
         dst: Mask,
@@ -204,6 +211,17 @@ enum Op {
     },
 }
 
+/// The `z` of `if (x[i] > z) z = x[i]`, which nothing else reads.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Record {
+    place: Place,
+    how: Compare,
+    /// The comparison is `z < x[i]`.
+    is_first: bool,
+    /// Where the other number is.
+    other: Place,
+}
+
 /// A step of a running value.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Link {
@@ -247,6 +265,8 @@ pub(crate) struct Blocks {
     links: Vec<Link>,
     meetings: Vec<Meeting>,
     ends: Vec<End>,
+    /// The passes of inner loops that are written out, and which passes make them.
+    inner: Vec<Option<Mask>>,
     lanes: u16,
     masks: u16,
     lists: u16,
@@ -284,6 +304,7 @@ impl Blocks {
             last,
             stops: BTreeSet::new(),
             running: BTreeMap::new(),
+            records: BTreeMap::new(),
             reach: Vec::new(),
             is_entry: Vec::new(),
             written: BTreeMap::new(),
@@ -303,6 +324,29 @@ impl Blocks {
             }
         }
         None
+    }
+
+    /// Whether passes can be left after a block that only the steps can make.
+    pub(crate) fn can_end_early(&self) -> bool {
+        // A function has to be called in the steps first.
+        let is_call = |op: &Op| matches!(op, Op::Call { .. } | Op::Size { .. });
+        self.can_stop || self.can_meet() || self.ops.iter().any(is_call)
+    }
+
+    /// The fewest passes of a loop for which a block is faster than the steps. Conditions and powers
+    /// take longer in a block, and functions take much longer in the steps.
+    pub(crate) fn fewest_passes(&self) -> f64 {
+        let has = |is_it: fn(&Op) -> bool| self.ops.iter().any(is_it);
+        if has(|op| matches!(op, Op::Call { .. })) {
+            return 12.0;
+        }
+        let count = |is_it: fn(&&Op) -> bool| self.ops.iter().filter(is_it).count();
+        let conditions = count(|op| matches!(op, Op::Compare { .. } | Op::Truth { .. }));
+        // The one of a `break` ends the block, and the passes before it have none.
+        let has_condition = conditions > count(|op| matches!(op, Op::Leave { .. }));
+        let has_power =
+            has(|op| matches!(op, Op::Arithmetic { how, .. } if *how == Arithmetic::Power));
+        12.0 + 4.0 * f64::from(u8::from(has_condition) + u8::from(has_power))
     }
 }
 

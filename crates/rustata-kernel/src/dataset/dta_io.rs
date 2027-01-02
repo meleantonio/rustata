@@ -352,6 +352,19 @@ pub(crate) fn open_dta_file(path: &Path) -> Result<fs::File, SessionError> {
 /// with up to `threads` workers that decode columns; those that `kept` has are not decoded. The
 /// binary formats V102–V108 delegate to `dta 0.6`.
 pub(crate) fn read_dta_from_reader<R: Read + Seek>(
+    reader: R,
+    path: &Path,
+    threads: usize,
+    select: Option<&mut dyn DtaSelector>,
+    kept: Option<&mut KeptRead>,
+) -> Result<StataDataset, SessionError> {
+    let mut dataset = read_any_dta(reader, path, threads, select, kept)?;
+    // Nobody makes a temporary variable by reading it (black-box Stata 19.5).
+    dataset.latest_temporary = Default::default();
+    Ok(dataset)
+}
+
+fn read_any_dta<R: Read + Seek>(
     mut reader: R,
     path: &Path,
     threads: usize,

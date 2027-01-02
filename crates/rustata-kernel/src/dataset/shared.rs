@@ -1,8 +1,9 @@
+use std::any::Any;
 use std::borrow::Borrow;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::{Deref, DerefMut};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -31,6 +32,21 @@ impl<K: Ord + Clone, V: Clone> Shared<BTreeMap<K, V>> {
             return None;
         }
         Arc::make_mut(&mut self.0).remove(key)
+    }
+}
+
+impl<T> Shared<T> {
+    /// Where it is: that tells it apart from others as long as it is there.
+    pub(crate) fn place(&self) -> usize {
+        Arc::as_ptr(&self.0).addr()
+    }
+}
+
+impl<T: Any + Send + Sync> Shared<T> {
+    /// Its place, to know it again without a part in it: whoever changes it makes no copy because of
+    /// this, but it moves to another place.
+    pub(crate) fn place_to_know(&self) -> Weak<dyn Any + Send + Sync> {
+        Arc::<T>::downgrade(&self.0)
     }
 }
 

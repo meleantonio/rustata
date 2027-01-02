@@ -16,6 +16,10 @@ pub trait Source {
     fn normal(&mut self) -> Result<f64, Self::Error>;
 }
 
+/// What is missing where a number would come from a generator that cannot be reproduced.
+pub const NO_DRAWS: &str = "random numbers of the stream generator that set rngstream turns on \
+    (set rng default goes back to the normal generator), or of version 3 and older";
+
 /// A draw from a uniform and three parameters.
 type Inverse = fn(f64, f64, f64, f64) -> f64;
 

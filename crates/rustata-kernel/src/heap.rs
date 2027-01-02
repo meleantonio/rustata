@@ -33,6 +33,30 @@ pub fn release_freed_memory() {
     }
 }
 
+/// Gives the free parts between the blocks back to the kernel. Most kept fits are there: nobody else
+/// would get their memory. For the allocator, so that nothing is allocated here, and only if the user
+/// has no settings for `malloc`.
+pub(crate) fn release_small_blocks() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    glibc::malloc_trim(0);
+}
+
+/// The memory that programs can still get, in bytes. `None` if the system does not tell: only Linux
+/// does. The allocator asks as well, so that nothing is allocated here.
+pub(crate) fn free_memory() -> Option<usize> {
+    use std::io::Read as _;
+    // It stands in the third line.
+    let mut text = [0; 256];
+    let read = std::fs::File::open("/proc/meminfo")
+        .and_then(|mut file| file.read(&mut text))
+        .ok()?;
+    let text = std::str::from_utf8(text.get(..read)?).ok()?;
+    let mut lines = text.lines();
+    let number = lines.find_map(|line| line.strip_prefix("MemAvailable:"))?;
+    let number: usize = number.trim().strip_suffix("kB")?.trim_end().parse().ok()?;
+    number.checked_mul(1 << 10)
+}
+
 /// The same for the heap of a thread that ends. The next thread takes it over, if there is one.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn release_heap_of_ending_thread() {
@@ -102,6 +126,12 @@ mod tests {
         let usable = unsafe { glibc::malloc_usable_size(column.as_ptr().cast()) };
         // A block with a mapping of its own fills whole pages.
         assert!(usable - 8_000_000 < 64, "{usable}");
+    }
+
+    #[test]
+    fn free_memory_is_known() {
+        let free = free_memory().unwrap();
+        assert!((1 << 20..1 << 50).contains(&free), "{free}");
     }
 
     #[test]

@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "case_id": "matrix_list_names",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": null,
+    "stdout": "\nI[2,4]\n                        1b.                          L.          1.g#\n                     group  verylong~123             x           c.x\n         one             1            20           300          4000\naveryveryl~e            -5            60             7             8\n\nI[2,4]\n                        1b.                          L.          1.g#\n                     group  verylong~123             x           c.x\n         one           1.0          20.0         300.0        4000.0\naveryveryl~e          -5.0          60.0           7.0           8.0\n\nI[2,4]\n                                a:            a:  averyvery~n:            /:\n                               1b.                          L.          1.g#\n                            group  verylong~123             x           c.x\n          first:one             1            20           300          4000\nsecond:averyveryl~e            -5            60             7             8\n\nI[2,4]\n                              a:            a:  averyvery~n:            /:\n                             1b.                          L.          1.g#\n                          group  verylong~123             x           c.x\nfirst:1.g#2.h#c.x             1            20           300          4000\n      first:_cons            -5            60             7             8\n\nsymmetric S[8,8]\n                         c1            c2            c3            c4\na:1.g#2.h#c.x  0.3333      \n          a:x  0.3333        0.3333      \n          a:y  0.3333        0.3333        0.3333      \n          a:z  0.3333        0.3333        0.3333        0.3333      \n          a:v  0.3333        0.3333        0.3333        0.3333      \n          a:w  0.3333        0.3333        0.3333        0.3333      \n          b:x  0.3333        0.3333        0.3333        0.3333      \n          b:y  0.3333        0.3333        0.3333        0.3333      \n\n                         c5            c6            c7            c8\n          a:v  0.3333      \n          a:w  0.3333        0.3333      \n          b:x  0.3333        0.3333        0.3333      \n          b:y  0.3333        0.3333        0.3333        0.3333      \n\nV[3,1]\n            c1\n    _cons    1\nvar(_cons)  20\n 1b.group  300\n\n             |        c1 \n-------------+----------\n        cons |         1 \n   var( cons)|        20 \n    1b.group |       300 \n",
+    "output_files": {},
+    "completed": true
+  }
+}

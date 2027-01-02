@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "case_id": "programs_that_end_in_a_temporary_data_frame",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 16,
+      "variables": [
+        {
+          "name": "v1",
+          "storage_type": {
+            "kind": "str",
+            "width": 62
+          },
+          "label": null,
+          "display_format": "%62s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "stays 0 now default | a 0 3 | b 0 2 | default 1 5"
+            },
+            {
+              "kind": "str",
+              "value": "rows now default | a 0 3 | b 0 2 | default 1 7"
+            },
+            {
+              "kind": "str",
+              "value": "drops 0 now default | a 0 3 | b 0 2 | default 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "rows now default | a 0 3 | b 0 2 | default 0 7"
+            },
+            {
+              "kind": "str",
+              "value": "fails 9 now default | a 0 3 | b 0 2 | default 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "rows now default | a 0 3 | b 0 2 | default 0 7"
+            },
+            {
+              "kind": "str",
+              "value": "renames 0 now default | a 0 3 | b 0 2 | default 0 0 | mine 1 5"
+            },
+            {
+              "kind": "str",
+              "value": "rows now default | a 0 3 | b 0 2 | default 0 7 | mine 1 5"
+            },
+            {
+              "kind": "str",
+              "value": "hides 0 now default | a 0 3 | b 0 2 | default 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "rows now default | a 0 3 | b 0 2 | default 0 7"
+            },
+            {
+              "kind": "str",
+              "value": "clears 0 now default | default 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "rows now default | default 0 7"
+            },
+            {
+              "kind": "str",
+              "value": "keeps 0 now default | a 0 3 | b 0 2 | default 1 5"
+            },
+            {
+              "kind": "str",
+              "value": "rows now default | a 0 3 | b 0 2 | default 1 7"
+            },
+            {
+              "kind": "str",
+              "value": "other 0 now default | a 0 3 | b 0 2 | default 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "rows now default | a 0 3 | b 0 2 | default 0 7"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "(file out.txt not found)\n(encoding automatically selected: ISO-8859-1)\n(1 var, 16 obs)\n",
+    "output_files": {},
+    "completed": true
+  }
+}

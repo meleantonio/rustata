@@ -1,6 +1,8 @@
 //! Pure-Rust time-series commands: `corrgram`, `varsoc`, `var` (vector autoregression), `prais`,
 //! `wntestq`, `dfgls`, `tsreport` and `_ts`, black-box verified against StataNow/SE 19.5.
 
+mod exogenous;
+
 use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
@@ -37,7 +39,10 @@ use crate::estimation::result::{
 };
 use crate::estimation::sample::{SampleIndexMap, WeightKind, extract_weight_clause_with_default};
 use crate::estimation::statsby::cell_is_missing;
-use crate::runtime::ado_loader::{OptionToken, exec_syntax, expand_numlist, split_option_tokens};
+use crate::estimation::timeseries::exogenous::kept_exogenous;
+use crate::runtime::ado_loader::{
+    OptionToken, VarlistRules, exec_syntax, expand_numlist, expand_varlist, split_option_tokens,
+};
 use crate::runtime::ado_spine::confidence_level;
 use crate::runtime::expr_ext::{format_display, parse_stata_real};
 use crate::session::column_summary::compensated_sum;
@@ -553,6 +558,12 @@ impl VarSeries {
     fn key(&self, observation: usize) -> SeriesKey {
         self.periods.at(self.places[observation])
     }
+
+    /// Leave the exogenous variables out that are not `kept`. Their rows stay out of the sample.
+    fn keep_exogenous(&mut self, kept: &[bool]) {
+        let mut kept = kept.iter();
+        self.exog.retain(|_| kept.next() == Some(&true));
+    }
 }
 
 /// The unfiltered endogenous series (used for pre-sample lags regardless of `if`/`in` or missing
@@ -848,7 +859,20 @@ fn resolve_ts_varlist(session: &mut StataSession, raw: &str) -> Result<Vec<Strin
     if trimmed.is_empty() {
         return Ok(Vec::new());
     }
-    let expanded = crate::estimation::factor::expand_plain_wildcards(session.dataset(), trimmed)?;
+    // `L(0/2).x` and `L.(x z)` stand for several variables.
+    let listed = match trimmed.contains('(') {
+        true => expand_varlist(
+            session,
+            trimmed,
+            VarlistRules {
+                ts: true,
+                fv: false,
+            },
+        )?
+        .join(" "),
+        false => trimmed.to_string(),
+    };
+    let expanded = crate::estimation::factor::expand_plain_wildcards(session.dataset(), &listed)?;
     let mut names = Vec::new();
     for tok in expanded.split_whitespace() {
         let resolved = canonical_term(&crate::estimation::factor::resolve_term_abbrevs(
@@ -956,20 +980,17 @@ fn exec_varsoc_inner(session: &mut StataSession, rest: &str) -> Result<(), Sessi
         given
     };
     let maxlag = maxlag.unwrap_or(4);
-    let series = var_series(session, &endog, &exog_vars, &mask, true)?;
+    let mut series = var_series(session, &endog, &exog_vars, &mask, true)?;
     if maxlag < 2 {
         return Err(SessionError::runtime(198, "maxlag() must be at least 2"));
     }
-    if exog_vars.iter().any(|name| endog.contains(name)) {
-        return Err(SessionError::runtime(
-            198,
-            "the exogenous variables may not be collinear with the dependent variables, or\n    their lags",
-        ));
-    }
+    let lags: Vec<usize> = (1..=maxlag).collect();
+    let kept = kept_exogenous(&series, &lags, !noconstant)?;
+    series.keep_exogenous(&kept);
     let k = endog.len();
     let df_lr = (k * k) as f64;
     let start_lag = usize::from(noconstant && exog_vars.is_empty());
-    let models = VarModels::new(&series, (1..=maxlag).collect(), start_lag, !noconstant);
+    let models = VarModels::new(&series, lags, start_lag, !noconstant);
 
     let mut rows_data: Vec<[MatrixCell; 9]> = Vec::with_capacity(maxlag + 1);
     let mut prev_ll: Option<f64> = None;
@@ -1080,6 +1101,9 @@ fn exec_varsoc_inner(session: &mut StataSession, rest: &str) -> Result<(), Sessi
         exog_str.push_str("_cons");
     }
     r.set_macro("exog", exog_str);
+    if noconstant {
+        r.set_macro("constant", "noconstant");
+    }
     r.set_matrix("stats", stats_mat);
     Ok(())
 }
@@ -1146,7 +1170,11 @@ fn exec_var_inner(session: &mut StataSession, rest: &str) -> Result<(), SessionE
         return Err(SessionError::syntax("var requires at least one variable"));
     }
     let mask = eval_row_mask(session, if_expr.as_deref(), in_range.as_ref())?;
-    let series = var_series(session, &endog, &exog_vars, &mask, true)?;
+    let mut series = var_series(session, &endog, &exog_vars, &mask, true)?;
+    let kept = kept_exogenous(&series, &lags, !noconstant)?;
+    series.keep_exogenous(&kept);
+    let mut is_kept = kept.iter();
+    exog_vars.retain(|_| is_kept.next() == Some(&true));
     let max_lag = lags.iter().copied().max().unwrap_or(0);
     let k = endog.len();
     let models = VarModels::new(&series, lags.clone(), lags.len(), !noconstant);
@@ -1212,6 +1240,7 @@ fn exec_var_inner(session: &mut StataSession, rest: &str) -> Result<(), SessionE
     put_s("k", total_k as f64);
     put_s("df_eq", p_eq as f64);
     put_s("rank", total_k as f64);
+    put_s("tparms", total_k as f64);
     put_s("ll", fit.ll);
     put_s("aic", fit.aic);
     put_s("hqic", fit.hqic);
@@ -1275,6 +1304,9 @@ fn exec_var_inner(session: &mut StataSession, rest: &str) -> Result<(), SessionE
     macros.insert("properties".to_string(), "b V".to_string());
     if !exog_vars.is_empty() {
         macros.insert("exog".to_string(), exog_vars.join(" "));
+    }
+    if noconstant {
+        macros.insert("nocons".to_string(), "nocons".to_string());
     }
     if lutstats {
         macros.insert("lutstats".to_string(), "lutstats".to_string());
@@ -3629,7 +3661,7 @@ pub(crate) fn are_independent(columns: &[Vec<f64>], y: &[f64]) -> bool {
 /// that diagonal is a sum of squares, in which nothing cancels. The errors of the products and of the
 /// elimination, at most `n + k` roundings for each number, change an eigenvalue by no more than `k`
 /// times that.
-fn has_clear_shares(cross: &[f64], k: usize, n: usize) -> bool {
+pub(crate) fn has_clear_shares(cross: &[f64], k: usize, n: usize) -> bool {
     // A column or the residuals count as nothing only at far smaller shares.
     const LEAST: f64 = 1e-7;
     let square = |j: usize| cross[j * k + j];

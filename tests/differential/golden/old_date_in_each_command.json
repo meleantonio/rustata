@@ -1,0 +1,564 @@
+{
+  "schema_version": 1,
+  "case_id": "old_date_in_each_command",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 42,
+      "variables": [
+        {
+          "name": "command",
+          "storage_type": {
+            "kind": "str",
+            "width": 80
+          },
+          "label": null,
+          "display_format": "%80s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "xtologit c x if WHEN"
+            },
+            {
+              "kind": "str",
+              "value": "teffects nnmatch (y x) (b) if WHEN"
+            },
+            {
+              "kind": "str",
+              "value": "meta summarize if WHEN"
+            },
+            {
+              "kind": "str",
+              "value": "esize twosample y if WHEN, by(b)"
+            },
+            {
+              "kind": "str",
+              "value": "pwmean y if WHEN, over(b)"
+            },
+            {
+              "kind": "str",
+              "value": "sktest y if WHEN"
+            },
+            {
+              "kind": "str",
+              "value": "misstable patterns y holes if WHEN"
+            },
+            {
+              "kind": "str",
+              "value": "xtunitroot ips y if WHEN"
+            },
+            {
+              "kind": "str",
+              "value": "putmata found = y if WHEN, replace"
+            },
+            {
+              "kind": "str",
+              "value": "summarize y if WHEN"
+            },
+            {
+              "kind": "str",
+              "value": "mi impute regress holes x if WHEN, add(1) rseed(1)"
+            },
+            {
+              "kind": "str",
+              "value": "mi passive: generate double new = VALUE"
+            },
+            {
+              "kind": "str",
+              "value": "mi xeq: scalar found = VALUE"
+            },
+            {
+              "kind": "str",
+              "value": "frame post f (VALUE)"
+            },
+            {
+              "kind": "str",
+              "value": "frame put y if WHEN, into(f)"
+            },
+            {
+              "kind": "str",
+              "value": "frame post: scalar found = VALUE"
+            },
+            {
+              "kind": "str",
+              "value": "putexcel A1 = (1 + (VALUE < .))"
+            },
+            {
+              "kind": "str",
+              "value": "egen new = rowtotal(y x) if WHEN"
+            },
+            {
+              "kind": "str",
+              "value": "egen new = rmax(y x) if WHEN"
+            },
+            {
+              "kind": "str",
+              "value": "egen new = rowmedian(y x) if WHEN"
+            },
+            {
+              "kind": "str",
+              "value": "egen new = anyvalue(b) if WHEN, values(0 1)"
+            },
+            {
+              "kind": "str",
+              "value": "egen new = cut(y) if WHEN, group(3)"
+            },
+            {
+              "kind": "str",
+              "value": "egen new = seq() if WHEN"
+            },
+            {
+              "kind": "str",
+              "value": "egen new = concat(b g) if WHEN"
+            },
+            {
+              "kind": "str",
+              "value": "egen new = mode(b) if WHEN"
+            },
+            {
+              "kind": "str",
+              "value": "egen new = rank(y) if WHEN"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen new = mean(y) if WHEN"
+            },
+            {
+              "kind": "str",
+              "value": "predict new if WHEN"
+            },
+            {
+              "kind": "str",
+              "value": "predict new if WHEN, xb"
+            },
+            {
+              "kind": "str",
+              "value": "predict new if WHEN"
+            },
+            {
+              "kind": "str",
+              "value": "predict new if WHEN, residuals"
+            },
+            {
+              "kind": "str",
+              "value": "predict new if WHEN"
+            },
+            {
+              "kind": "str",
+              "value": "predict new if WHEN, csnell"
+            },
+            {
+              "kind": "str",
+              "value": "predict new if WHEN"
+            },
+            {
+              "kind": "str",
+              "value": "predict new if WHEN, score"
+            },
+            {
+              "kind": "str",
+              "value": "predict new if WHEN, pu0 outcome(1)"
+            },
+            {
+              "kind": "str",
+              "value": "predict new if WHEN, pu0"
+            },
+            {
+              "kind": "str",
+              "value": "predict new if WHEN, pr"
+            },
+            {
+              "kind": "str",
+              "value": "predict new, pr, if WHEN"
+            },
+            {
+              "kind": "str",
+              "value": "predict new if WHEN & pr == 1"
+            },
+            {
+              "kind": "str",
+              "value": "predict new if WHEN, ir"
+            },
+            {
+              "kind": "str",
+              "value": "predict new if WHEN, stdp"
+            }
+          ]
+        },
+        {
+          "name": "lower",
+          "storage_type": {
+            "kind": "str",
+            "width": 12
+          },
+          "label": null,
+          "display_format": "%12s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "-1"
+            },
+            {
+              "kind": "str",
+              "value": "-1"
+            },
+            {
+              "kind": "str",
+              "value": "-1"
+            },
+            {
+              "kind": "str",
+              "value": "-1"
+            },
+            {
+              "kind": "str",
+              "value": "-1"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "-1"
+            },
+            {
+              "kind": "str",
+              "value": "."
+            },
+            {
+              "kind": "str",
+              "value": "14305"
+            },
+            {
+              "kind": "str",
+              "value": "."
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "14305"
+            },
+            {
+              "kind": "str",
+              "value": "1"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            }
+          ]
+        },
+        {
+          "name": "solid",
+          "storage_type": {
+            "kind": "str",
+            "width": 12
+          },
+          "label": null,
+          "display_format": "%12s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "1"
+            },
+            {
+              "kind": "str",
+              "value": "1"
+            },
+            {
+              "kind": "str",
+              "value": "1"
+            },
+            {
+              "kind": "str",
+              "value": "37"
+            },
+            {
+              "kind": "str",
+              "value": "30"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "1"
+            },
+            {
+              "kind": "str",
+              "value": "14305"
+            },
+            {
+              "kind": "str",
+              "value": "."
+            },
+            {
+              "kind": "str",
+              "value": "14305"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "."
+            },
+            {
+              "kind": "str",
+              "value": "2"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "-1"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "40"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 120.\n(13 missing values generated)\n\nPanel variable: g (strongly balanced)\n Time variable: t, 1 to 12\n         Delta: 1 unit\n(file results.dta not found)\n. local found = e(N)\n. }\n. local found = e(N)\n. }\n. local found = e(N)\n. }\n. local found = e(N)\n. }\n. local found = r(N)\n. }\n. local found = r(N)\n. }\n. local found = 1\n. }\n. local found = 1\n. }\n. local found = 1\n. }\n. local found = 1\n. }\n. local found = r(p_skew) < .\n. }\n. local found = r(p_skew) < .\n. }\n. local found = r(N_complete)\n. }\n. local found = r(N_complete)\n. }\n. local found = r(N)\n. }\n. local found = r(N)\n. }\n. local found = r(N)\n. }\n. local found = r(N)\n. }\n. local found = r(N)\n. }\n. local found = r(N)\n. }\n. local found = r(M)\n. }\n. local found = r(M)\n. }\n. local found = new[1]\n. }\n. local found = new[1]\n. }\n. local found = found\n. }\n. local found = found\n. }\n. frame f: local found = v[1]\n. }\n. frame f: local found = v[1]\n. }\n. frame f: local found = _N\n. }\n. frame f: local found = _N\n. }\n. local found = found\n. }\n. local found = found\n. }\n. import excel found.xlsx, clear\n(1 var, 1 obs)\n. local found = A[1]\n. }\n. import excel found.xlsx, clear\n(1 var, 1 obs)\n. local found = A[1]\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n. quietly count if !missing(new)\n. local found = r(N)\n. }\n",
+    "output_files": {},
+    "completed": true
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "case_id": "old_version_predictnl",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": null,
+    "stdout": "\n9  0.50240  0.00034  0.23901  0.76580  14.6115\n12.1  0.50240  0.00034  0.23901  0.76580  14.6115\n13  0.50240  0.00013  0.24480  0.76001  14.6115\n19  0.50240  0.00013  0.24480  0.76001  14.6115\nlevel(90)\n9  0.50240  0.00034  0.28251  0.72230  14.6115\n12.1  0.50240  0.00034  0.28251  0.72230  14.6115\n13  0.50240  0.00013  0.28622  0.71859  14.6115\n19  0.50240  0.00013  0.28622  0.71859  14.6115\nnote: p-values are with respect to the F(1,55) distribution.\nnote: confidence intervals calculated using t(55) critical values.\n\n9  0.48366  0.03546  0.03884  0.92847   5.6125\n12.1  0.48366  0.03546  0.03884  0.92847   5.6125\n13  0.48366  0.01783  0.08352  0.88380   5.6125\n19  0.48366  0.01783  0.08352  0.88380   5.6125\n\n9  0.28425  0.16983 -0.12159  0.69008   1.8844\n12.1  0.28425  0.16983 -0.12159  0.69008   1.8844\n13  0.28425  0.16983 -0.12159  0.69008   1.8844\n19  0.28425  0.16983 -0.12159  0.69008   1.8844\ndf 2.5\nnote: p-values are with respect to the F(1,2.5) distribution.\nnote: confidence intervals calculated using t(2.5) critical values.\n  5.87500  0.05149 -0.07978 11.82978\nnote: p-values are with respect to the chi-squared(1) distribution.\nnote: confidence intervals calculated using Z critical values.\n  5.87500  0.00042  2.61003  9.13997\ndf 0\nnote: p-values are with respect to the F(1,0) distribution.\nnote: confidence intervals calculated using t(0) critical values.\n  5.87500        .        .        .\nnote: p-values are with respect to the chi-squared(1) distribution.\nnote: confidence intervals calculated using Z critical values.\n  5.87500  0.00042  2.61003  9.13997\ndf -2\nnote: p-values are with respect to the F(1,-2) distribution.\nnote: confidence intervals calculated using t(-2) critical values.\n  5.87500        .        .        .\nnote: p-values are with respect to the chi-squared(1) distribution.\nnote: confidence intervals calculated using Z critical values.\n  5.87500  0.00042  2.61003  9.13997\ndf .\nnote: p-values are with respect to the chi-squared(1) distribution.\nnote: confidence intervals calculated using Z critical values.\n  5.87500  0.00042  2.61003  9.13997\nnote: p-values are with respect to the chi-squared(1) distribution.\nnote: confidence intervals calculated using Z critical values.\n  5.87500  0.00042  2.61003  9.13997\ndf .a\nnote: p-values are with respect to the F(1,.a) distribution.\nnote: confidence intervals calculated using t(.a) critical values.\n  5.87500        .        .        .\nnote: p-values are with respect to the chi-squared(1) distribution.\nnote: confidence intervals calculated using Z critical values.\n  5.87500  0.00042  2.61003  9.13997\n",
+    "output_files": {},
+    "completed": true
+  }
+}

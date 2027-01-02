@@ -9,7 +9,8 @@
 //! `J(0, 0, "")` at end of file and `fstatus()` is then `-1`.
 
 use std::io::{Cursor, Read, Seek, SeekFrom, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
@@ -19,9 +20,146 @@ use web_time::Instant;
 use super::*;
 use crate::host::TimerOp;
 
+#[cfg(test)]
+mod tests;
+
+/// Counts what may have written to files besides the functions here: Stata commands, and all that
+/// happens between two runs of Mata.
+static OTHERS: AtomicU64 = AtomicU64::new(0);
+
+/// To be called after Stata commands: what a handle knows about its file may be old now.
+pub(crate) fn others_ran() {
+    OTHERS.fetch_add(1, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+thread_local! {
+    /// For tests: handles ask the file each time.
+    static KNOWS_NOTHING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// What holds as long as nothing else has written to the file, with the [`OTHERS`] of its time.
+#[derive(Debug, Clone, Copy)]
+struct Since<T>(T, u64);
+
+impl<T> Since<T> {
+    fn now(known: T) -> Self {
+        Self(known, OTHERS.load(Ordering::Relaxed))
+    }
+
+    fn still_holds(&self) -> bool {
+        #[cfg(test)]
+        if KNOWS_NOTHING.get() {
+            return false;
+        }
+        self.1 == OTHERS.load(Ordering::Relaxed)
+    }
+}
+
+/// What has been read of a file beyond the last line that `fget()` returned.
+#[derive(Debug, Default)]
+struct Ahead {
+    bytes: Vec<u8>,
+    /// The next line begins here.
+    at: usize,
+    /// Whether the last line came from `bytes`, too.
+    goes_on: bool,
+    /// Set while nobody else has written to the file.
+    is_new: Option<Since<()>>,
+}
+
+impl Ahead {
+    /// Most bytes of one read. The first one is short: perhaps there is only one line to get.
+    const MOST: usize = 1 << 16;
+    const FIRST: usize = 1 << 12;
+
+    fn rest(&self) -> &[u8] {
+        &self.bytes[self.at..]
+    }
+
+    /// Put the place of `file` back to where the next line begins, and forget what comes there.
+    fn give_back(&mut self, file: &mut std::fs::File) -> std::io::Result<()> {
+        if !self.rest().is_empty() {
+            file.seek(SeekFrom::Current(-(self.rest().len() as i64)))?;
+        }
+        self.bytes.clear();
+        self.at = 0;
+        self.goes_on = false;
+        Ok(())
+    }
+
+    /// Read more of `file`. False at its end.
+    fn read_more(&mut self, file: &mut std::fs::File) -> Result<bool, NoLine> {
+        if self.at > 0 {
+            if self.bytes.capacity() > 4 * Self::MOST && self.rest().len() <= Self::MOST {
+                let mut rest = crate::value::alloc_elements::<u8>(1, self.rest().len())
+                    .map_err(NoLine::Memory)?;
+                rest.extend_from_slice(self.rest());
+                self.bytes = rest;
+            } else {
+                self.bytes.drain(..self.at);
+            }
+            self.at = 0;
+        }
+        let most = if self.goes_on {
+            Self::MOST
+        } else {
+            Self::FIRST
+        };
+        self.goes_on = true;
+        make_room(&mut self.bytes, most, None).map_err(NoLine::Memory)?;
+        let had = self.bytes.len();
+        self.bytes.resize(had + most, 0);
+        let read = file.read(&mut self.bytes[had..]);
+        self.bytes.truncate(had + *read.as_ref().unwrap_or(&0));
+        Ok(read? > 0)
+    }
+}
+
+/// Why `fget()` has no line and is not at the end of the file either.
+#[derive(Debug)]
+enum NoLine {
+    File,
+    Memory(MataError),
+}
+
+impl From<std::io::Error> for NoLine {
+    fn from(_: std::io::Error) -> Self {
+        Self::File
+    }
+}
+
+/// What two handles of the same file have in common.
+#[derive(Debug, PartialEq, Eq)]
+enum Place {
+    /// Device and number of the file there.
+    #[cfg(unix)]
+    Disk(u64, u64),
+    Path(PathBuf),
+}
+
+impl Place {
+    fn of(file: &FileBacking, path: &Path) -> Self {
+        let FileBacking::Native { file, .. } = file else {
+            return Self::Path(path.to_path_buf());
+        };
+        #[cfg(unix)]
+        if let Ok(found) = file.metadata() {
+            use std::os::unix::fs::MetadataExt as _;
+            return Self::Disk(found.dev(), found.ino());
+        }
+        #[cfg(not(unix))]
+        let _ = file;
+        Self::Path(path.canonicalize().unwrap_or_else(|_| path.to_path_buf()))
+    }
+}
+
 #[derive(Debug)]
 enum FileBacking {
-    Native(std::fs::File),
+    Native {
+        file: std::fs::File,
+        ahead: Ahead,
+    },
     /// In-memory virtual file opened for `"r"`, `"w"`, or `"rw"`.
     /// Never overwrites the virtual filesystem on `fclose`; writes are overlaid immediately onto
     /// the live virtual file in `fput`/`fwrite`.
@@ -30,6 +168,8 @@ enum FileBacking {
         cursor: Cursor<Vec<u8>>,
         readable: bool,
         writable: bool,
+        /// Set while the live file has the bytes of `cursor`.
+        is_live: Option<Since<()>>,
     },
     /// In-memory virtual file opened in `"a"` (append-only) mode. Every write appends directly to
     /// the host virtual filesystem (`O_APPEND` semantics), so concurrent append handles never
@@ -37,6 +177,8 @@ enum FileBacking {
     MemoryAppend {
         path: PathBuf,
         pos: u64,
+        /// Length of the live file.
+        len: Option<Since<u64>>,
     },
 }
 
@@ -50,13 +192,18 @@ enum WriteAction {
     MemoryAppend {
         path: PathBuf,
         bytes: Vec<u8>,
+        /// Length of the live file afterwards, if it is known.
+        new_len: Option<u64>,
     },
 }
 
 impl Read for FileBacking {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         match self {
-            Self::Native(f) => f.read(buf),
+            Self::Native { file, ahead } => {
+                ahead.give_back(file)?;
+                file.read(buf)
+            }
             Self::Memory {
                 cursor, readable, ..
             } => {
@@ -79,14 +226,16 @@ impl Read for FileBacking {
 impl FileBacking {
     fn write_bytes_plan(&mut self, bytes: &[u8]) -> std::io::Result<WriteAction> {
         match self {
-            Self::Native(f) => {
-                f.write_all(bytes)?;
+            Self::Native { file, ahead } => {
+                ahead.give_back(file)?;
+                file.write_all(bytes)?;
                 Ok(WriteAction::Done)
             }
             Self::Memory {
                 path,
                 cursor,
                 writable,
+                is_live,
                 ..
             } => {
                 if !*writable {
@@ -96,18 +245,28 @@ impl FileBacking {
                     ));
                 }
                 let offset = cursor.position() as usize;
+                let is_at_end = offset == cursor.get_ref().len();
                 cursor.write_all(bytes)?;
+                if is_live.take().is_some_and(|known| known.still_holds()) && is_at_end {
+                    return Ok(WriteAction::MemoryAppend {
+                        path: path.clone(),
+                        bytes: bytes.to_vec(),
+                        new_len: Some(cursor.get_ref().len() as u64),
+                    });
+                }
                 Ok(WriteAction::MemoryOverlay {
                     path: path.clone(),
                     offset,
                     bytes: bytes.to_vec(),
                 })
             }
-            Self::MemoryAppend { path, pos } => {
+            Self::MemoryAppend { path, pos, len } => {
                 *pos = pos.saturating_add(bytes.len() as u64);
+                let len = len.take().filter(Since::still_holds);
                 Ok(WriteAction::MemoryAppend {
                     path: path.clone(),
                     bytes: bytes.to_vec(),
+                    new_len: len.map(|len| len.0.saturating_add(bytes.len() as u64)),
                 })
             }
         }
@@ -115,17 +274,81 @@ impl FileBacking {
 
     fn sync_memory_after_write(&mut self, new_len_or_buf: Result<Vec<u8>, u64>) {
         match (self, new_len_or_buf) {
-            (Self::Memory { cursor, .. }, Ok(latest)) => {
+            (
+                Self::Memory {
+                    cursor, is_live, ..
+                },
+                Ok(latest),
+            ) => {
                 let pos = cursor.position();
                 *cursor = Cursor::new(latest);
                 cursor.set_position(pos);
+                *is_live = Some(Since::now(()));
             }
-            (Self::MemoryAppend { pos, .. }, Err(new_len)) => {
+            // Its new bytes are at the end of both.
+            (Self::Memory { is_live, .. }, Err(_)) => *is_live = Some(Since::now(())),
+            (Self::MemoryAppend { pos, len, .. }, Err(new_len)) => {
                 *pos = new_len;
+                *len = Some(Since::now(new_len));
             }
             _ => {}
         }
     }
+
+    /// Another handle has written to the file.
+    fn another_wrote(&mut self) {
+        match self {
+            Self::Native { ahead, .. } => ahead.is_new = None,
+            Self::Memory { is_live, .. } => *is_live = None,
+            Self::MemoryAppend { len, .. } => *len = None,
+        }
+    }
+
+    /// Where the file is read or written next.
+    fn tell(&mut self) -> std::io::Result<u64> {
+        match self {
+            Self::Native { file, ahead } => Ok(file.stream_position()? - ahead.rest().len() as u64),
+            _ => self.stream_position(),
+        }
+    }
+
+    /// What is known of the file from the next line on.
+    fn rest(&self) -> std::io::Result<&[u8]> {
+        match self {
+            Self::Native { ahead, .. } => Ok(ahead.rest()),
+            Self::Memory {
+                cursor,
+                readable: true,
+                ..
+            } => {
+                let bytes = cursor.get_ref();
+                let at = usize::try_from(cursor.position()).unwrap_or(usize::MAX);
+                Ok(&bytes[at.min(bytes.len())..])
+            }
+            _ => Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "file not opened for reading",
+            )),
+        }
+    }
+
+    /// Add to [`Self::rest`]. False at the end of the file.
+    fn read_more(&mut self) -> Result<bool, NoLine> {
+        match self {
+            Self::Native { file, ahead } => ahead.read_more(file),
+            _ => Ok(false),
+        }
+    }
+
+    /// The next line begins `bytes` further on, which are part of [`Self::rest`].
+    fn skip(&mut self, bytes: usize) {
+        match self {
+            Self::Native { ahead, .. } => ahead.at += bytes,
+            Self::Memory { cursor, .. } => cursor.set_position(cursor.position() + bytes as u64),
+            Self::MemoryAppend { .. } => {}
+        }
+    }
+
     fn memory_append_path(&self) -> Option<PathBuf> {
         match self {
             Self::MemoryAppend { path, .. } => Some(path.clone()),
@@ -135,7 +358,10 @@ impl FileBacking {
 
     fn seek_with_end_len(&mut self, pos: SeekFrom, end_len: Option<u64>) -> std::io::Result<u64> {
         match self {
-            Self::Native(f) => f.seek(pos),
+            Self::Native { file, ahead } => {
+                ahead.give_back(file)?;
+                file.seek(pos)
+            }
             Self::Memory { cursor, .. } => cursor.seek(pos),
             Self::MemoryAppend { pos: cur, .. } => {
                 let next = match pos {
@@ -166,6 +392,7 @@ pub(crate) struct OpenFile {
     status: i32,
     /// Not opened with `"r"`.
     is_writable: bool,
+    place: Arc<Place>,
 }
 
 /// Open files (handle = index) and the VM's own timers.
@@ -204,7 +431,9 @@ fn open(c: &mut Call<'_>) -> MataResult<Result<usize, i32>> {
     let is_writable = mode != "r";
     if is_writable {
         c.host_mut().write_waiting_text();
+        others_ran();
     }
+    let here = path.clone();
     let backing = if let Some(bytes) = c.host_mut().builtin_virtual_file(&path) {
         match mode.as_str() {
             "r" => FileBacking::Memory {
@@ -212,6 +441,7 @@ fn open(c: &mut Call<'_>) -> MataResult<Result<usize, i32>> {
                 cursor: Cursor::new(bytes.to_vec()),
                 readable: true,
                 writable: false,
+                is_live: None,
             },
             "w" => return Ok(Err(602)),
             "rw" | "a" => return Ok(Err(603)),
@@ -246,6 +476,7 @@ fn open(c: &mut Call<'_>) -> MataResult<Result<usize, i32>> {
                     cursor: Cursor::new(bytes),
                     readable: true,
                     writable: false,
+                    is_live: None,
                 }
             }
             "w" => {
@@ -263,14 +494,15 @@ fn open(c: &mut Call<'_>) -> MataResult<Result<usize, i32>> {
                     cursor: Cursor::new(Vec::new()),
                     readable: false,
                     writable: true,
+                    is_live: Some(Since::now(())),
                 }
             }
             "rw" => {
+                let mut is_live = true;
                 let bytes = if c.host_mut().fs_is_file(&path) {
-                    c.host_mut()
-                        .fs_read_bytes(&path)
-                        .map_err(|_| 603)
-                        .unwrap_or_default()
+                    let bytes = c.host_mut().fs_read_bytes(&path);
+                    is_live = bytes.is_ok();
+                    bytes.unwrap_or_default()
                 } else {
                     if c.host_mut()
                         .fs_write_bytes(&path, &[], true, false)
@@ -285,14 +517,13 @@ fn open(c: &mut Call<'_>) -> MataResult<Result<usize, i32>> {
                     cursor: Cursor::new(bytes),
                     readable: true,
                     writable: true,
+                    is_live: is_live.then(|| Since::now(())),
                 }
             }
             "a" => {
                 let initial_len = if c.host_mut().fs_is_file(&path) {
-                    c.host_mut()
-                        .fs_read_bytes(&path)
-                        .map(|b| b.len() as u64)
-                        .unwrap_or(0)
+                    let bytes = c.host_mut().fs_read_bytes(&path);
+                    bytes.ok().map(|b| b.len() as u64)
                 } else {
                     if c.host_mut()
                         .fs_write_bytes(&path, &[], true, false)
@@ -300,11 +531,12 @@ fn open(c: &mut Call<'_>) -> MataResult<Result<usize, i32>> {
                     {
                         return Ok(Err(603));
                     }
-                    0
+                    Some(0)
                 };
                 FileBacking::MemoryAppend {
                     path,
-                    pos: initial_len,
+                    pos: initial_len.unwrap_or(0),
+                    len: initial_len.map(Since::now),
                 }
             }
             _ => return Err(range_error(&c.what())),
@@ -340,9 +572,13 @@ fn open(c: &mut Call<'_>) -> MataResult<Result<usize, i32>> {
         if mode != "r" {
             c.host_mut().opened_for_writing(&path);
         }
-        FileBacking::Native(file)
+        FileBacking::Native {
+            file,
+            ahead: Ahead::default(),
+        }
     };
     let entry = OpenFile {
+        place: Arc::new(Place::of(&backing, &here)),
         file: Arc::new(Mutex::new(backing)),
         status: 0,
         is_writable,
@@ -400,15 +636,34 @@ fn with_file<T>(
     op(&mut guard).map_err(|_| 691)
 }
 
-/// Fallibly append `chunk` into `data`, growing geometrically (bounded by `max_cap` when given)
-/// and falling back to an exact-fit allocation if the doubled growth fails under tight memory.
-fn try_append_bytes(data: &mut Vec<u8>, chunk: &[u8], max_cap: Option<usize>) -> MataResult<()> {
-    if chunk.is_empty() {
-        return Ok(());
+/// The other handles of the file of `f` have to read it again.
+fn has_written(c: &Call<'_>, f: &OpenFile) {
+    for other in c.vm.runtime.files.files.iter().flatten() {
+        if other.place == f.place
+            && !Arc::ptr_eq(&other.file, &f.file)
+            && let Ok(mut file) = other.file.lock()
+        {
+            file.another_wrote();
+        }
     }
+}
+
+/// Fallibly append `chunk` into `data`, growing as [`make_room`] does.
+fn try_append_bytes(data: &mut Vec<u8>, chunk: &[u8], max_cap: Option<usize>) -> MataResult<()> {
+    if !chunk.is_empty() {
+        make_room(data, chunk.len(), max_cap)?;
+        data.extend_from_slice(chunk);
+    }
+    Ok(())
+}
+
+/// Fallibly make room for `more` bytes in `data`, growing geometrically (bounded by `max_cap` when
+/// given) and falling back to an exact-fit allocation if the doubled growth fails under tight
+/// memory.
+fn make_room(data: &mut Vec<u8>, more: usize, max_cap: Option<usize>) -> MataResult<()> {
     let needed = data
         .len()
-        .checked_add(chunk.len())
+        .checked_add(more)
         .ok_or_else(|| MataError::runtime(3900, "out of memory"))?;
     if needed > data.capacity() {
         let mut target_cap = if data.capacity() == 0 {
@@ -427,79 +682,69 @@ fn try_append_bytes(data: &mut Vec<u8>, chunk: &[u8], max_cap: Option<usize>) ->
         next.extend_from_slice(data);
         *data = next;
     }
-    data.extend_from_slice(chunk);
     Ok(())
 }
 
 /// Read one line (ended by `\n`, `\r\n`, or `\r`); `None` at end of file. `keep_newline`
-/// keeps the terminator. All heap growth is fallible (`alloc_err` receives `r(3900)` on OOM and
-/// the stream cursor is restored to `start`) and returned lines carry zero spare capacity.
+/// keeps the terminator. All heap growth is fallible, a failure leaves the place in the file as it
+/// was, and returned lines carry zero spare capacity. A file that is open for writing as well is
+/// not read ahead: the system has to know where the next write goes.
 fn read_line(
     file: &mut FileBacking,
     keep_newline: bool,
-    alloc_err: &mut Option<MataError>,
-) -> std::io::Result<Option<Vec<u8>>> {
-    let start = file.stream_position()?;
-    let mut data = Vec::new();
-    let mut buf = [0u8; 4096];
-    loop {
-        if let Some(i) = data.iter().position(|&b| b == b'\n' || b == b'\r') {
-            let mut end = i + 1;
-            let mut trailing_lf = false;
-            if data[i] == b'\r' {
-                if i + 1 == data.len() {
-                    let mut next_b = [0u8; 1];
-                    if file.read(&mut next_b)? == 1 && next_b[0] == b'\n' {
-                        end = i + 2;
-                        trailing_lf = true;
-                    }
-                } else if data.get(i + 1) == Some(&b'\n') {
-                    end = i + 2;
-                }
-            }
-            let out_len = if keep_newline { end } else { i };
-            let line = if out_len == 0 {
-                Vec::new()
-            } else if !trailing_lf && out_len == data.len() && data.capacity() == data.len() {
-                data
-            } else {
-                match crate::value::alloc_elements::<u8>(1, out_len) {
-                    Ok(mut out) => {
-                        let copy_len = if keep_newline && trailing_lf {
-                            i + 1
-                        } else {
-                            out_len
-                        };
-                        out.extend_from_slice(&data[..copy_len]);
-                        if keep_newline && trailing_lf {
-                            out.push(b'\n');
-                        }
-                        out
-                    }
-                    Err(e) => {
-                        let _ = file.seek(SeekFrom::Start(start));
-                        *alloc_err = Some(e);
-                        return Ok(None);
-                    }
-                }
-            };
-            file.seek(SeekFrom::Start(start + end as u64))?;
-            return Ok(Some(line));
+    is_writable: bool,
+) -> Result<Option<Vec<u8>>, NoLine> {
+    if let FileBacking::Native { file, ahead } = file {
+        if is_writable {
+            file.stream_position()?;
         }
-        let n = file.read(&mut buf)?;
-        if n == 0 {
-            if data.is_empty() {
-                return Ok(None);
-            }
-            file.seek(SeekFrom::Start(start + data.len() as u64))?;
-            return Ok(Some(crate::value::try_compact_bytes(data)));
-        }
-        if let Err(e) = try_append_bytes(&mut data, &buf[..n], None) {
-            let _ = file.seek(SeekFrom::Start(start));
-            *alloc_err = Some(e);
-            return Ok(None);
+        if !ahead.is_new.is_some_and(|known| known.still_holds()) {
+            ahead.give_back(file)?;
+            ahead.is_new = Some(Since::now(()));
         }
     }
+    // So many bytes are known to hold no end of a line.
+    let mut searched = 0;
+    let (text, whole) = loop {
+        let rest = file.rest()?;
+        let is_end = |&byte: &u8| byte == b'\n' || byte == b'\r';
+        match rest[searched..].iter().position(is_end) {
+            Some(found) => {
+                let text = searched + found;
+                let next = rest.get(text + 1);
+                if rest[text] == b'\n' || next.is_some_and(|&next| next != b'\n') {
+                    break (text, text + 1);
+                }
+                if next.is_some() {
+                    break (text, text + 2);
+                }
+                searched = text;
+                if !file.read_more()? {
+                    break (text, text + 1);
+                }
+            }
+            None => {
+                searched = rest.len();
+                if !file.read_more()? {
+                    if searched == 0 {
+                        return Ok(None);
+                    }
+                    break (searched, searched);
+                }
+            }
+        }
+    };
+    let len = if keep_newline { whole } else { text };
+    let mut line = Vec::new();
+    if len > 0 {
+        line = crate::value::alloc_elements::<u8>(1, len).map_err(NoLine::Memory)?;
+        line.extend_from_slice(&file.rest()?[..len]);
+    }
+    file.skip(whole);
+    if is_writable && let FileBacking::Native { file, ahead } = file {
+        ahead.give_back(file)?;
+    }
+    Ok(Some(line))
 }
 
 fn eof_value() -> MataValue {
@@ -537,6 +782,16 @@ fn var_names(c: &mut Call<'_>, i: usize) -> MataResult<Vec<String>> {
             c.what()
         ))),
     }
+}
+
+/// Whether argument `i` is one missing value, which stands for all variables in `st_dropvar()` and
+/// `st_keepvar()`. Two of them do not.
+fn is_all_variables(c: &mut Call<'_>, i: usize) -> MataResult<bool> {
+    let value = c.value(i)?;
+    let MataValue::RealMatrix(m) = &*value else {
+        return Ok(false);
+    };
+    Ok(matches!(m.as_slice(), [only] if only.value().is_none()))
 }
 
 /// Observations (1-based, ascending, distinct) selected by a real vector of observation
@@ -660,24 +915,22 @@ pub(super) fn register(
             c.arity(1, 2)?;
             let f = handle_in_use(c, 0)?;
             let keep = c.name.ends_with("nl");
-            let mut alloc_err: Option<MataError> = None;
-            match with_file(&f, |file| read_line(file, keep, &mut alloc_err)) {
-                Ok(res) => {
-                    if let Some(e) = alloc_err {
-                        return Err(e);
-                    }
-                    match res {
-                        Some(line) => {
-                            set_status(c, 0, 0)?;
-                            Ok(sv(line))
-                        }
-                        None => {
-                            set_status(c, 0, -1)?;
-                            Ok(eof_value())
-                        }
-                    }
+            let line = match f.file.lock() {
+                Ok(mut file) => read_line(&mut file, keep, f.is_writable),
+                Err(_) => Err(NoLine::File),
+            };
+            match line {
+                Ok(Some(line)) => {
+                    set_status(c, 0, 0)?;
+                    Ok(sv(line))
                 }
-                Err(code) => {
+                Ok(None) => {
+                    set_status(c, 0, -1)?;
+                    Ok(eof_value())
+                }
+                Err(NoLine::Memory(e)) => Err(e),
+                Err(NoLine::File) => {
+                    let code = 691;
                     set_status(c, 0, -code)?;
                     if c.name.starts_with('_') {
                         Ok(eof_value())
@@ -737,14 +990,22 @@ pub(super) fn register(
             let res = with_file(&f, |file| file.write_bytes_plan(&bytes)).and_then(|action| {
                 match action {
                     WriteAction::Done => Ok(()),
-                    WriteAction::MemoryAppend { path, bytes: chunk } => {
+                    WriteAction::MemoryAppend {
+                        path,
+                        bytes: chunk,
+                        new_len,
+                    } => {
                         c.host_mut()
                             .fs_write_bytes(&path, &chunk, true, true)
                             .map_err(|_| 691)?;
-                        if let Ok(latest) = c.host_mut().fs_read_bytes(&path)
+                        let new_len = new_len.or_else(|| {
+                            let latest = c.host_mut().fs_read_bytes(&path);
+                            latest.ok().map(|latest| latest.len() as u64)
+                        });
+                        if let Some(new_len) = new_len
                             && let Ok(mut guard) = f.file.lock()
                         {
-                            guard.sync_memory_after_write(Err(latest.len() as u64));
+                            guard.sync_memory_after_write(Err(new_len));
                         }
                         Ok(())
                     }
@@ -769,6 +1030,7 @@ pub(super) fn register(
                     }
                 }
             });
+            has_written(c, &f);
             match res {
                 Ok(()) => {
                     set_status(c, 0, 0)?;
@@ -824,7 +1086,7 @@ pub(super) fn register(
         "ftell" | "_ftell" [M::readonly(E::READS_HOST.union(E::STATEFUL_RUNTIME))] => |c| {
             c.arity(1, 1)?;
             let f = handle(c, 0)?;
-            match with_file(&f, |file| file.stream_position()) {
+            match with_file(&f, FileBacking::tell) {
                 Ok(p) => Ok(rs(p as f64)),
                 Err(code) => Err(io_error(code, &c.what())),
             }
@@ -846,6 +1108,7 @@ pub(super) fn register(
             c.arity(1, 1)?;
             let name = c.str_scalar(0)?;
             let path = c.host_mut().resolve_path(&name)?;
+            others_ran();
             // Erasing a file that does not exist succeeds.
             let res = match c.host_mut().fs_remove_file(&path) {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -1205,6 +1468,12 @@ pub(super) fn register(
         // ----- dataset mutation -----
         "st_dropvar" | "st_keepvar" [M::readonly(E::READS_HOST.union(E::WRITES_HOST))] => |c| {
             c.arity(1, 1)?;
+            if is_all_variables(c, 0)? {
+                if c.name == "st_dropvar" {
+                    c.host_mut().st_dropvar_all()?;
+                }
+                return Ok(MataValue::Void);
+            }
             let names = var_names(c, 0)?;
             if c.name == "st_dropvar" {
                 c.host_mut().st_dropvar(&names)?;

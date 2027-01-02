@@ -97,3 +97,25 @@ quietly summarize y
     script += "scalar mean_kept = r(mean)\n";
     run(&data_case("help_return_codes", 18, &script));
 }
+
+/// What follows `sysuse`, the results it leaves, and `webuse` as far as no server is asked.
+#[test]
+fn sysuse_and_webuse_take_one_name() {
+    let mut script = String::from("clear\nset obs 3\ngenerate x = _n\nquietly save zzown\n");
+    let lines = "sysuse zzown nosuch, clear|sysuse zzown using x, clear|sysuse zzown if x > 1, clear|\
+        sysuse zzown in 1, clear|sysuse zzown [fw=x], clear|sysuse zzown = 3, clear|\
+        sysuse \"zzown nosuch\", clear|sysuse \"\", clear|sysuse zzown|sysuse zzown, nolabel|\
+        sysuse zzown, clear|sysuse zzown, replace|sysuse zzown, clear replace|sysuse zzown=1, clear|webuse set www.example.invalid/a//|webuse query|\
+        webuse set \"http://127.0.0.1:1/b c/\"|webuse set a b|webuse set a, clear|webuse query x|\
+        webuse query|webuse query, clear|webuse|webuse \"\"|webuse a b|webuse a if x > 1|\
+        webuse x using a|webuse a, replace|webuse a|webus a|\
+        save \"http://127.0.0.1:1/new\", replace";
+    for (at, line) in lines.split('|').enumerate() {
+        script += &format!(
+            "quietly replace x = x + 1\nquietly summarize x\ncapture {line}\nscalar rc{at} = _rc\n\
+             scalar left{at} = \"`: word count `: r(scalars)'' `: r(macros)' `r(fn)' `r(prefix)'\"\n\
+             scalar data{at} = \"`=_N' `=x[1]' `c(filename)' `c(changed)'\"\n"
+        );
+    }
+    run(&data_case("sysuse_and_webuse_one_name", 93, &script));
+}

@@ -13,6 +13,9 @@ struct Loops {
     is_mild: bool,
     /// The loop starts with 13, so that there are cells before it.
     is_late: bool,
+    /// For a loop over `k` with short loops over `i` in it, which reads no cell that it writes:
+    /// `i` in such a loop, and `k` elsewhere.
+    nearest: Option<&'static str>,
 }
 
 impl Loops {
@@ -42,10 +45,19 @@ impl Loops {
     }
 
     fn scalar(&mut self) -> String {
+        if let Some(nearest) = self.nearest {
+            return self.pick(&["a", "c", "j", "n", "k", "k", nearest, nearest, nearest]);
+        }
         self.pick(&["a", "b", "c", "z", "w", "i", "i", "j", "n", "k"])
     }
 
     fn subscript(&mut self) -> String {
+        if let Some(nearest) = self.nearest {
+            return match self.is_mild || self.chance(90) {
+                true => self.pick(&[nearest, nearest, "k", "g[k]", "n + 1 - k", "3"]),
+                false => self.pick(&["k - 1", "i - 1", "k + 2", "j", "a", "k / 2 + 1", "i * k"]),
+            };
+        }
         if self.is_mild && self.is_late && self.chance(40) {
             return self.pick(&["i - 1", "i - 1", "i - 2", "i - 12", "i - 8", "n + 13 - i"]);
         }
@@ -66,8 +78,29 @@ impl Loops {
         }
     }
 
+    /// A cell that gets a number.
+    fn target(&mut self) -> String {
+        if self.nearest.is_some() {
+            let at = self.subscript();
+            return match self.chance(50) {
+                true => format!("r[{at}]"),
+                false => format!("R[{at}, {}]", self.pick(&["1", "2", "i", "i"])),
+            };
+        }
+        self.cell()
+    }
+
     fn cell(&mut self) -> String {
         let at = self.subscript();
+        if self.nearest.is_some() {
+            return match self.below(8) {
+                0..=2 => format!("x[{at}]"),
+                3 | 4 => format!("y[{at}]"),
+                5 => self.pick(&["h[g[k]]", "h[3]", "h[i]"]),
+                6 => format!("A[{at}, {}]", self.pick(&["1", "2", "3"])),
+                _ => "g[k]".into(),
+            };
+        }
         match self.below(8) {
             0..=2 => format!("x[{at}]"),
             3 => format!("y[{at}]"),
@@ -162,7 +195,10 @@ impl Loops {
     }
 
     fn statement(&mut self, depth: usize) -> String {
-        let v = self.pick(&["a", "b", "c", "z", "w", "z", "k"]);
+        let v = match self.nearest.is_some() {
+            true => self.pick(&["a", "b", "c", "z", "w", "z"]),
+            false => self.pick(&["a", "b", "c", "z", "w", "z", "k"]),
+        };
         match self.below(24) {
             0..=2 => format!("{v} = {}", self.value(2)),
             3..=5 => format!("{v} = {v} + {}", self.value(1)),
@@ -172,7 +208,8 @@ impl Loops {
                 self.pick(&["*", "/", "-"]),
                 self.value(1)
             ),
-            8 | 9 => format!("{} = {}", self.cell(), self.value(2)),
+            8 | 9 => format!("{} = {}", self.target(), self.value(2)),
+            10 | 11 if self.nearest.is_some() => format!("{} = {}", self.target(), self.value(1)),
             10 | 11 => {
                 let cell = self.cell();
                 let how = self.pick(&["+", "-", "*"]);
@@ -201,7 +238,10 @@ impl Loops {
             // A subscript that changes between two cells.
             19 => {
                 let (at, other) = (
-                    self.pick(&["k", "k", "j", "a"]),
+                    match self.nearest.is_some() {
+                        true => self.pick(&["j", "j", "a"]),
+                        false => self.pick(&["k", "k", "j", "a"]),
+                    },
                     self.pick(&["x", "y", "h"]),
                 );
                 let change = self.pick(&["++", "--", " = i", " = g[i]"]);
@@ -253,23 +293,77 @@ impl Loops {
         }
         one
     }
+
+    /// The loops in it make the same number of passes each time, if nobody writes their limit.
+    fn a_nested_loop(&mut self) -> String {
+        let mut inner = String::new();
+        for _ in 0..1 + self.below(4) / 3 {
+            self.nearest = Some("k");
+            let before = match self.below(6) {
+                0 => self.statement(1),
+                1 => "a = 0\nc = x[k]".into(),
+                _ => "a = c = 1".into(),
+            };
+            self.nearest = Some("i");
+            let mut body = self.statement(1);
+            match self.below(10) {
+                0 => {
+                    let inner = self.statement(0);
+                    body.push_str(&format!("\nfor (j = 1; j <= 2; j++) {{\n{inner}\n}}"));
+                }
+                1..=4 => {
+                    body.push('\n');
+                    body.push_str(&self.statement(1));
+                }
+                _ => {}
+            }
+            let counts = self.pick(&[
+                "i = 1; i <= 5; i++",
+                "i = 1; i <= 3; i++",
+                "i = 1; i <= cols(A); i++",
+                "i = 2; i < n / 50; i++",
+                "i = 7; i > 1; i--",
+                "i = 1; i <= 1; i++",
+                "i = 1; i <= d; i++",
+                "i = e; i <= 4; i++",
+            ]);
+            inner.push_str(&format!("{before}\nfor ({counts}) {{\n{body}\n}}\n"));
+        }
+        let last = self.pick(&["n", "rows(x)", "40", "17"]);
+        self.nearest = Some("k");
+        let after = match self.below(2) {
+            0 => self.statement(1),
+            _ => "z = z + a".into(),
+        };
+        let one = format!("for (k = 1; k <= {last}; k++) {{\n{inner}{after}\n}}");
+        match self.below(3) {
+            // The next time, these loops make more passes or fewer.
+            0 => format!("for (d = 1; d <= 4; d++) {{\ne = 3 - d\n{one}\n}}"),
+            _ => one,
+        }
+    }
 }
 
 const VARIABLES: &str = "
-real scalar a, b, c, i, j, k, n, w, z
-real matrix A
-real colvector x, y, h, g
+real scalar a, b, c, d, e, i, j, k, n, w, z
+real matrix A, R
+real colvector x, y, h, g, r
 a = c = 1
 b = 2
 z = w = 0
 j = 2
 k = 3
+d = 4
+e = 1
 n = 300
 x = mod((1::300) :* 7919, 101) :/ 8 :- 5
 y = mod((1::300) :* 104729, 13) :- 3
 h = (1::20) :/ 3
 g = mod((1::300) :* 31, 20) :+ 1
 A = J(300, 4, 1) :* mod((1::300) :* 17, 11)
+r = x
+R = J(300, 8, 1)
+i = 1
 ";
 
 const HOLES: &str = "x[77] = .\nx[90] = .c\nx[250] = .a\ny[30] = .\ny[31] = .z\n";
@@ -279,6 +373,8 @@ st_matrix(\"A\", A)
 st_matrix(\"x\", x)
 st_matrix(\"y\", y)
 st_matrix(\"h\", h)
+st_matrix(\"r\", r)
+st_matrix(\"R\", R)
 st_matrix(\"rest\", (a, b, c, i, j, k, w, z))
 ";
 
@@ -299,7 +395,7 @@ fn end_of(engine: MataEngineMode, body: &str) -> String {
     let text = format!("void f() {{{VARIABLES}{holes}{body}{HELD}}}\nf()\n");
     let end = vm.run(&mut host, text.as_bytes(), &RunOptions::abort());
     let rc = end.map_or_else(|e| e.stata_rc(), |_| 0);
-    let held = ["A", "x", "y", "h", "rest"].map(|name| match host.st_matrix(name) {
+    let held = ["A", "x", "y", "h", "r", "R", "rest"].map(|name| match host.st_matrix(name) {
         Ok(Some(m)) => (m.as_slice().iter())
             .map(|x| format!("{:x} ", x.to_stata_double().to_bits()))
             .collect(),
@@ -311,8 +407,72 @@ fn end_of(engine: MataEngineMode, body: &str) -> String {
 /// Each loop also runs one step after the other: see `Plan::check`.
 #[test]
 fn blocks_of_passes_give_the_numbers_of_single_passes() {
+    let in_blocks = loops_at_random(1_000, Loops::a_loop);
+    println!("loops with blocks: [{in_blocks}]");
+}
+
+/// `if (x[i] > z) z = x[i]` and what only looks like it: with ties, missing values and passes that
+/// do not come there. And a cell that all passes read and one of them writes.
+#[test]
+fn running_extremes_are_those_of_single_passes() {
+    // At least so many of 300 passes have to be in blocks.
+    const EXTREMES: [(u64, &str); 10] = [
+        (200, "if (x[i] @ z) z = x[i]"),
+        (200, "if (z @ x[i]) { z = x[i]; k = i; }"),
+        (200, "if (y[i] > 0) if (x[i] @ z) { z = x[i]; k = i; }"),
+        // Passes that do not come there would have been better ones.
+        (
+            200,
+            "a = x[i] * i; if (y[i] > 0) if (a @ z) { z = a; w = w + i; }",
+        ),
+        (200, "a = x[i] * y[i]; if (a @ z) { z = a; k = i; }"),
+        (0, "if (x[i] @ z) { z = x[i]; k = i; }; w = w + z"),
+        (0, "a = x[i]; if (a @ z) { a = a + 1; z = a; }"),
+        (0, "if (x[i] @ z | y[i] > 4) z = x[i]"),
+        (0, "if (x[i] @ z) { if (y[i] > 0) z = x[i]; }"),
+        (0, "if (x[i] @ z) { z = x[i]; if (z > 2) z = 1; }"),
+    ];
+    const CELLS: [(u64, &str); 7] = [
+        (200, "x[i] = i; z = z + x[77]"),
+        (200, "z = z + x[77]; x[i] = z"),
+        (200, "if (y[i] > 0) x[i] = i; z = z + x[78]"),
+        (200, "if (y[i] > 0) x[i] = i; z = z + x[79]"),
+        (200, "x[n + 1 - i] = i; z = z + x[77] * i"),
+        (100, "if (mod(i, 50) == 0) x[i] = i; z = z + x[100] - x[i]"),
+        (200, "A[i, 2] = i; z = z + A[77, 2] + A[78, 1]"),
+    ];
+    let extremes =
+        ["<", "<=", ">", ">="].map(|how| EXTREMES.map(|(n, s)| (n, s.replace('@', how))));
+    let cells = CELLS.map(|(n, s)| (n, s.to_string()));
+    for (least, statements) in extremes.into_iter().flatten().chain(cells) {
+        for start in ["0", "3.5", "1e300", "-1e300", ".", ".b"] {
+            // The length decides whether some cells are missing.
+            for space in ["", " ", "  "] {
+                let body =
+                    format!("{space}z = {start}\nfor (i = 1; i <= n; i++) {{ {statements}; }}");
+                PASSES_IN_BLOCKS.set(0);
+                let run = end_of(MataEngineMode::Bytecode, &body);
+                let passes = PASSES_IN_BLOCKS.replace(0);
+                assert_eq!(run, end_of(MataEngineMode::Ast, &body), "{body}");
+                assert!(passes >= least, "{body}: {passes} passes in blocks");
+            }
+        }
+    }
+}
+
+/// The same for loops with those of their inner loops written out.
+#[test]
+fn passes_with_inner_loops_give_the_numbers_of_single_passes() {
+    // One in five runs as usual, which is too short for blocks.
+    let in_blocks = loops_at_random(800, Loops::a_nested_loop);
+    println!("nested loops with blocks: [{in_blocks}]");
+    assert!(in_blocks > 300, "{in_blocks}");
+}
+
+/// Run loops in blocks, in single passes and with the tree engine. Returns how many had blocks.
+fn loops_at_random(count: u64, write: impl Fn(&mut Loops) -> String) -> u64 {
     let setting = |name, or: u64| std::env::var(name).map_or(or, |n| n.parse().unwrap());
-    let (first, count) = (setting("FIRST_LOOP", 0), setting("LOOPS", 1_000));
+    let (first, count) = (setting("FIRST_LOOP", 0), setting("LOOPS", count));
     let mut ends = [0; 3];
     let mut in_blocks = 0;
     for number in first..first + count {
@@ -320,8 +480,9 @@ fn blocks_of_passes_give_the_numbers_of_single_passes() {
             number: number.wrapping_mul(0x9E37_79B9_7F4A_7C15),
             is_mild: number % 2 == 1,
             is_late: number % 4 == 1,
+            nearest: None,
         };
-        let body = loops.a_loop();
+        let body = write(&mut loops);
         STARTS_WITH_BLOCKS.set(number % 5 != 0);
         let run = std::panic::catch_unwind(|| end_of(MataEngineMode::Bytecode, &body));
         let Ok(run) = run else {
@@ -340,5 +501,5 @@ fn blocks_of_passes_give_the_numbers_of_single_passes() {
         in_blocks += u64::from(PASSES_IN_BLOCKS.replace(0) > 0);
     }
     println!("ended, refused, without an end: {ends:?}");
-    println!("loops with blocks: [{in_blocks}]");
+    in_blocks
 }

@@ -77,8 +77,8 @@ use crate::parser::parse_program_recovering;
 use crate::stdlib::BuiltinEntry;
 use crate::value::{
     ClassChainLink, ComplexMatrix, MataComplex, MataPointer, MataReal, MataString, MataStruct,
-    MataValue, Matrix, PathStep, PointerPath, RealMatrix, SlotStore, StructLayout, VarSlotId,
-    ViewKind,
+    MataValue, Matrix, PathStep, PointerPath, RealMatrix, SlotHash, SlotStore, StructLayout,
+    VarSlotId, ViewKind,
 };
 
 #[forbid(unsafe_code)]
@@ -86,6 +86,10 @@ use crate::value::{
 mod bc_exec;
 pub(crate) use bc_exec::BcExecScratch;
 pub(crate) use bc_exec::BcReg;
+#[forbid(unsafe_code)]
+#[path = "vm_calls.rs"]
+mod calls;
+pub(crate) use calls::first_value;
 #[path = "vm_numbers.rs"]
 mod numbers;
 #[path = "vm_outer.rs"]
@@ -566,8 +570,8 @@ fn walk_mut_node<'a>(mut node: NodeMut<'a>, path: &[PathStep]) -> MataResult<Nod
 /// Search active and suspended frames for an attached `MemberArg` bound to placeholder slot `id`.
 #[inline]
 fn find_attached_member<'a>(
-    frames: &'a [Frame],
-    suspended: &'a [Vec<Frame>],
+    frames: &'a [Box<Frame>],
+    suspended: &'a [Frames],
     id: VarSlotId,
 ) -> Option<&'a Loc> {
     for frame in frames.iter().rev() {
@@ -773,6 +777,10 @@ enum LocalSlotLayout {
     Bytecode,
 }
 
+/// Boxed, so that a call moves a pointer and not the frame.
+#[allow(clippy::vec_box)]
+type Frames = Vec<Box<Frame>>;
+
 /// One call frame.
 #[derive(Debug, Clone)]
 struct Frame {
@@ -802,6 +810,22 @@ struct Frame {
 }
 
 impl Frame {
+    /// A frame without any variables.
+    fn new(function: Arc<UserFunction>) -> Self {
+        Self {
+            function,
+            active_bytecode: None,
+            slot_layout: LocalSlotLayout::Map,
+            local_slots: Vec::new(),
+            locals: HashMap::new(),
+            owned: Vec::new(),
+            nargs: 0,
+            this: None,
+            nominal_types: HashMap::new(),
+            member_args: Vec::new(),
+        }
+    }
+
     #[inline]
     fn lookup_local(&self, name: &str) -> Option<VarSlotId> {
         match self.slot_layout {
@@ -857,14 +881,6 @@ pub(super) enum ExprOrLoc {
     Val(MataValue),
 }
 
-/// Reusable frame buffers pooled across function calls to avoid heap churn.
-#[derive(Debug, Clone, Default)]
-struct FrameScratch {
-    local_slots: Vec<Option<VarSlotId>>,
-    owned: Vec<VarSlotId>,
-    member_args: Vec<MemberArg>,
-}
-
 /// Pooled bytecode execution scratch frames (`Clone` starts empty so forked VMs never retain
 /// scratch capacity).
 #[derive(Default)]
@@ -918,11 +934,11 @@ enum CachedCallee {
     ThisNonVirtualMethod {
         ctx_scope: Option<Arc<str>>,
         ctx_class: Arc<str>,
-        scope: Option<Arc<str>>,
-        class: Arc<str>,
-        target: Arc<UserFunction>,
+        target: MethodTarget,
         decl_scoped: bool,
     },
+    /// The name of a structure without objects, with what a new one is.
+    NewStruct(MataStruct),
 }
 
 /// Where the method call at `pc` of a compiled function went last, with all that decides it apart
@@ -944,10 +960,11 @@ impl std::fmt::Debug for CachedCallee {
             Self::User(u) => f.debug_tuple("User").field(&u.def.name.name).finish(),
             Self::Builtin(b) => f.debug_tuple("Builtin").field(&b.name).finish(),
             Self::ThisMethod => f.write_str("ThisMethod"),
-            Self::ThisNonVirtualMethod { class, target, .. } => f
+            Self::NewStruct(first) => f.debug_tuple("NewStruct").field(first).finish(),
+            Self::ThisNonVirtualMethod { target, .. } => f
                 .debug_tuple("ThisNonVirtualMethod")
-                .field(class)
-                .field(&target.def.name.name)
+                .field(&target.0.1)
+                .field(&target.1.def.name.name)
                 .finish(),
         }
     }
@@ -1080,11 +1097,11 @@ pub struct MataVm {
     /// its functions (they survive `clear mata` and go with [`MataVm::drop_scope`]).
     scoped_structs: BTreeMap<String, BTreeMap<String, StoredStruct>>,
     /// Slots some pointer refers to: never freed when their frame exits.
-    pinned: HashSet<VarSlotId>,
-    frames: Vec<Frame>,
+    pinned: HashSet<VarSlotId, SlotHash>,
+    frames: Frames,
     /// Outer call stacks suspended across re-entrant `stata("mata: ...")` invocations, kept on the
     /// VM so container overwrites inside re-entrant Mata still detach outer live `MemberArg`s.
-    suspended_frames: Vec<Vec<Frame>>,
+    suspended_frames: Vec<Frames>,
     /// Number of currently attached (`!detached`) `MemberArg`s across `frames` and
     /// `suspended_frames`. Zero in the common numeric fast path (single branch skip).
     active_member_args: usize,
@@ -1101,7 +1118,7 @@ pub struct MataVm {
     live_path_ptr_by_loc: HashMap<Loc, Weak<PointerPath>>,
     /// Detached empty-path [`MataPointer::Path`] handles indexed by their detached slot (`O(1)`
     /// lookup in `free_raw_slot`).
-    live_detached_ptrs_by_slot: HashMap<VarSlotId, HashMap<u64, Weak<PointerPath>>>,
+    live_detached_ptrs_by_slot: HashMap<VarSlotId, HashMap<u64, Weak<PointerPath>>, SlotHash>,
     /// O(1) strict-ancestor-prefix index of tracked [`MataPointer::Path`] handles: maps each
     /// strict ancestor `Loc` (`prefix.path.len() < ptr_loc.path.len()`) to
     /// `{ epoch -> Weak<PointerPath> }` so unrelated writes, non-struct field writes, and
@@ -1109,7 +1126,7 @@ pub struct MataVm {
     live_path_ptrs_by_prefix: HashMap<Loc, HashMap<u64, Weak<PointerPath>>>,
     /// Root slots that currently have at least one strict-descendant entry in
     /// `live_path_ptrs_by_prefix` (O(1) `u32` fast-path filter for scalar/local slot writes).
-    live_path_ptr_roots: HashSet<VarSlotId>,
+    live_path_ptr_roots: HashSet<VarSlotId, SlotHash>,
     /// Maximum path depth among currently tracked `PathPtr`s (bounds nested struct-shell detaching).
     max_path_ptr_depth: usize,
     /// Current live target [`Loc`] for each tracked [`PointerPath`] keyed by its unique `epoch`
@@ -1176,8 +1193,10 @@ pub struct MataVm {
     /// Cached construction/destruction plans for `.ado`-scoped evaluations (`eval_scope == Some(scope)`);
     /// cleared in [`Self::invalidate_call_cache`].
     scoped_class_ctors: HashMap<Arc<str>, HashMap<String, Arc<ClassCtorPlan>>>,
-    /// Reusable frame slot/owned vectors pooled across calls.
-    frame_pool: Vec<FrameScratch>,
+    /// Frames of calls that ended, empty but for the function, for the next calls of `call_user`.
+    frame_pool: Frames,
+    /// What calls of compiled functions use again.
+    call_kits: calls::CallKits,
     /// Reusable `Vec<Arg<'static>>` buffers pooled across calls.
     arg_buf_pool: Vec<Vec<Arg<'static>>>,
     /// Reusable flat bytecode execution scratch frames pooled across calls (empty on `Clone`).
@@ -1342,6 +1361,7 @@ impl Default for MataVm {
             global_class_ctors: HashMap::default(),
             scoped_class_ctors: HashMap::default(),
             frame_pool: Vec::default(),
+            call_kits: calls::CallKits::default(),
             arg_buf_pool: Vec::default(),
             bc_scratch_pool: BcScratchPool::default(),
             scratch_pool: crate::scratch_pool::ScratchPool::default(),
@@ -1723,6 +1743,14 @@ fn could_grow_at_target(a: &MataValue, b: &MataValue, horizontal: bool) -> bool 
 /// The value that `path` leads to from `root`, if nobody else holds it or anything around it, so that
 /// what is done to it is seen there only.
 fn unshared_value<'a>(root: &'a mut MataValue, path: &[PathStep]) -> Option<&'a mut MataValue> {
+    match unshared_node(root, path)? {
+        NodeMut::Value(v) => Some(v),
+        NodeMut::Elem(_) => None,
+    }
+}
+
+/// Like [`unshared_value`], also for an element of a vector of instances.
+fn unshared_node<'a>(root: &'a mut MataValue, path: &[PathStep]) -> Option<NodeMut<'a>> {
     let mut node = NodeMut::Value(root);
     for step in path {
         node = match (node, step) {
@@ -1740,10 +1768,7 @@ fn unshared_value<'a>(root: &'a mut MataValue, path: &[PathStep]) -> Option<&'a 
             _ => return None,
         };
     }
-    match node {
-        NodeMut::Value(v) => Some(v),
-        NodeMut::Elem(_) => None,
-    }
+    Some(node)
 }
 
 /// `x = a , b` (`horizontal`) or `x = a \ b` in the buffer of `x`, if that is the one of `a` and nobody
@@ -2573,6 +2598,7 @@ impl MataVm {
             global_class_ctors: HashMap::default(),
             scoped_class_ctors: HashMap::default(),
             frame_pool: Vec::default(),
+            call_kits: self.call_kits.clone(),
             arg_buf_pool: Vec::default(),
             bc_scratch_pool: BcScratchPool::default(),
             scratch_pool: crate::scratch_pool::ScratchPool::default(),
@@ -2600,7 +2626,7 @@ impl MataVm {
             parallel_site_backoff: HashMap::default(),
         };
         if let Some(parent_frame) = self.frames.last() {
-            worker.frames.push(Frame {
+            worker.frames.push(Box::new(Frame {
                 function: Arc::clone(&parent_frame.function),
                 active_bytecode: parent_frame.active_bytecode.clone(),
                 slot_layout: LocalSlotLayout::Bytecode,
@@ -2611,7 +2637,7 @@ impl MataVm {
                 this: None,
                 nominal_types: HashMap::new(),
                 member_args: Vec::new(),
-            });
+            }));
         }
         worker
     }
@@ -3090,6 +3116,8 @@ impl MataVm {
     #[inline]
     fn invalidate_call_cache(&mut self) {
         self.outer_loops.forget_functions();
+        self.call_kits.clear();
+        self.frame_pool.clear();
         self.resolved_callees.clear();
         self.method_sites.clear();
         self.global_class_chains.clear();
@@ -3310,6 +3338,7 @@ impl MataVm {
         let mut errors = parsed.errors.into_iter().peekable();
         self.nesting += 1;
         self.view_copies.clear();
+        crate::stdlib::others_ran();
         let saved_frames = std::mem::take(&mut self.frames);
         self.suspended_frames.push(saved_frames);
         let saved_scope = std::mem::replace(&mut self.scope, opts.scope.clone());
@@ -3377,6 +3406,7 @@ impl MataVm {
     ) -> MataResult<()> {
         self.nesting += 1;
         self.view_copies.clear();
+        crate::stdlib::others_ran();
         let saved_frames = std::mem::take(&mut self.frames);
         self.suspended_frames.push(saved_frames);
         let saved_scope = std::mem::replace(&mut self.scope, opts.scope.clone());
@@ -3416,6 +3446,7 @@ impl MataVm {
         name: &str,
         args: Vec<MataValue>,
     ) -> MataResult<MataValue> {
+        crate::stdlib::others_ran();
         let args: Vec<Arg<'static>> = args.into_iter().map(Arg::Temp).collect();
         self.call_named(host, name, args)
     }
@@ -4026,7 +4057,7 @@ impl MataVm {
             self.detached_ptr_slots.push(slot);
             // The variable lives as long as `x`, also for `&((*p)[1])` with `p = &x` in another function
             let frames = self.suspended_frames.iter_mut().flatten();
-            let of_x = |f: &&mut Frame| f.member_args.iter().any(|m| m.slot == loc.slot);
+            let of_x = |f: &&mut Box<Frame>| f.member_args.iter().any(|m| m.slot == loc.slot);
             if let Some(frame) = frames.chain(&mut self.frames).find(of_x) {
                 frame.member_args.push(MemberArg {
                     slot,
@@ -4114,7 +4145,7 @@ impl MataVm {
             self.next_ptr_gc_threshold = 64;
             return;
         }
-        let mut referenced: HashSet<VarSlotId> = HashSet::new();
+        let mut referenced: HashSet<VarSlotId, SlotHash> = HashSet::default();
         referenced.extend(self.globals.values().copied());
         for members in self.global_statics.values() {
             referenced.extend(members.values().copied());
@@ -7097,16 +7128,27 @@ impl MataVm {
 
     /// Where the method call at `pc` goes, if the last one there had all in common with it.
     pub(super) fn method_site(&self, fn_id: u32, pc: usize, obj: &Loc) -> Option<MethodTarget> {
+        let node = self.loc_node(obj).ok()?;
+        let at = self.known_method_site(fn_id, pc, node.instance()?.layout())?;
+        Some(self.method_sites[fn_id as usize][at].target.clone())
+    }
+
+    /// The place of that call, on an object of this layout, among the `method_sites` of the running
+    /// function.
+    fn known_method_site(
+        &self,
+        fn_id: u32,
+        pc: usize,
+        layout: &Arc<StructLayout>,
+    ) -> Option<usize> {
         let sites = self.method_sites.get(fn_id as usize)?;
         let at = sites.binary_search_by_key(&(pc as u32), |s| s.pc).ok()?;
         let site = &sites[at];
-        let node = self.loc_node(obj).ok()?;
-        let layout = node.instance()?.layout();
         let caller = self.this_ctx().map(|c| (&c.scope, &c.class));
         let same = Arc::ptr_eq(layout, &site.layout)
             && caller == site.caller.as_ref().map(|(scope, class)| (scope, class))
             && self.active_ado_scope() == site.active_scope.as_deref();
-        same.then(|| site.target.clone())
+        same.then_some(at)
     }
 
     pub(super) fn keep_method_site(
@@ -8758,8 +8800,6 @@ impl MataVm {
                 }
             }
         }
-        let mut scratch = self.frame_pool.pop().unwrap_or_default();
-        scratch.owned.clear();
         let method_bytecode;
         let active_bytecode = if self.engine_mode != MataEngineMode::Bytecode {
             None
@@ -8783,7 +8823,6 @@ impl MataVm {
             if let Err(e) = self.check_worker_args(&args, is_changed) {
                 args.clear();
                 self.arg_buf_pool.push(args);
-                self.frame_pool.push(scratch);
                 return Err(e);
             }
         }
@@ -8793,9 +8832,19 @@ impl MataVm {
         } else {
             LocalSlotLayout::Map
         };
-        scratch.local_slots.clear();
+        let mut frame = match self.frame_pool.pop() {
+            Some(mut frame) => {
+                frame.function.clone_from(f);
+                frame
+            }
+            None => Box::new(Frame::new(f.clone())),
+        };
+        frame.active_bytecode = active_bytecode.cloned();
+        frame.slot_layout = slot_layout;
+        frame.nargs = nargs;
+        frame.this = this;
         if let Some(bf) = active_bytecode {
-            scratch.local_slots.resize(bf.num_locals as usize, None);
+            frame.local_slots.resize(bf.num_locals as usize, None);
         }
         let mut bc_scratch = if is_bytecode {
             let mut s = self.bc_scratch_pool.pop().unwrap_or_default();
@@ -8804,18 +8853,6 @@ impl MataVm {
             Some(s)
         } else {
             None
-        };
-        let mut frame = Frame {
-            function: f.clone(),
-            active_bytecode: active_bytecode.cloned(),
-            slot_layout,
-            local_slots: scratch.local_slots,
-            locals: HashMap::new(),
-            owned: scratch.owned,
-            nargs,
-            this,
-            nominal_types: HashMap::new(),
-            member_args: scratch.member_args,
         };
         let mut bind_err = None;
         // Protect a member/element method receiver (`o.b.step(...)` or `arr[2].step(...)`) as an
@@ -9087,6 +9124,20 @@ impl MataVm {
             }
         };
         let mut frame = self.frames.pop().expect("frame pushed above");
+        let kept = self.release_frame(host, &mut frame);
+        frame.local_slots.clear();
+        frame.locals.clear();
+        frame.nominal_types.clear();
+        frame.active_bytecode = None;
+        frame.this = None;
+        self.frame_pool.push(frame);
+        let value = result?;
+        kept?;
+        calls::ResultRule::of(def.return_type.as_ref()).apply(value, &def.name.name)
+    }
+
+    /// Frees what `frame` owned, whose function has ended, after the destructors of its objects.
+    fn release_frame(&mut self, host: &mut dyn MataHost, frame: &mut Frame) -> MataResult<()> {
         let has_member_args = !frame.member_args.is_empty();
         let attached = || frame.member_args.iter().filter(|m| !m.detached);
         self.active_member_args -= attached().count();
@@ -9148,25 +9199,9 @@ impl MataVm {
         }
         #[cfg(debug_assertions)]
         debug_assert_eq!(self.active_member_args, self.count_active_member_args());
-        frame.local_slots.clear();
         frame.owned.clear();
         frame.member_args.clear();
-        self.frame_pool.push(FrameScratch {
-            local_slots: frame.local_slots,
-            owned: frame.owned,
-            member_args: frame.member_args,
-        });
-        let value = result?;
-        kept?;
-        if let Some(ty) = &def.return_type {
-            if matches!(ty.eltype, Some(ElType::Void)) {
-                return Ok(MataValue::Void);
-            }
-            if matches!(ty.orgtype, Some(OrgType::Scalar)) && value.shape() != (1, 1) {
-                return Err(scalar_required(&format!("{}()", def.name.name)));
-            }
-        }
-        Ok(value)
+        kept
     }
 
     fn exec_function_body(
@@ -10250,7 +10285,9 @@ impl MataVm {
         options: ExecStataOptions,
     ) -> MataResult<i32> {
         self.view_copies.clear();
-        host.exec_stata_with_vm(cmd, options, self)
+        let done = host.exec_stata_with_vm(cmd, options, self);
+        crate::stdlib::others_ran();
+        done
     }
 
     // ----- Subscripts -------------------------------------------------------------------
@@ -12218,10 +12255,16 @@ pub(crate) mod tests {
         /// Polls answered `false` before `is_interrupted` turns `true` (`None` = never).
         pub interrupt_after: Option<usize>,
         pub polls: Cell<usize>,
+        /// Another thread can set this to interrupt.
+        pub break_key: std::sync::Arc<std::sync::atomic::AtomicBool>,
         pub stata_calls: Vec<String>,
         pub library: BTreeMap<String, String>,
         /// Threads of `try_run_in_pool` (0 = no pool).
         pub threads: usize,
+        /// Files in memory, if the host has no others.
+        pub files: Option<std::cell::RefCell<BTreeMap<PathBuf, Vec<u8>>>>,
+        /// So many bytes were given to `fs_write_bytes`.
+        pub written: Cell<usize>,
     }
 
     impl MataHost for TestHost {
@@ -12445,6 +12488,15 @@ pub(crate) mod tests {
                 self.dataset_revision += 1;
                 return Ok(0);
             }
+            // `write <file>=<text>`, with `~` for the ends of its lines.
+            if let Some((name, text)) = cmd.strip_prefix("write ").and_then(|c| c.split_once('=')) {
+                let text = text.replace('~', "\n").into_bytes();
+                match &self.files {
+                    Some(files) => drop(files.borrow_mut().insert(name.into(), text)),
+                    None => std::fs::write(name, text).unwrap(),
+                }
+                return Ok(0);
+            }
             if cmd.starts_with("replace") {
                 for x in &mut self.column {
                     *x = unary_real(*x, |v| v * 2.0);
@@ -12478,9 +12530,54 @@ pub(crate) mod tests {
             let n = self.polls.get() + 1;
             self.polls.set(n);
             self.interrupt_after.is_some_and(|after| n > after)
+                || (self.break_key).load(std::sync::atomic::Ordering::Relaxed)
         }
         fn resolve_path(&self, path: &str) -> MataResult<PathBuf> {
             Ok(PathBuf::from(path))
+        }
+        fn fs_uses_virtual(&self) -> bool {
+            self.files.is_some()
+        }
+        fn fs_is_file(&self, path: &std::path::Path) -> bool {
+            match &self.files {
+                Some(files) => files.borrow().contains_key(path),
+                None => path.is_file(),
+            }
+        }
+        fn fs_exists(&self, path: &std::path::Path) -> bool {
+            self.fs_is_file(path) || (self.files.is_none() && path.exists())
+        }
+        fn fs_read_bytes(&self, path: &std::path::Path) -> std::io::Result<Vec<u8>> {
+            let Some(files) = &self.files else {
+                return std::fs::read(path);
+            };
+            let bytes = files.borrow().get(path).cloned();
+            bytes.ok_or_else(|| std::io::ErrorKind::NotFound.into())
+        }
+        fn fs_write_bytes(
+            &self,
+            path: &std::path::Path,
+            bytes: &[u8],
+            _: bool,
+            append: bool,
+        ) -> std::io::Result<()> {
+            self.written.set(self.written.get() + bytes.len());
+            let mut files = self.files.as_ref().unwrap().borrow_mut();
+            let file = files.entry(path.to_path_buf()).or_default();
+            if !append {
+                file.clear();
+            }
+            file.extend_from_slice(bytes);
+            Ok(())
+        }
+        fn fs_remove_file(&self, path: &std::path::Path) -> std::io::Result<()> {
+            let Some(files) = &self.files else {
+                return std::fs::remove_file(path);
+            };
+            let removed = files.borrow_mut().remove(path);
+            removed
+                .map(drop)
+                .ok_or_else(|| std::io::ErrorKind::NotFound.into())
         }
         fn rng_uniform(&mut self) -> f64 {
             0.25
@@ -13919,7 +14016,7 @@ r2 = OomBox2()
                 bytecode: None,
                 native_method: None,
             });
-            vm.frames.push(Frame {
+            vm.frames.push(Box::new(Frame {
                 function: uf,
                 active_bytecode: None,
                 slot_layout: LocalSlotLayout::Map,
@@ -13934,7 +14031,7 @@ r2 = OomBox2()
                     loc,
                     detached: false,
                 }],
-            });
+            }));
             vm.active_member_args += 1;
             let place = Place {
                 loc: Loc::slot(a2_slot),

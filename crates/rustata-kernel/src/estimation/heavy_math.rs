@@ -139,21 +139,6 @@ pub(crate) fn digamma_diff(y: f64, m: f64) -> f64 {
     digamma(y + m) - digamma(m)
 }
 
-/// [`digamma_diff`] for each of the `m`.
-#[inline]
-pub(crate) fn digamma_diffs<const L: usize>(y: f64, m: &[f64; L]) -> [f64; L] {
-    if y > 0.0 && y.fract() == 0.0 && y <= 64.0 {
-        let mut sums = [0.0; L];
-        for j in 0..y as usize {
-            for (sum, m) in sums.iter_mut().zip(m) {
-                *sum += 1.0 / (m + j as f64);
-            }
-        }
-        return sums;
-    }
-    m.map(|m| digamma_diff(y, m))
-}
-
 /// Accurate `trigamma(y + m) - trigamma(m)` (always negative for `y > 0`), stable for large `m`.
 #[must_use]
 pub(crate) fn trigamma_diff(y: f64, m: f64) -> f64 {
@@ -248,107 +233,6 @@ pub(crate) fn ln_reg_gamma_p(a: f64, x: f64) -> f64 {
             }
         }
         let ln_q = ln_pref + h.abs().ln();
-        if ln_q < -700.0 {
-            0.0
-        } else if ln_q < -40.0 {
-            -ln_q.exp()
-        } else {
-            let q = ln_q.exp().min(1.0 - 1e-16);
-            (-q).ln_1p()
-        }
-    }
-}
-
-/// Modified Lentz continued fraction factor `F(x, a, b)` in
-/// `I_x(a, b) = (x^a (1 - x)^b / (a B(a, b))) * F(x, a, b)` for `x < (a + 1) / (a + b + 2)`.
-#[must_use]
-fn beta_cf(x: f64, a: f64, b: f64) -> f64 {
-    const TINY: f64 = 1e-300;
-    let qab = a + b;
-    let qap = a + 1.0;
-    let qam = a - 1.0;
-    let mut c = 1.0;
-    let mut d = 1.0 - qab * x / qap;
-    if d.abs() < TINY {
-        d = TINY;
-    }
-    d = 1.0 / d;
-    let mut h = d;
-    for m in 1..=200_000usize {
-        let mf = m as f64;
-        let m2 = 2.0 * mf;
-        // Even step
-        let aa = mf * (b - mf) * x / ((qam + m2) * (a + m2));
-        d = 1.0 + aa * d;
-        if d.abs() < TINY {
-            d = TINY;
-        }
-        c = 1.0 + aa / c;
-        if c.abs() < TINY {
-            c = TINY;
-        }
-        d = 1.0 / d;
-        h *= d * c;
-        // Odd step
-        let aa = -(a + mf) * (qab + mf) * x / ((a + m2) * (qap + m2));
-        d = 1.0 + aa * d;
-        if d.abs() < TINY {
-            d = TINY;
-        }
-        c = 1.0 + aa / c;
-        if c.abs() < TINY {
-            c = TINY;
-        }
-        d = 1.0 / d;
-        let del = d * c;
-        h *= del;
-        if (del - 1.0).abs() <= 1e-15 {
-            break;
-        }
-    }
-    h
-}
-
-/// Log of the regularized incomplete beta function `ln I_x(a, b)` for `x in [0, 1]`, `a > 0, b > 0`.
-///
-/// Exact in log-space across extreme parameter regimes (e.g. `a = 100_002, b = 1, x = 0.99999`),
-/// with analytic fast paths for `a == 1` and `b == 1`.
-#[must_use]
-pub(crate) fn ln_reg_beta_i(x: f64, a: f64, b: f64) -> f64 {
-    if !(a > 0.0 && b > 0.0 && a.is_finite() && b.is_finite() && (0.0..=1.0).contains(&x)) {
-        return f64::NAN;
-    }
-    if x == 0.0 {
-        return f64::NEG_INFINITY;
-    }
-    if x == 1.0 {
-        return 0.0;
-    }
-    // Exact fast paths for b == 1 (I_x(a, 1) = x^a) and a == 1 (I_x(1, b) = 1 - (1-x)^b)
-    if (b - 1.0).abs() == 0.0 {
-        return a * x.ln();
-    }
-    if (a - 1.0).abs() == 0.0 {
-        let lp0 = b * (-x).ln_1p();
-        if lp0 < -700.0 {
-            return 0.0;
-        }
-        if lp0 < -40.0 {
-            return -lp0.exp();
-        }
-        let neg = -lp0;
-        if neg < 1e-12 {
-            return neg.ln() - 0.5 * neg;
-        }
-        return (-lp0.exp_m1()).ln();
-    }
-    let ln_front = a * x.ln() + b * (-x).ln_1p() - ln_beta(a, b);
-    if x < (a + 1.0) / (a + b + 2.0) {
-        let cf = beta_cf(x, a, b);
-        (ln_front - a.ln() + cf.abs().ln()).min(0.0)
-    } else {
-        let cf = beta_cf(1.0 - x, b, a);
-        let ln_q = ln_front - b.ln() + cf.abs().ln();
         if ln_q < -700.0 {
             0.0
         } else if ln_q < -40.0 {
@@ -1652,11 +1536,6 @@ pub(crate) fn invert_opg_psd(
     (v, rank)
 }
 
-/// How far [`neg_hessian_from_grad`] moves a parameter to both sides.
-pub(crate) fn hessian_step(b: f64) -> f64 {
-    1e-6 * b.abs().max(1.0)
-}
-
 /// Compute the symmetric negative Hessian `-H` from an analytic gradient callback using
 /// centered finite differences `-(g(b + h e_j) - g(b - h e_j)) / (2 h)`.
 #[must_use]
@@ -1666,7 +1545,7 @@ pub(crate) fn neg_hessian_from_grad(b: &[f64], grad_fn: impl Fn(&[f64]) -> Vec<f
     let mut bp = b.to_vec();
     let mut bm = b.to_vec();
     for j in 0..p {
-        let h = hessian_step(b[j]);
+        let h = 1e-6 * b[j].abs().max(1.0);
         bp[j] = b[j] + h;
         bm[j] = b[j] - h;
         let gp = grad_fn(&bp);
@@ -3555,7 +3434,7 @@ mod tests {
     }
 
     #[test]
-    fn regularized_gamma_and_beta_stay_exact_in_extreme_tails() {
+    fn regularized_gamma_stays_exact_in_extreme_tails() {
         // P(1, x) = 1 - exp(-x)
         for x in [1e-8_f64, 0.5, 5.0, 50.0, 1000.0] {
             let got = ln_reg_gamma_p(1.0, x);
@@ -3568,20 +3447,6 @@ mod tests {
         // Large Poisson near truncation: mu=1000, a=1000 => P(1000, 1000) ~ 0.504205
         let lg1000 = ln_reg_gamma_p(1000.0, 1000.0);
         assert!(lg1000.is_finite() && lg1000 < -0.6 && lg1000 > -0.75);
-        // Geometric NB2: mu = 100000, r = 1, p = 100000/100001, c = 100001
-        // E[Y | Y > c] = mu * I_p(c, r+1) / I_p(c+1, r) = 200002.0 exactly
-        let mu = 100_000.0_f64;
-        let r = 1.0_f64;
-        let p = mu / (mu + r);
-        let c = 100_001.0_f64;
-        let cm = mu * (ln_reg_beta_i(p, c, r + 1.0) - ln_reg_beta_i(p, c + 1.0, r)).exp();
-        assert!((cm - 200_002.0).abs() < 1e-6, "cm={cm}");
-        // Upper tail NB2: mu = 1, r = 1, p = 0.5, c = 55 => ln P(Y > 55) = 56 * ln(0.5)
-        let ls55 = ln_reg_beta_i(0.5, 56.0, 1.0);
-        assert!((ls55 - 56.0 * 0.5_f64.ln()).abs() < 1e-12);
-        // General non-integer r = 2.3, p = 0.7, c = 10: compare with I_{1-p}(r, c+1) = 1 - I_p(c+1, r)
-        let sum = ln_reg_beta_i(0.7, 11.0, 2.3).exp() + ln_reg_beta_i(0.3, 2.3, 11.0).exp();
-        assert!((sum - 1.0).abs() < 1e-13, "sum={sum}");
     }
 
     #[test]

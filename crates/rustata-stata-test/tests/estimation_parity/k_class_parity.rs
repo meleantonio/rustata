@@ -59,6 +59,13 @@ fn k_class_with_absorbed_effects() {
     same_numbers("absorbed", ABSORBED);
 }
 
+/// Regressors next to the absorbed effects that almost equal an instrument, or that differ from one
+/// by the effects only.
+#[test]
+fn k_class_regressors_close_to_an_instrument() {
+    same_numbers("close_regressors", CLOSE);
+}
+
 /// Residuals, predictions and tests use the estimate, not the 2SLS fit before it.
 #[test]
 fn k_class_results_in_later_commands() {
@@ -188,6 +195,18 @@ see ivreghdfe y w (x x2 = z1 z2 z3 z4) [fw=fw], absorb(h) liml cluster(g)
 see ivreghdfe y w (x = z1 z2 z3), noabsorb liml
 gen double dup = 2*w
 see ivreghdfe y w dup (x = z1 z2 z3), absorb(h) liml
+";
+
+const CLOSE: &str = "
+foreach size in 1e-6 1e-8 {
+    replace x2 = z4 + `size'*mod(_n*7, 4)
+    foreach option in \"liml\" \"fuller(1) robust\" \"kclass(.5) cluster(g)\" {
+        ivreghdfe y w (x x2 = z1 z2 z3 z4), absorb(h) `option'
+        file write seen %9.6g (e(lambda)) %10.6g (e(j)) %10.6g (_b[x]) %10.6g (_se[x]) _n
+    }
+}
+replace x2 = z4 + h
+see ivreghdfe y w (x x2 = z1 z2 z3 z4), absorb(h) liml
 ";
 
 const LATER: &str = "

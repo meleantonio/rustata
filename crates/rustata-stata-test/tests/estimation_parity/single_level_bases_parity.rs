@@ -186,6 +186,19 @@ fn single_levels_in_other_commands() {
     compare("single_levels_locked", &["2 g"], &[command], &["2.g 3.g x"]);
 }
 
+/// A fit that `stepwise` has made has no base of `fvset`. The same words outside of it have one.
+#[test]
+fn fits_after_those_of_stepwise() {
+    let commands = [
+        "stepwise, pr(.9999): regress y (@)",
+        "quietly regress y @",
+        "stepwise, pr(.9999): logit d (@)",
+        "quietly logit d @",
+    ];
+    let lists = ["3.g x", "1.g 3.g x"];
+    compare("single_levels_after_stepwise", &["2 g"], &commands, &lists);
+}
+
 /// A level swallows a base of its own variable (`2.g#ib3.g`, `ib(last).(2.g)`). For Stata the list
 /// names that base all the same: `fvset base` changes nothing, and another base is r(198).
 #[test]

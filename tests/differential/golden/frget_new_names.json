@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "case_id": "frget_new_names",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": null,
+    "stdout": "a = y, from(u): 0 k=1 stale=.\n  new <a> old <y> out <> there <>\n  a float size: . 10 20 30 40 50 .\na=y b= k2 c =yy, from(u): 0 k=3 stale=.\n  new <a b c> old <y k2 yy> out <> there <>\n  a float size: . 10 20 30 40 50 .\n  b float : . 1 0 1 0 1 .\n  c double : . .3333333333333333 .6666666666666666 1 1.333333333333333 1.666666666666667 .\na = id b = _hidden, from(u): 0 k=2 stale=.\n  new <a b> old <id _hidden> out <> there <>\n  a float : . 2 3 4 5 6 .\n  b float : . 1 2 3 4 5 .\n_a = own, from(u): 0 k=1 stale=.\n  new <_a> old <own> out <> there <>\n  _a float : . -1 -2 -3 -4 -5 .\na = nam, from(u): 0 k=1 stale=.\n  new <a> old <name> out <> there <>\n  a str4 :  n1 n2 n3 n4 n5 \na = nosuch, from(u): 111 k=. stale=.\n  new <> old <> out <> there <>\na = y b = nosuch, from(u): 111 k=. stale=.\n  new <> old <> out <> there <>\na = yy*, from(u): 198 k=. stale=.\n  new <> old <> out <> there <>\na = y yy, from(u): 198 k=. stale=.\n  new <> old <> out <> there <>\nyy a = y, from(u): 198 k=. stale=.\n  new <> old <> out <> there <>\na == y, from(u): 198 k=. stale=.\n  new <> old <> out <> there <>\n1a = y, from(u): 198 k=. stale=.\n  new <> old <> out <> there <>\na = y, from(u) prefix(u_): 198 k=. stale=.\n  new <> old <> out <> there <>\na = y, from(u) exclude(y): 198 k=. stale=.\n  new <> old <> out <> there <>\n",
+    "output_files": {},
+    "completed": true
+  }
+}

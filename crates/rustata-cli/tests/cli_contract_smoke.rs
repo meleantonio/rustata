@@ -315,9 +315,9 @@ fn corrupt_transcript_fails_closed_and_session_script_replays_programs_and_parti
     let hist_json: Value = serde_json::from_slice(&hist.stdout).unwrap();
     assert_eq!(hist_json["payload"]["entries"].as_array().unwrap().len(), 1);
 
-    // 3. validate catches unterminated string and bare prefix inside a program.
+    // 3. validate catches an unterminated string, and an open parenthesis inside a program.
     let bad_str_do = empty_cwd.path().join("bad_str.do");
-    fs::write(&bad_str_do, "display \"unterminated\n").unwrap();
+    fs::write(&bad_str_do, "local a \"unterminated\n").unwrap();
     let val_bad_str = Command::new(cli_bin())
         .args(["validate", bad_str_do.to_str().unwrap()])
         .output()
@@ -325,7 +325,11 @@ fn corrupt_transcript_fails_closed_and_session_script_replays_programs_and_parti
     assert!(!val_bad_str.status.success());
 
     let bad_prog_do = empty_cwd.path().join("bad_prog.do");
-    fs::write(&bad_prog_do, "program define f\n    quietly\nend\n").unwrap();
+    fs::write(
+        &bad_prog_do,
+        "program define f\n    summarize x, detail(\nend\n",
+    )
+    .unwrap();
     let val_bad_prog = Command::new(cli_bin())
         .args(["validate", bad_prog_do.to_str().unwrap()])
         .output()

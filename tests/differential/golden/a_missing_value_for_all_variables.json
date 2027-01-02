@@ -1,0 +1,200 @@
+{
+  "schema_version": 1,
+  "case_id": "a_missing_value_for_all_variables",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 41,
+      "variables": [
+        {
+          "name": "line",
+          "storage_type": {
+            "kind": "str",
+            "width": 100
+          },
+          "label": null,
+          "display_format": "%100s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "st_dropvar .: 0 0 0 0   "
+            },
+            {
+              "kind": "str",
+              "value": "st_dropvar ((.)): 0 0 0 0   "
+            },
+            {
+              "kind": "str",
+              "value": "st_dropvar .a: 0 0 0 0   "
+            },
+            {
+              "kind": "str",
+              "value": "st_dropvar .z: 0 0 0 0   "
+            },
+            {
+              "kind": "str",
+              "value": "st_dropvar J(1, 1, .): 0 0 0 0   "
+            },
+            {
+              "kind": "str",
+              "value": "st_dropvar (1, .): 3300 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_dropvar (., .): 3300 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_dropvar (., 1): 3300 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_dropvar 9: 3300 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_dropvar 0: 3300 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_dropvar 1: 0 2 5 1  some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_dropvar (1, 3): 0 1 5 1  some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_dropvar J(1, 0, .): 0 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_dropvar @x@: 0 2 5 1  some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_dropvar @.@: 3300 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_dropvar @_all@: 3300 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_dropvar @*@: 3300 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_dropvar (@x@, @nosuch@): 3300 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_dropvar nothing: 0 0 0 0   "
+            },
+            {
+              "kind": "str",
+              "value": "st_dropvar rows: 0 0 0 0   "
+            },
+            {
+              "kind": "str",
+              "value": "st_keepvar .: 0 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_keepvar ((.)): 0 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_keepvar .a: 0 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_keepvar .z: 0 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_keepvar J(1, 1, .): 0 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_keepvar (1, .): 3300 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_keepvar (., .): 3300 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_keepvar (., 1): 3300 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_keepvar 9: 3300 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_keepvar 0: 3300 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_keepvar 1: 0 1 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_keepvar (1, 3): 0 2 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_keepvar J(1, 0, .): 0 0 0 0   "
+            },
+            {
+              "kind": "str",
+              "value": "st_keepvar @x@: 0 1 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_keepvar @.@: 3300 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_keepvar @_all@: 3300 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_keepvar @*@: 3300 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_keepvar (@x@, @nosuch@): 3300 3 5 1 x some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "st_keepvar nothing: 0 0 0 0   "
+            },
+            {
+              "kind": "str",
+              "value": "st_keepvar rows: 0 0 4 1  some data kept"
+            },
+            {
+              "kind": "str",
+              "value": "start_again 1 3 1"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": ". mata: void start_again() { st_dropvar(.) ; st_addobs(3) ; (void) st_addvar(\"double\", \"new\") ; }\n",
+    "output_files": {},
+    "completed": true
+  }
+}

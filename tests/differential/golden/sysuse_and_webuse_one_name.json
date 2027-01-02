@@ -1,0 +1,429 @@
+{
+  "schema_version": 1,
+  "case_id": "sysuse_and_webuse_one_name",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {
+      "scalar(data0)": {
+        "kind": "string",
+        "value": "3 2 zzown.dta 1"
+      },
+      "scalar(data1)": {
+        "kind": "string",
+        "value": "3 3 zzown.dta 1"
+      },
+      "scalar(data10)": {
+        "kind": "string",
+        "value": "3 1 ./zzown.dta 0"
+      },
+      "scalar(data11)": {
+        "kind": "string",
+        "value": "3 1 ./zzown.dta 0"
+      },
+      "scalar(data12)": {
+        "kind": "string",
+        "value": "3 1 ./zzown.dta 0"
+      },
+      "scalar(data13)": {
+        "kind": "string",
+        "value": "3 2 ./zzown.dta 1"
+      },
+      "scalar(data14)": {
+        "kind": "string",
+        "value": "3 3 ./zzown.dta 1"
+      },
+      "scalar(data15)": {
+        "kind": "string",
+        "value": "3 4 ./zzown.dta 1"
+      },
+      "scalar(data16)": {
+        "kind": "string",
+        "value": "3 5 ./zzown.dta 1"
+      },
+      "scalar(data17)": {
+        "kind": "string",
+        "value": "3 6 ./zzown.dta 1"
+      },
+      "scalar(data18)": {
+        "kind": "string",
+        "value": "3 7 ./zzown.dta 1"
+      },
+      "scalar(data19)": {
+        "kind": "string",
+        "value": "3 8 ./zzown.dta 1"
+      },
+      "scalar(data2)": {
+        "kind": "string",
+        "value": "3 4 zzown.dta 1"
+      },
+      "scalar(data20)": {
+        "kind": "string",
+        "value": "3 9 ./zzown.dta 1"
+      },
+      "scalar(data21)": {
+        "kind": "string",
+        "value": "3 10 ./zzown.dta 1"
+      },
+      "scalar(data22)": {
+        "kind": "string",
+        "value": "3 11 ./zzown.dta 1"
+      },
+      "scalar(data23)": {
+        "kind": "string",
+        "value": "3 12 ./zzown.dta 1"
+      },
+      "scalar(data24)": {
+        "kind": "string",
+        "value": "3 13 ./zzown.dta 1"
+      },
+      "scalar(data25)": {
+        "kind": "string",
+        "value": "3 14 ./zzown.dta 1"
+      },
+      "scalar(data26)": {
+        "kind": "string",
+        "value": "3 15 ./zzown.dta 1"
+      },
+      "scalar(data27)": {
+        "kind": "string",
+        "value": "3 16 ./zzown.dta 1"
+      },
+      "scalar(data28)": {
+        "kind": "string",
+        "value": "3 17 ./zzown.dta 1"
+      },
+      "scalar(data29)": {
+        "kind": "string",
+        "value": "3 18 ./zzown.dta 1"
+      },
+      "scalar(data3)": {
+        "kind": "string",
+        "value": "3 5 zzown.dta 1"
+      },
+      "scalar(data30)": {
+        "kind": "string",
+        "value": "3 19 ./zzown.dta 1"
+      },
+      "scalar(data4)": {
+        "kind": "string",
+        "value": "3 6 zzown.dta 1"
+      },
+      "scalar(data5)": {
+        "kind": "string",
+        "value": "3 7 zzown.dta 1"
+      },
+      "scalar(data6)": {
+        "kind": "string",
+        "value": "3 8 zzown.dta 1"
+      },
+      "scalar(data7)": {
+        "kind": "string",
+        "value": "3 9 zzown.dta 1"
+      },
+      "scalar(data8)": {
+        "kind": "string",
+        "value": "3 10 zzown.dta 1"
+      },
+      "scalar(data9)": {
+        "kind": "string",
+        "value": "3 11 zzown.dta 1"
+      },
+      "scalar(left0)": {
+        "kind": "string",
+        "value": "8   "
+      },
+      "scalar(left1)": {
+        "kind": "string",
+        "value": "8   "
+      },
+      "scalar(left10)": {
+        "kind": "string",
+        "value": "0 fn ./zzown.dta "
+      },
+      "scalar(left11)": {
+        "kind": "string",
+        "value": "0 fn ./zzown.dta "
+      },
+      "scalar(left12)": {
+        "kind": "string",
+        "value": "0 fn ./zzown.dta "
+      },
+      "scalar(left13)": {
+        "kind": "string",
+        "value": "8   "
+      },
+      "scalar(left14)": {
+        "kind": "string",
+        "value": "0 prefix  http://www.example.invalid/a/"
+      },
+      "scalar(left15)": {
+        "kind": "string",
+        "value": "0 prefix  http://www.example.invalid/a/"
+      },
+      "scalar(left16)": {
+        "kind": "string",
+        "value": "0 prefix  http://127.0.0.1:1/b c"
+      },
+      "scalar(left17)": {
+        "kind": "string",
+        "value": "8   "
+      },
+      "scalar(left18)": {
+        "kind": "string",
+        "value": "8   "
+      },
+      "scalar(left19)": {
+        "kind": "string",
+        "value": "0   "
+      },
+      "scalar(left2)": {
+        "kind": "string",
+        "value": "8   "
+      },
+      "scalar(left20)": {
+        "kind": "string",
+        "value": "0 prefix  http://127.0.0.1:1/b c"
+      },
+      "scalar(left21)": {
+        "kind": "string",
+        "value": "0   "
+      },
+      "scalar(left22)": {
+        "kind": "string",
+        "value": "8   "
+      },
+      "scalar(left23)": {
+        "kind": "string",
+        "value": "8   "
+      },
+      "scalar(left24)": {
+        "kind": "string",
+        "value": "8   "
+      },
+      "scalar(left25)": {
+        "kind": "string",
+        "value": "8   "
+      },
+      "scalar(left26)": {
+        "kind": "string",
+        "value": "8   "
+      },
+      "scalar(left27)": {
+        "kind": "string",
+        "value": "8   "
+      },
+      "scalar(left28)": {
+        "kind": "string",
+        "value": "8   "
+      },
+      "scalar(left29)": {
+        "kind": "string",
+        "value": "8   "
+      },
+      "scalar(left3)": {
+        "kind": "string",
+        "value": "8   "
+      },
+      "scalar(left30)": {
+        "kind": "string",
+        "value": "8   "
+      },
+      "scalar(left4)": {
+        "kind": "string",
+        "value": "8   "
+      },
+      "scalar(left5)": {
+        "kind": "string",
+        "value": "8   "
+      },
+      "scalar(left6)": {
+        "kind": "string",
+        "value": "0   "
+      },
+      "scalar(left7)": {
+        "kind": "string",
+        "value": "8   "
+      },
+      "scalar(left8)": {
+        "kind": "string",
+        "value": "0 fn ./zzown.dta "
+      },
+      "scalar(left9)": {
+        "kind": "string",
+        "value": "8   "
+      },
+      "scalar(rc0)": {
+        "kind": "float",
+        "value": 198.0
+      },
+      "scalar(rc1)": {
+        "kind": "float",
+        "value": 198.0
+      },
+      "scalar(rc10)": {
+        "kind": "float",
+        "value": 0.0
+      },
+      "scalar(rc11)": {
+        "kind": "float",
+        "value": 0.0
+      },
+      "scalar(rc12)": {
+        "kind": "float",
+        "value": 0.0
+      },
+      "scalar(rc13)": {
+        "kind": "float",
+        "value": 101.0
+      },
+      "scalar(rc14)": {
+        "kind": "float",
+        "value": 0.0
+      },
+      "scalar(rc15)": {
+        "kind": "float",
+        "value": 0.0
+      },
+      "scalar(rc16)": {
+        "kind": "float",
+        "value": 0.0
+      },
+      "scalar(rc17)": {
+        "kind": "float",
+        "value": 198.0
+      },
+      "scalar(rc18)": {
+        "kind": "float",
+        "value": 198.0
+      },
+      "scalar(rc19)": {
+        "kind": "float",
+        "value": 101.0
+      },
+      "scalar(rc2)": {
+        "kind": "float",
+        "value": 101.0
+      },
+      "scalar(rc20)": {
+        "kind": "float",
+        "value": 0.0
+      },
+      "scalar(rc21)": {
+        "kind": "float",
+        "value": 198.0
+      },
+      "scalar(rc22)": {
+        "kind": "float",
+        "value": 198.0
+      },
+      "scalar(rc23)": {
+        "kind": "float",
+        "value": 198.0
+      },
+      "scalar(rc24)": {
+        "kind": "float",
+        "value": 198.0
+      },
+      "scalar(rc25)": {
+        "kind": "float",
+        "value": 101.0
+      },
+      "scalar(rc26)": {
+        "kind": "float",
+        "value": 198.0
+      },
+      "scalar(rc27)": {
+        "kind": "float",
+        "value": 198.0
+      },
+      "scalar(rc28)": {
+        "kind": "float",
+        "value": 4.0
+      },
+      "scalar(rc29)": {
+        "kind": "float",
+        "value": 199.0
+      },
+      "scalar(rc3)": {
+        "kind": "float",
+        "value": 101.0
+      },
+      "scalar(rc30)": {
+        "kind": "float",
+        "value": 633.0
+      },
+      "scalar(rc4)": {
+        "kind": "float",
+        "value": 101.0
+      },
+      "scalar(rc5)": {
+        "kind": "float",
+        "value": 101.0
+      },
+      "scalar(rc6)": {
+        "kind": "float",
+        "value": 601.0
+      },
+      "scalar(rc7)": {
+        "kind": "float",
+        "value": 198.0
+      },
+      "scalar(rc8)": {
+        "kind": "float",
+        "value": 4.0
+      },
+      "scalar(rc9)": {
+        "kind": "float",
+        "value": 198.0
+      }
+    },
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 3,
+      "variables": [
+        {
+          "name": "x",
+          "storage_type": {
+            "kind": "float"
+          },
+          "label": null,
+          "display_format": "%9.0g",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 19.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 20.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 21.0
+              }
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 3.\n",
+    "output_files": {},
+    "completed": true
+  }
+}

@@ -854,7 +854,7 @@ pub fn exec_rolling(
                         out_values.push(Some(vals));
                     }
                 }
-                Err(err) if err.is_interrupted() => {
+                Err(err) if err.ends_repetitions() => {
                     return Err(err);
                 }
                 Err(_) => {

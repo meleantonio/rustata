@@ -905,7 +905,7 @@ impl PackedDouble {
 
     /// [`StataNum::to_packed_float`] of this value. No branch depends on the value, so that a
     /// loop over many of them can use vector instructions.
-    #[inline]
+    #[inline(always)]
     #[must_use]
     pub fn to_packed_float(self) -> PackedFloat {
         // `.a` is 1.0002... times 2^1023 as a `double`, and as many times 2^127 as a `float`.
@@ -929,37 +929,63 @@ impl PackedDouble {
         })
     }
 
+    /// Whether this is a missing value, and if so, how many of them lie before it: 0 for `.`.
+    #[inline(always)]
+    fn letter(self) -> (bool, u64) {
+        let above = self.0.to_bits().wrapping_sub(DOUBLE_MISSING_BASE_BITS);
+        let is_missing = (above & (DOUBLE_MISSING_STEP_BITS - 1) == 0)
+            & (above <= DOUBLE_MISSING_MAX_BITS - DOUBLE_MISSING_BASE_BITS);
+        (
+            is_missing,
+            above >> DOUBLE_MISSING_STEP_BITS.trailing_zeros(),
+        )
+    }
+
+    /// Whether this is a missing value or a whole number between `least` and `most`.
+    #[inline(always)]
+    pub(crate) fn is_whole_within(self, least: f64, most: f64) -> bool {
+        let x = self.0;
+        ((x.trunc() == x) & (x >= least) & (x <= most)) | self.letter().0
+    }
+
+    /// The cell of a type for whole numbers from `least` to `most`, where `.` is `dot`. As with
+    /// [`Self::to_packed_float`], no branch depends on the value.
+    #[inline(always)]
+    fn to_whole_cell(self, (least, most): (f64, f64), dot: i64) -> i64 {
+        // The lowest bits of this sum are those of the whole number.
+        const LOWEST_BITS: f64 = 6_755_399_441_055_744.0;
+        let is_number = (self.0 > least - 1.0) & (self.0 < most + 1.0);
+        let number = (self.0.trunc() + LOWEST_BITS).to_bits() as i64;
+        let (is_missing, letter) = self.letter();
+        let missing = dot + if is_missing { letter as i64 } else { 0 };
+        if is_number { number } else { missing }
+    }
+
     /// [`StataNum::to_packed_long`] of this value.
-    #[inline]
+    #[inline(always)]
     #[must_use]
     pub fn to_packed_long(self) -> PackedLong {
-        if self.0 > f64::from(MIN_STATA_LONG) - 1.0 && self.0 < f64::from(MAX_STATA_LONG) + 1.0 {
-            PackedLong::finite(self.0 as i32)
-        } else {
-            self.to_stata_num().to_packed_long()
-        }
+        let limits = (f64::from(MIN_STATA_LONG), f64::from(MAX_STATA_LONG));
+        let cell = self.to_whole_cell(limits, i64::from(LONG_MISSING_BASE));
+        PackedLong::from_raw(cell as i32)
     }
 
     /// [`StataNum::to_packed_int`] of this value.
-    #[inline]
+    #[inline(always)]
     #[must_use]
     pub fn to_packed_int(self) -> PackedInt {
-        if self.0 > f64::from(MIN_STATA_INT) - 1.0 && self.0 < f64::from(MAX_STATA_INT) + 1.0 {
-            PackedInt::finite(self.0 as i16)
-        } else {
-            self.to_stata_num().to_packed_int()
-        }
+        let limits = (f64::from(MIN_STATA_INT), f64::from(MAX_STATA_INT));
+        let cell = self.to_whole_cell(limits, i64::from(INT_MISSING_BASE));
+        PackedInt::from_raw(cell as i16)
     }
 
     /// [`StataNum::to_packed_byte`] of this value.
-    #[inline]
+    #[inline(always)]
     #[must_use]
     pub fn to_packed_byte(self) -> PackedByte {
-        if self.0 > f64::from(MIN_STATA_BYTE) - 1.0 && self.0 < f64::from(MAX_STATA_BYTE) + 1.0 {
-            PackedByte::finite(self.0 as i8)
-        } else {
-            self.to_stata_num().to_packed_byte()
-        }
+        let limits = (f64::from(MIN_STATA_BYTE), f64::from(MAX_STATA_BYTE));
+        let cell = self.to_whole_cell(limits, i64::from(BYTE_MISSING_BASE));
+        PackedByte::from_raw(cell as i8)
     }
 
     #[inline]
@@ -1379,6 +1405,14 @@ impl<P: PackedNum> PackedCol<P> {
     #[must_use]
     pub fn as_slice(&self) -> &[P] {
         &self.data
+    }
+
+    /// The bits of all cells, as they lie in memory.
+    pub(crate) fn as_raw_bytes(&self) -> &[u8] {
+        let cells = self.data.as_slice();
+        // SAFETY: `PackedNum` is only implemented by types that are `#[repr(transparent)]` over a
+        // number, which has no padding; any address will do for bytes.
+        unsafe { std::slice::from_raw_parts(cells.as_ptr().cast::<u8>(), size_of_val(cells)) }
     }
 
     /// Borrow the underlying slice mutably, invalidating any cached missingness hint.

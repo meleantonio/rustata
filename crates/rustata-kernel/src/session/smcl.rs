@@ -546,7 +546,7 @@ fn number(digits: &str, most: usize) -> Option<usize> {
 }
 
 /// The character `{c name}` prints.
-fn character(name: &str) -> Option<char> {
+pub(crate) fn character(name: &str) -> Option<char> {
     let mut table = CHARACTERS.split_whitespace();
     while let (Some(key), Some(shown)) = (table.next(), table.next()) {
         if key == name {

@@ -24,6 +24,7 @@ use crate::value::{
     ViewKind, check_virtual_alloc, f64_to_count_usize,
 };
 
+use super::calls::CallKit;
 use super::{
     Arg, CachedCallee, ExprOrLoc, Loc, MataVm, Node, NodeMut, NominalKind, PathStep, Place,
     RC_POINTER_REQUIRED, RC_VECTOR_REQUIRED, ThisCtx, colon_shape, cond_value, conformability,
@@ -96,6 +97,8 @@ enum BcCallFrame {
         target: Arc<super::UserFunction>,
         tmp_recv_slot: Option<VarSlotId>,
     },
+    /// A function or method that gets its arguments straight into its registers.
+    Kit(Box<CallKit>),
 }
 
 const MAX_DIM_IDX_POOL_LEN: usize = 2;
@@ -251,7 +254,7 @@ pub(crate) struct BcExecScratch {
     pub(crate) local_birth: Vec<u32>,
     pub(crate) owned_births: Vec<(u32, VarSlotId)>,
     dim_stack: Vec<(DimSel, usize)>,
-    dim_idx_pool: Vec<Vec<usize>>,
+    pub(super) dim_idx_pool: Vec<Vec<usize>>,
     shape_stack: Vec<(usize, usize)>,
     eol_stack: Vec<BcEol>,
     place_stack: Vec<BcPlace>,
@@ -336,6 +339,28 @@ impl SmallMatrix {
 }
 
 impl BcExecScratch {
+    /// Empty registers for `bf`.
+    pub(super) fn for_calls_of(bf: &BytecodeFunc) -> Self {
+        let mut scratch = Self::default();
+        scratch.make_room(bf);
+        scratch
+    }
+
+    fn make_room(&mut self, bf: &BytecodeFunc) {
+        let (num_locals, num_regs) = (bf.num_locals as usize, bf.num_regs as usize);
+        self.local_birth.clear();
+        self.local_birth.extend(1..=u32::from(bf.num_params));
+        self.local_birth.resize(num_locals, 0);
+        if self.regs.len() < num_regs {
+            self.regs.resize_with(num_regs, || BcReg::Uninit);
+        }
+    }
+
+    /// The instructions go on with what the next argument of `kit` needs.
+    pub(super) fn wait_with(&mut self, kit: Box<CallKit>) {
+        self.call_stack.push(BcCallFrame::Kit(kit));
+    }
+
     #[inline]
     fn take_literal(&mut self, reg: u16) -> Option<SmallMatrix> {
         self.literals.pop_if(|l| l.reg == reg)
@@ -549,37 +574,42 @@ impl MataVm {
         bf: &BytecodeFunc,
         mut scratch: Box<BcExecScratch>,
     ) -> MataResult<MataValue> {
-        let num_locals = bf.num_locals as usize;
-        let num_regs = bf.num_regs as usize;
         // Ensure scratch buffers match this function's register & local count.
         // Preserve `scratch.owned_births` populated during `call_user` parameter binding!
-        scratch.local_birth.clear();
-        scratch.local_birth.resize(num_locals, 0);
-        scratch.dim_stack.clear();
-        scratch.shape_stack.clear();
-        scratch.eol_stack.clear();
-        scratch.place_stack.clear();
-        scratch.stage_args.clear();
-        scratch.call_stack.clear();
-        scratch.literals.clear();
-        scratch.waiting_join = None;
-        let mut next_birth: u32 = 1;
-        for r in 0..(bf.num_params as usize) {
-            scratch.local_birth[r] = next_birth;
-            next_birth = next_birth.saturating_add(1);
+        scratch.make_room(bf);
+        let res = self.bc_run(host, fn_id, bf, &mut scratch);
+        scratch.regs.clear();
+        if self.bc_scratch_pool.len() < 16 {
+            self.bc_scratch_pool.push(scratch);
         }
-        // Resize `regs` to `num_regs` (params already populated by `call_user`).
-        if scratch.regs.len() < num_regs {
-            scratch.regs.resize_with(num_regs, || BcReg::Uninit);
-        }
+        res
+    }
+
+    /// Runs `bf`, whose parameters are in the first registers of `scratch`, which had
+    /// [`BcExecScratch::make_room`]. All else in `scratch` is empty before and after that, and the
+    /// registers are `Uninit` afterwards.
+    pub(super) fn bc_run(
+        &mut self,
+        host: &mut dyn MataHost,
+        fn_id: u32,
+        bf: &BytecodeFunc,
+        scratch: &mut BcExecScratch,
+    ) -> MataResult<MataValue> {
+        let num_params = bf.num_params as usize;
+        let mut next_birth = u32::from(bf.num_params) + 1;
 
         // Class-method prologue: bind synthetic `this_local` and bare static member slots
         // directly into `regs` (NOT into `frame.owned` or `frame.local_slots`).
         let mut init_err = None;
         if let Some(this_local) = bf.this_local
+            && let Some(slot) = self.this_ctx().map(|ctx| ctx.loc.slot)
+        {
+            scratch.regs[this_local as usize] = BcReg::Slot(slot);
+        }
+        if bf.this_local.is_some()
+            && !bf.static_field_locals.is_empty()
             && let Some(ctx) = self.this_ctx().cloned()
         {
-            scratch.regs[this_local as usize] = BcReg::Slot(ctx.loc.slot);
             for &(local, ref name) in &bf.static_field_locals {
                 match self.resolve_this_static_slot(&ctx, name.as_ref()) {
                     Ok(Some(sid)) => {
@@ -600,7 +630,7 @@ impl MataVm {
                 host,
                 fn_id,
                 bf,
-                &mut scratch,
+                scratch,
                 &mut next_birth,
                 0,
                 bf.ops.len(),
@@ -611,7 +641,7 @@ impl MataVm {
         // Single centralized unwind/cleanup epilogue for `call_stack` & creation-order `destroy()`.
         while let Some(cf) = scratch.call_stack.pop() {
             match cf {
-                BcCallFrame::FastReadOnly { .. } => {}
+                BcCallFrame::FastReadOnly { .. } | BcCallFrame::Kit(_) => {}
                 BcCallFrame::PendingUser { .. }
                 | BcCallFrame::PendingBuiltin { .. }
                 | BcCallFrame::PendingCtor { .. } => {
@@ -642,10 +672,17 @@ impl MataVm {
                 }
             }
         }
-        for reg in scratch.regs.drain(..) {
-            self.bc_recycle_reg(reg);
+        for reg in &mut scratch.regs {
+            match reg {
+                BcReg::Uninit => {}
+                BcReg::Value(_) => {
+                    let old = std::mem::replace(reg, BcReg::Uninit);
+                    self.bc_recycle_reg(old);
+                }
+                BcReg::Real(_) | BcReg::Slot(_) => *reg = BcReg::Uninit,
+            }
         }
-        scratch.local_birth.clear();
+        scratch.local_birth[num_params..].fill(0);
         scratch.owned_births.clear();
         scratch.dim_stack.clear();
         if res.as_ref().is_err_and(|e| e.stata_rc() == 3900) {
@@ -658,14 +695,11 @@ impl MataVm {
         scratch.call_stack.clear();
         scratch.literals.clear();
         scratch.waiting_join = None;
-        if self.bc_scratch_pool.len() < 16 {
-            self.bc_scratch_pool.push(scratch);
-        }
         res
     }
 
     #[inline]
-    fn bc_promote_local(
+    pub(super) fn bc_promote_local(
         &mut self,
         sc: &mut BcExecScratch,
         next_birth: &mut u32,
@@ -949,7 +983,7 @@ impl MataVm {
         // Centralized worker-iteration unwind & slot/scratch reclamation.
         while let Some(cf) = sc.call_stack.pop() {
             match cf {
-                BcCallFrame::FastReadOnly { .. } => {}
+                BcCallFrame::FastReadOnly { .. } | BcCallFrame::Kit(_) => {}
                 BcCallFrame::PendingUser { .. }
                 | BcCallFrame::PendingBuiltin { .. }
                 | BcCallFrame::PendingCtor { .. } => {
@@ -1245,6 +1279,7 @@ impl MataVm {
                 self.loc_value(host, &loc)?
             }
             (ExprOrLoc::Loc(loc), _) => {
+                self.bc_without_kit(sc)?;
                 self.push_pending_loc_arg(loc)?;
                 return Ok(after);
             }
@@ -1254,17 +1289,43 @@ impl MataVm {
         Ok(pc + 1)
     }
 
+    /// If a kit has the arguments of the innermost call so far, `call_user` is to make that call.
     #[inline]
+    fn bc_without_kit(&mut self, sc: &mut BcExecScratch) -> MataResult<()> {
+        if let Some(BcCallFrame::Kit(_)) = sc.call_stack.last()
+            && let Some(BcCallFrame::Kit(kit)) = sc.call_stack.pop()
+        {
+            let (target, class) = self.unpack_kit(kit)?;
+            sc.call_stack.push(match class {
+                Some((scope, class)) => BcCallFrame::PendingMethod {
+                    scope,
+                    class,
+                    target,
+                    tmp_recv_slot: None,
+                },
+                None => BcCallFrame::PendingUser { target },
+            });
+        }
+        Ok(())
+    }
+
+    #[inline(always)]
     pub(super) fn bc_reg_as_real(&self, regs: &[BcReg], reg: u16) -> Option<MataReal> {
         match &regs[reg as usize] {
             BcReg::Real(r) => Some(*r),
-            BcReg::Slot(id) if self.attached_member_loc(*id).is_none() => {
-                if let Ok(MataValue::RealMatrix(m)) = self.slots.get(*id) {
-                    m.as_scalar_copy()
-                } else {
-                    None
-                }
-            }
+            BcReg::Slot(id) => self.bc_slot_as_real(*id),
+            _ => None,
+        }
+    }
+
+    /// The number in a variable that is a real scalar.
+    #[inline]
+    pub(super) fn bc_slot_as_real(&self, id: VarSlotId) -> Option<MataReal> {
+        if self.attached_member_loc(id).is_some() {
+            return None;
+        }
+        match self.slots.get(id) {
+            Ok(MataValue::RealMatrix(m)) => m.as_scalar_copy(),
             _ => None,
         }
     }
@@ -1273,8 +1334,8 @@ impl MataVm {
     fn bc_reg_real_matrix_ref<'a>(
         slots: &'a crate::value::SlotStore,
         active_member_args: usize,
-        frames: &[super::Frame],
-        suspended_frames: &[Vec<super::Frame>],
+        frames: &[Box<super::Frame>],
+        suspended_frames: &[super::Frames],
         regs: &'a [BcReg],
         reg: u16,
     ) -> Option<&'a RealMatrix> {
@@ -1349,13 +1410,11 @@ impl MataVm {
             && let Some(resolved) = entry.internal
         {
             let t = if !resolved.is_virtual
-                && let Some(((scope, class), target)) = resolved.body
+                && let Some(target) = resolved.body
             {
                 CachedCallee::ThisNonVirtualMethod {
                     ctx_scope: ctx.scope,
                     ctx_class: ctx.class,
-                    scope,
-                    class,
                     target,
                     decl_scoped: resolved.decl_owner.0.is_some(),
                 }
@@ -1412,6 +1471,9 @@ impl MataVm {
         end_pc: usize,
         mut capture: Option<&mut crate::parallel::ParallelIterCapture<'_>>,
     ) -> MataResult<MataValue> {
+        // Otherwise the compiler loads some thirty parts of `bf` before the first instruction, which
+        // costs a short function more than its instructions.
+        let bf = std::hint::black_box(bf);
         let ops = bf.ops.as_slice();
         #[cfg(target_arch = "wasm32")]
         let _ = &mut capture;
@@ -1664,9 +1726,22 @@ impl MataVm {
                         }
                     } else {
                         for &(idx, _) in &grp.locals {
-                            let v = match grp.ty.as_ref() {
-                                Some(ty) => self.member_default(host, ty)?,
-                                None => MataValue::default(),
+                            let li = idx as usize;
+                            if let Some(MataValue::RealMatrix(m)) = &grp.first
+                                && let Some(x) = m.as_scalar_copy()
+                                && let BcReg::Uninit | BcReg::Real(_) = sc.regs[li]
+                            {
+                                if sc.local_birth[li] == 0 {
+                                    sc.local_birth[li] = *next_birth;
+                                    *next_birth = next_birth.saturating_add(1);
+                                }
+                                sc.regs[li] = BcReg::Real(x);
+                                continue;
+                            }
+                            let v = match (&grp.first, &grp.ty) {
+                                (Some(first), _) => first.clone(),
+                                (None, Some(ty)) => self.member_default(host, ty)?,
+                                (None, None) => MataValue::default(),
                             };
                             self.bc_write_local(
                                 &mut sc.regs,
@@ -1877,17 +1952,16 @@ impl MataVm {
                     if host.is_interrupted() {
                         return Err(MataError::Interrupted);
                     }
-                    // What a worker writes for all of them is collected instruction by instruction.
-                    let is_collected = |local| {
-                        PARALLEL_WORKER
-                            && (capture.as_deref())
-                                .is_some_and(|cap| cap.disjoint_target(local).is_some())
-                    };
-                    if let Some(next) =
-                        self.bc_number_loop(host, fn_id, bf, sc, pc, is_collected)?
+                    if let Some(number_loop) = bf.number_loops.at(pc)
+                        && number_loop.is_due()
                     {
-                        pc = next;
-                        continue;
+                        let capture = capture.as_deref().filter(|_| PARALLEL_WORKER);
+                        let next =
+                            self.bc_number_loop(host, fn_id, bf, sc, number_loop, capture)?;
+                        if let Some(next) = next {
+                            pc = next;
+                            continue;
+                        }
                     }
                     pc = target as usize;
                     continue;
@@ -3149,19 +3223,45 @@ impl MataVm {
                     callee_idx,
                     argc,
                     has_member_arg,
+                    args_only_read,
                 } => {
+                    let takes_values = has_member_arg
+                        && !PARALLEL_WORKER
+                        && args_only_read
+                        && self.callee_only_reads(fn_id, callee_idx);
+                    if (!has_member_arg || takes_values)
+                        && let Some(mut kit) = self.direct_kit(fn_id, pc, callee_idx, argc as usize)
+                    {
+                        kit.takes_values = takes_values;
+                        pc += 1;
+                        if PARALLEL_WORKER {
+                            sc.wait_with(kit);
+                        } else {
+                            pc = self.go_on_with_kit(host, bf, sc, next_birth, kit, pc)?;
+                        }
+                        continue;
+                    }
                     if let Some(after) =
                         self.bc_shortcut::<PARALLEL_WORKER>(host, fn_id, bf, sc, pc)?
                     {
                         pc = after;
                         continue;
                     }
+                    if argc == 0
+                        && let BcOp::CallExec { dst, .. } = ops[pc + 1]
+                        && let Some(made) = self.another_struct(fn_id, callee_idx)
+                    {
+                        let made = made?;
+                        if let Some(d) = dst {
+                            sc.regs[d as usize] = BcReg::from_value(made);
+                        }
+                        pc += 2;
+                        continue;
+                    }
                     match self.bc_resolve_callee(host, fn_id, bf, callee_idx)? {
                         Some(CachedCallee::ThisNonVirtualMethod {
                             ctx_scope,
                             ctx_class,
-                            scope,
-                            class,
                             target,
                             decl_scoped,
                         }) => {
@@ -3176,7 +3276,7 @@ impl MataVm {
                                     .instance()
                                     .is_some_and(|s| s.is_class())
                             {
-                                ((scope, class), target)
+                                target
                             } else {
                                 let name = bf.callee_names[callee_idx as usize].as_ref();
                                 self.resolve_method_call(
@@ -3258,18 +3358,43 @@ impl MataVm {
                             self.push_pending_arg_frame();
                             sc.call_stack.push(BcCallFrame::PendingUser { target });
                         }
-                        None => {
+                        None | Some(CachedCallee::NewStruct(_)) => {
                             let raw_name = bf.callee_names[callee_idx as usize].as_ref();
                             let clean = raw_name.strip_prefix("::").unwrap_or(raw_name);
                             let name: Arc<str> = Arc::from(clean);
                             let is_class = self.lookup_class(name.as_ref()).is_some();
+                            if argc == 0
+                                && !is_class
+                                && let BcOp::CallExec { dst, .. } = ops[pc + 1]
+                            {
+                                let made = self.construct_matrix_dims(host, clean, 1, 1, false)?;
+                                self.keep_new_struct(fn_id, bf, callee_idx, &made);
+                                if let Some(d) = dst {
+                                    sc.regs[d as usize] = BcReg::from_value(made);
+                                }
+                                pc += 2;
+                                continue;
+                            }
                             self.push_pending_arg_frame();
                             sc.call_stack
                                 .push(BcCallFrame::PendingCtor { name, is_class });
                         }
                     }
                 }
-                BcOp::CallMethodBegin { field_idx, .. } => {
+                BcOp::CallMethodBegin { field_idx, argc } => {
+                    if let Some(BcEol::At(BcLoc::Quick(obj))) = sc.eol_stack.last()
+                        && obj.path.steps().is_empty()
+                        && let Some(kit) = self.site_kit(fn_id, pc, obj.slot, argc as usize)
+                    {
+                        sc.eol_stack.pop();
+                        pc += 1;
+                        if PARALLEL_WORKER {
+                            sc.wait_with(kit);
+                        } else {
+                            pc = self.go_on_with_kit(host, bf, sc, next_birth, kit, pc)?;
+                        }
+                        continue;
+                    }
                     let name = bf.field_names[field_idx as usize].as_ref();
                     let info = bf.method_call_info(pc as u32);
                     let (obj, tmp_recv_slot) = match sc.eol_stack.pop().expect("balanced eol_stack")
@@ -3369,8 +3494,19 @@ impl MataVm {
                     });
                 }
                 BcOp::CallIndirectBegin {
-                    fp_reg, consume_fp, ..
+                    fp_reg,
+                    consume_fp,
+                    argc,
                 } => {
+                    if let Some(kit) = self.pointer_kit(&sc.regs[fp_reg as usize], argc as usize) {
+                        pc += 1;
+                        if PARALLEL_WORKER {
+                            sc.wait_with(kit);
+                        } else {
+                            pc = self.go_on_with_kit(host, bf, sc, next_birth, kit, pc)?;
+                        }
+                        continue;
+                    }
                     let p = self.bc_read_reg_value(host, &mut sc.regs, bf, fp_reg, consume_fp)?;
                     let name = match &p {
                         MataValue::Pointer(m) if m.is_scalar() => match &m.as_slice()[0] {
@@ -3447,11 +3583,24 @@ impl MataVm {
                         self.push_pending_arg(Arg::Temp(v));
                     } else {
                         let id = self.bc_promote_local(sc, next_birth, bf, local, true)?;
-                        self.push_pending_arg(Arg::Slot(id));
+                        if let Some(BcCallFrame::Kit(kit)) = sc.call_stack.last_mut() {
+                            kit.pass(BcReg::Slot(id));
+                        } else {
+                            self.push_pending_arg(Arg::Slot(id));
+                        }
                     }
                 }
                 BcOp::CallPushEol => {
                     let eol = sc.eol_stack.pop().expect("balanced eol_stack");
+                    if let Some(BcCallFrame::Kit(kit)) = sc.call_stack.last_mut()
+                        && kit.takes_values
+                        && let Some(x) = self.bc_eol_as_real(bf, &eol)
+                    {
+                        kit.pass(BcReg::Real(x));
+                        pc += 1;
+                        continue;
+                    }
+                    self.bc_without_kit(sc)?;
                     if matches!(sc.call_stack.last(), Some(BcCallFrame::PendingCtor { .. })) {
                         let v = match eol {
                             BcEol::At(at) => self.loc_value(host, &Self::full_loc(bf, at))?,
@@ -3471,9 +3620,21 @@ impl MataVm {
                             reg: src,
                             consume: consume_src,
                         });
+                    } else if let Some(BcCallFrame::Kit(kit)) = sc.call_stack.last_mut()
+                        && let BcReg::Real(x) = sc.regs[src as usize]
+                    {
+                        kit.pass(BcReg::Real(x));
                     } else {
                         let v = self.bc_read_reg_value(host, &mut sc.regs, bf, src, consume_src)?;
-                        self.push_pending_arg(Arg::Temp(v));
+                        // `destroy()` of an object needs a variable
+                        if bc_is_scalar_class(self, &v) {
+                            self.bc_without_kit(sc)?;
+                        }
+                        if let Some(BcCallFrame::Kit(kit)) = sc.call_stack.last_mut() {
+                            kit.pass(BcReg::from_value(v));
+                        } else {
+                            self.push_pending_arg(Arg::Temp(v));
+                        }
                     }
                 }
                 BcOp::CallExec { dst, .. } => {
@@ -3501,6 +3662,10 @@ impl MataVm {
                                 }
                             }
                             res?
+                        }
+                        BcCallFrame::Kit(kit) => {
+                            pc = self.go_on_with_kit(host, bf, sc, next_birth, kit, pc)?;
+                            continue;
                         }
                         BcCallFrame::PendingUser { target } => {
                             let (arg_buf, _recv, owned) = self.pop_pending_arg_frame();
@@ -4735,7 +4900,7 @@ impl MataVm {
     }
 
     #[inline]
-    fn bc_store_field_ic(
+    pub(super) fn bc_store_field_ic(
         &mut self,
         fn_id: u32,
         bf: &BytecodeFunc,
@@ -4758,7 +4923,7 @@ impl MataVm {
     }
 
     #[cold]
-    fn bc_update_field_ic(
+    pub(super) fn bc_update_field_ic(
         &mut self,
         fn_id: u32,
         bf: &BytecodeFunc,
@@ -4851,6 +5016,22 @@ impl MataVm {
                 Some(node) => Ok(node),
                 None => self.loc_node(&Self::full_loc(bf, BcLoc::Quick(*quick))),
             },
+        }
+    }
+
+    /// The number there, if it is a real scalar.
+    #[inline]
+    fn bc_eol_as_real(&self, bf: &BytecodeFunc, eol: &BcEol) -> Option<MataReal> {
+        let value = match eol {
+            BcEol::At(at) => match self.bc_node(bf, at).ok()? {
+                Node::Value(value) => value,
+                Node::Elem(_) => return None,
+            },
+            BcEol::Val(value) => value,
+        };
+        match value {
+            MataValue::RealMatrix(m) => m.as_scalar_copy(),
+            _ => None,
         }
     }
 
@@ -5839,7 +6020,7 @@ impl MataVm {
     }
 
     #[inline]
-    fn bc_try_cached_field_pos(
+    pub(super) fn bc_try_cached_field_pos(
         &self,
         fn_id: u32,
         ic_idx: u16,

@@ -1,0 +1,196 @@
+{
+  "schema_version": 1,
+  "case_id": "after_matches_on_exact_variables_alone",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 40,
+      "variables": [
+        {
+          "name": "line",
+          "storage_type": {
+            "kind": "str",
+            "width": 80
+          },
+          "label": null,
+          "display_format": "%80s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "t 40 13 273"
+            },
+            {
+              "kind": "str",
+              "value": "k 40 60 1220"
+            },
+            {
+              "kind": "str",
+              "value": "x 40 81.1428571 1635.71429"
+            },
+            {
+              "kind": "str",
+              "value": "y 40 123.047619 2507.68254"
+            },
+            {
+              "kind": "str",
+              "value": "lone 40 156 1892"
+            },
+            {
+              "kind": "str",
+              "value": "rc 4 1301 2861"
+            },
+            {
+              "kind": "str",
+              "value": "balance 8 1.63942998 12.1775916"
+            },
+            {
+              "kind": "str",
+              "value": "alone 40 1 7"
+            },
+            {
+              "kind": "str",
+              "value": "none 40 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "match1 40 256 5220"
+            },
+            {
+              "kind": "str",
+              "value": "match2 40 644 13092"
+            },
+            {
+              "kind": "str",
+              "value": "match3 40 1060 21624"
+            },
+            {
+              "kind": "str",
+              "value": "match4 19 503 10545"
+            },
+            {
+              "kind": "str",
+              "value": "match5 13 361 7599"
+            },
+            {
+              "kind": "str",
+              "value": "match6 13 425 8907"
+            },
+            {
+              "kind": "str",
+              "value": "match7 9 345 7263"
+            },
+            {
+              "kind": "str",
+              "value": "te 40 36.8461829 733.585412"
+            },
+            {
+              "kind": "str",
+              "value": "po0 40 110.918367 2272.17914"
+            },
+            {
+              "kind": "str",
+              "value": "po1 40 147.76455 3005.76455"
+            },
+            {
+              "kind": "str",
+              "value": "treated1 40 256 5220"
+            },
+            {
+              "kind": "str",
+              "value": "treated2 40 644 13092"
+            },
+            {
+              "kind": "str",
+              "value": "treated3 40 1060 21624"
+            },
+            {
+              "kind": "str",
+              "value": "treated4 19 503 10545"
+            },
+            {
+              "kind": "str",
+              "value": "treated5 13 361 7599"
+            },
+            {
+              "kind": "str",
+              "value": "treated6 13 425 8907"
+            },
+            {
+              "kind": "str",
+              "value": "treated7 9 345 7263"
+            },
+            {
+              "kind": "str",
+              "value": "te_treated 13 14.0308565 274.048951"
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 40.\n(40 missing values generated)\n(40 missing values generated)\n(1 real change made)\n\nTreatment-effects estimation                   Number of obs      =         40\nEstimator      : nearest-neighbor matching     Matches: requested =          1\nOutcome model  : matching                                     min =          3\nDistance metric: Mahalanobis                                  max =          7\n------------------------------------------------------------------------------\n             |              AI robust\n           y | Coefficient  std. err.      z    P>|z|     [95% conf. interval]\n-------------+----------------------------------------------------------------\nATE          |\n           t |\n   (1 vs 0)  |   .9211546   .1593298     5.78   0.000      .608874    1.233435\n------------------------------------------------------------------------------\n(option te assumed; treatment effects)\n(1 real change made)\n\nCovariate balance summary\n\n                         Raw      Matched\n-----------------------------------------\nNumber of obs =           40           80\nTreated obs   =           13           40\nControl obs   =           27           40\n-----------------------------------------\n\n-----------------------------------------------------------------\n                |Standardized differences          Variance ratio\n                |        Raw     Matched           Raw    Matched\n----------------+------------------------------------------------\n              x |  -.3930896   -.4042396      .8172422    .799802\n-----------------------------------------------------------------\n(1 real change made)\n(1 real change made)\n(1 real change made)\n(1 real change made)\n\nTreatment-effects estimation                   Number of obs      =         40\nEstimator      : nearest-neighbor matching     Matches: requested =          1\nOutcome model  : matching                                     min =          3\nDistance metric: Mahalanobis                                  max =          7\n------------------------------------------------------------------------------\n             |              AI robust\n           y | Coefficient  std. err.      z    P>|z|     [95% conf. interval]\n-------------+----------------------------------------------------------------\nATET         |\n           t |\n   (1 vs 0)  |   1.079297   .1371407     7.87   0.000     .8105059    1.348087\n------------------------------------------------------------------------------\n(option te assumed; treatment effects)\n\nTreatment-effects estimation                   Number of obs      =         40\nEstimator      : nearest-neighbor matching     Matches: requested =          1\nOutcome model  : matching                                     min =          3\nDistance metric: Mahalanobis                                  max =          7\n------------------------------------------------------------------------------\n             |              AI robust\n           y | Coefficient  std. err.      z    P>|z|     [95% conf. interval]\n-------------+----------------------------------------------------------------\nATE          |\n           t |\n   (1 vs 0)  |   .9211546   .1593298     5.78   0.000      .608874    1.233435\n------------------------------------------------------------------------------\n(1 real change made)\n(refitting the model using the generate() option)\n\nCovariate balance summary\n\n                         Raw      Matched\n-----------------------------------------\nNumber of obs =           40           80\nTreated obs   =           13           40\nControl obs   =           27           40\n-----------------------------------------\n\n-----------------------------------------------------------------\n                |Standardized differences          Variance ratio\n                |        Raw     Matched           Raw    Matched\n----------------+------------------------------------------------\n              x |  -.3930896   -.4042396      .8172422    .799802\n-----------------------------------------------------------------\n(1 real change made)\n(1 real change made)\n(1 real change made)\n(1 real change made)\n(1 real change made)\n. capture drop __*\n(40 missing values generated)\n",
+    "output_files": {},
+    "completed": true
+  }
+}

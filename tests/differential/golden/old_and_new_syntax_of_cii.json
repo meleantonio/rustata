@@ -1,0 +1,144 @@
+{
+  "schema_version": 1,
+  "case_id": "old_and_new_syntax_of_cii",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 12,
+      "variables": [
+        {
+          "name": "command",
+          "storage_type": {
+            "kind": "str",
+            "width": 50
+          },
+          "label": null,
+          "display_format": "%50s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "cii 1000 827"
+            },
+            {
+              "kind": "str",
+              "value": "cii 1000 827, level(90) wilson"
+            },
+            {
+              "kind": "str",
+              "value": "cii 1000 827, agresti"
+            },
+            {
+              "kind": "str",
+              "value": "cii 1000 827, wald"
+            },
+            {
+              "kind": "str",
+              "value": "cii 1000 827, jeffreys"
+            },
+            {
+              "kind": "str",
+              "value": "cii 1000 827, exact"
+            },
+            {
+              "kind": "str",
+              "value": "cii 166 19509 4379"
+            },
+            {
+              "kind": "str",
+              "value": "cii 40 10, poisson"
+            },
+            {
+              "kind": "str",
+              "value": "cii 50 0"
+            },
+            {
+              "kind": "str",
+              "value": "cii 1000 .827"
+            },
+            {
+              "kind": "str",
+              "value": "cii means 166 19509 4379"
+            },
+            {
+              "kind": "str",
+              "value": "cii proportions 1000 827, wilson"
+            }
+          ]
+        },
+        {
+          "name": "line",
+          "storage_type": {
+            "kind": "str",
+            "width": 1000
+          },
+          "label": null,
+          "display_format": "%1000s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "13: 0   N 1000 lb .80210339 mean .827 se .01196123 ub .84995363; 14: 0   N 1000 lb .80210339 mean .827 se .01196123 ub .84995363; 14.05: 0   N 1000 lb .80210339 mean .827 se .01196123 ub .84995363; 14.1: 198  ; 15: 198  ; 19: 198  ; "
+            },
+            {
+              "kind": "str",
+              "value": "13: 0   N 1000 lb .80644996 mean .827 se .01196123 ub .84578539; 14: 0   N 1000 lb .80644996 mean .827 se .01196123 ub .84578539; 14.05: 0   N 1000 lb .80644996 mean .827 se .01196123 ub .84578539; 14.1: 198  ; 15: 198  ; 19: 198  ; "
+            },
+            {
+              "kind": "str",
+              "value": "13: 0   N 1000 lb .80228327 mean .827 se .01196123 ub .84921403; 14: 0   N 1000 lb .80228327 mean .827 se .01196123 ub .84921403; 14.05: 0   N 1000 lb .80228327 mean .827 se .01196123 ub .84921403; 14.1: 198  ; 15: 198  ; 19: 198  ; "
+            },
+            {
+              "kind": "str",
+              "value": "13: 0   N 1000 lb .80355642 mean .827 se .01196123 ub .85044358; 14: 0   N 1000 lb .80355642 mean .827 se .01196123 ub .85044358; 14.05: 0   N 1000 lb .80355642 mean .827 se .01196123 ub .85044358; 14.1: 198  ; 15: 198  ; 19: 198  ; "
+            },
+            {
+              "kind": "str",
+              "value": "13: 0   N 1000 lb .80262862 mean .827 se .01196123 ub .84948182; 14: 0   N 1000 lb .80262862 mean .827 se .01196123 ub .84948182; 14.05: 0   N 1000 lb .80262862 mean .827 se .01196123 ub .84948182; 14.1: 198  ; 15: 198  ; 19: 198  ; "
+            },
+            {
+              "kind": "str",
+              "value": "13: 0   N 1000 lb .80210339 mean .827 se .01196123 ub .84995363; 14: 0   N 1000 lb .80210339 mean .827 se .01196123 ub .84995363; 14.05: 0   N 1000 lb .80210339 mean .827 se .01196123 ub .84995363; 14.1: 198  ; 15: 198  ; 19: 198  ; "
+            },
+            {
+              "kind": "str",
+              "value": "13: 0   N 166 lb 18837.933 mean 19509 se 339.87632 ub 20180.067; 14: 0   N 166 lb 18837.933 mean 19509 se 339.87632 ub 20180.067; 14.05: 0   N 166 lb 18837.933 mean 19509 se 339.87632 ub 20180.067; 14.1: 198  ; 15: 198  ; 19: 198  ; "
+            },
+            {
+              "kind": "str",
+              "value": "13: 0   N 40 lb .11988472 mean .25 se .07905694 ub .4597589; 14: 0   N 40 lb .11988472 mean .25 se .07905694 ub .4597589; 14.05: 0   N 40 lb .11988472 mean .25 se .07905694 ub .4597589; 14.1: 198  ; 15: 198  ; 19: 198  ; "
+            },
+            {
+              "kind": "str",
+              "value": "13: 0   N 50 lb 0 mean 0 se 0 ub .07112174; 14: 0   N 50 lb 0 mean 0 se 0 ub .07112174; 14.05: 0   N 50 lb 0 mean 0 se 0 ub .07112174; 14.1: 198  ; 15: 198  ; 19: 198  ; "
+            },
+            {
+              "kind": "str",
+              "value": "13: 0   N 1000 lb .80210339 mean .827 se .01196123 ub .84995363; 14: 0   N 1000 lb .80210339 mean .827 se .01196123 ub .84995363; 14.05: 0   N 1000 lb .80210339 mean .827 se .01196123 ub .84995363; 14.1: 198  ; 15: 198  ; 19: 198  ; "
+            },
+            {
+              "kind": "str",
+              "value": "13: 111  ; 14: 111  ; 14.05: 111  ; 14.1: 0 normal  N 166 lb 18837.933 level 95 mean 19509 se 339.87632 ub 20180.067; 15: 0 normal  N 166 lb 18837.933 level 95 mean 19509 se 339.87632 ub 20180.067; 19: 0 normal  N 166 lb 18837.933 level 95 mean 19509 se 339.87632 ub 20180.067; "
+            },
+            {
+              "kind": "str",
+              "value": "13: 111  ; 14: 111  ; 14.05: 111  ; 14.1: 0 wilson  N 1000 lb .80231653 level 95 mean .827 proportion .827 se .01196123 ub .84918077; 15: 0 wilson  N 1000 lb .80231653 level 95 mean .827 proportion .827 se .01196123 ub .84918077; 19: 0 wilson  N 1000 lb .80231653 level 95 mean .827 proportion .827 se .01196123 ub .84918077; "
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 12.\n(12 missing values generated)\n(6 missing values generated)\n(6 missing values generated)\n(4 missing values generated)\n  2.     local line \"\"\n  3.     foreach v in 13 14 14.05 14.1 15 19 {\n  4.         return clear\n  5.         capture version `v': `command'\n  6.         local line \"`line'`v': `=_rc' `r(citype)' `r(exposure)'\"\n  7.         local names : r(scalars)\n  8.         local names : list sort names\n  9.         foreach name of local names {\n 10.             local line \"`line' `name' `=string(r(`name'), \"%10.0g\")'\"\n 11.         }\n 12.         local line \"`line'; \"\n 13.     }\n 14.     post `all' (\"`command'\") (\"`line'\")\n 15. }\n",
+    "output_files": {},
+    "completed": true
+  }
+}

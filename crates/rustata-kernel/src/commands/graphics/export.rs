@@ -1476,11 +1476,11 @@ fn write_ps(doc: &Doc, eps: bool, ps_page: PsPageOptions) -> String {
                   r: f64,
                   fill: &Option<(Rgb, f64)>,
                   stroke: &Option<(Rgb, f64, f64)>| {
-        if let Some((c, a)) = fill {
+        if let Some((c, a)) = fill.as_ref().filter(|(_, a)| *a > 0.0) {
             let path = circle_ops(cx, cy, r, false);
             let _ = writeln!(s, "{} newpath {path} fill", over_white(c, *a));
         }
-        if let Some((c, a, wd)) = stroke {
+        if let Some((c, a, wd)) = stroke.as_ref().filter(|(_, a, _)| *a > 0.0) {
             let path = circle_ops(cx, cy, r, false);
             let (color, wd) = (over_white(c, *a), n3(*wd));
             let _ = writeln!(
@@ -3049,6 +3049,21 @@ mod tests {
             let inside = |v: f64| (-1e-9..=200.0 + 1e-9).contains(&v);
             assert!(points.iter().all(|p| inside(p.0) && inside(p.1)));
         }
+    }
+
+    #[test]
+    fn eps_leaves_out_transparent_circles() {
+        let circle = |opacity: &str| {
+            let svg = format!(
+                "<svg width=\"90\" height=\"60\"><circle cx=\"60\" cy=\"20\" r=\"12\" \
+                 fill=\"#C55638\" fill-opacity=\"{opacity}\" stroke=\"#2953B4\" \
+                 stroke-opacity=\"{opacity}\"/></svg>"
+            );
+            let doc = parse_svg(&svg).unwrap();
+            write_ps(&doc, true, PsPageOptions::default())
+        };
+        let marks = |eps: &str| eps.matches("newpath").count();
+        assert_eq!(marks(&circle("0.5")), marks(&circle("0")) + 2);
     }
 
     #[test]

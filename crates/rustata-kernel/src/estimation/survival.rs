@@ -65,7 +65,8 @@ use crate::estimation::cox_risk::{FAILING, RiskPlan, RiskRecords, RiskSum, Twofo
 use crate::estimation::design_rows::{DesignRows, NonzeroRows};
 use crate::estimation::estat::lost_sample;
 use crate::estimation::factor::{
-    FittedDesignSpec, expand_design_matrix, expand_plain_wildcards, parse_factor_varlist,
+    FittedComponent, FittedDesignSpec, expand_design_matrix, expand_plain_wildcards,
+    parse_factor_varlist,
 };
 use crate::estimation::fixreg_bridge::absorbed_group_effects;
 use crate::estimation::ml_common::{
@@ -3102,6 +3103,64 @@ fn exec_stcox_sorted(
     })
 }
 
+/// `stcox, estimate` fits a model without covariates.
+fn has_estimate_option(options: &str) -> bool {
+    let mut options = split_option_tokens(options).into_iter();
+    options.any(|opt| opt.name.eq_ignore_ascii_case("estimate"))
+}
+
+/// `stcox [, nohr hr level() display_options]`: the table of the last `stcox` once more, also without
+/// its data.
+fn replay_stcox(session: &mut StataSession, options: &str) -> Result<(), SessionError> {
+    use crate::estimation::result::{is_legend_option, is_level_option, is_table_option};
+    let Some(est) = session.active_estimation().cloned() else {
+        return Err(SessionError::runtime(301, "last estimates not found"));
+    };
+    let mut level = crate::runtime::ado_spine::confidence_level(session);
+    let (mut nohr, mut hr, mut legend) = (false, false, false);
+    for opt in split_option_tokens(options) {
+        let lower = opt.name.to_ascii_lowercase();
+        if is_level_option(&lower) {
+            level = crate::estimation::result::parse_level_option(opt.arg.as_deref())?;
+        } else if matches!(lower.as_str(), "nohr" | "hr") && opt.arg.is_none() {
+            nohr |= lower == "nohr";
+            hr |= lower == "hr";
+        } else if is_table_option(&lower, opt.arg.is_some()) {
+            legend |= is_legend_option(&lower);
+        } else {
+            return Err(SessionError::option_not_allowed(&opt.name));
+        }
+    }
+    if nohr && hr {
+        return Err(SessionError::option_not_allowed("hr"));
+    }
+    let display = crate::estimation::result::DisplayOptions {
+        eform: !nohr && !legend,
+        ..Default::default()
+    };
+    est.replay_display_as(session, "stcox", level, display)?;
+    write_frailty(session, &est);
+    Ok(())
+}
+
+/// The lines about `theta` below the table of `stcox, shared()`.
+fn write_frailty(session: &mut StataSession, est: &EstimationResult) {
+    let Some(name) = est.macros.get("shared") else {
+        return;
+    };
+    let of_fit = |name| match est.scalars.get(name) {
+        Some(StataScalar::Float(value)) => *value,
+        _ => f64::NAN,
+    };
+    let [theta, se, chi2, p] = ["theta", "se_theta", "chi2_c", "p_c"].map(of_fit);
+    session.write_output_line(&format!(
+        "Gamma shared frailty by {name}: theta = {theta:.7}, std. err. = {se:.7}"
+    ));
+    session.write_output_line(&format!(
+        "LR test of theta = 0: chibar2(01) = {chi2:.2}   Prob >= chibar2 = {p:.3}"
+    ));
+}
+
 /// Parse `stcox`'s `schoenfeld(newvarlist|stub*)` / `scaledsch(newvarlist|stub*)` option
 /// argument into exactly `k_total` target variable names. Black-box Stata 19.5:
 /// - `stub*` expands to `stub1 .. stub<k_total>` (error `r(198)` if invalid name or >32 chars);
@@ -3698,8 +3757,12 @@ fn exec_stcox_inner(
     rest: &str,
     sorted_by: Option<&str>,
 ) -> Result<bool, SessionError> {
-    require_st(session)?;
     let (main_raw, opts_raw) = split_options(rest);
+    let again = main_raw.trim().is_empty() && !has_estimate_option(opts_raw);
+    if again && session.e_returns().get_macro("cmd2") == Some("stcox") {
+        return replay_stcox(session, opts_raw).map(|()| false);
+    }
+    require_st(session)?;
     let mut ties = Ties::Breslow;
     let mut vce_builder = crate::estimation::VceOptionBuilder::<VceSpec, String>::default();
     let mut strata: Option<String> = None;
@@ -3946,17 +4009,6 @@ fn exec_stcox_inner(
     }
     let (varlist_raw, if_expr, in_range) = extract_if_in(&main_no_weight)?;
     if varlist_raw.trim().is_empty() {
-        if (tvc_raw.is_some()
-            || basehc_spec.is_some()
-            || basech_spec.is_some()
-            || basesurv_spec.is_some()
-            || mgale_spec.is_some()
-            || sch_spec.is_some()
-            || scaledsch_spec.is_some())
-            && session.e_returns().get_macro("cmd2") == Some("stcox")
-        {
-            return Err(SessionError::runtime(198, "option not allowed on replay"));
-        }
         return Err(SessionError::runtime(301, "last estimates not found"));
     }
     let st_wt: Option<WeightKind> = match session.dataset().characteristic("_dta", "st_wt") {
@@ -4228,7 +4280,7 @@ fn exec_stcox_inner(
     // globally collinear covariates with `o.`), and within-stratum / active-risk-set screening
     // excludes covariates collinear with stratum baseline hazards (or varying only outside all
     // risk sets) without adding `o.` prefixes to their stripes.
-    let (cols, p, problem, texp_macro, tvc_sig_vars) =
+    let (cols, p, problem, texp_macro) =
         if let Some((ref parsed_tvc, ref texp_ast, ref texp_canonical)) = tvc_parsed {
             for col in &mut md.expanded.spec.columns {
                 col.stripe.0 = "main".to_string();
@@ -4274,13 +4326,7 @@ fn exec_stcox_inner(
                 md.expanded.spec.factor_levels.entry(fk).or_insert(fv);
             }
             md.expanded.spec.columns.extend(tvc_expanded.spec.columns);
-            (
-                all_cols,
-                p_all,
-                problem,
-                Some(texp_canonical.clone()),
-                parsed_tvc.referenced_variables(),
-            )
+            (all_cols, p_all, problem, Some(texp_canonical.clone()))
         } else {
             let global_cols = screen_collinear(&mut md.expanded, &rows, &cox_w, true);
             let cols = screen_within_strata(&md.expanded, &global_cols, &strata_ids, &t0, &t, &d);
@@ -4304,7 +4350,7 @@ fn exec_stcox_inner(
                 },
                 threads: session.processors(),
             };
-            (cols, p, problem, None, Vec::new())
+            (cols, p, problem, None)
         };
     let cancel = session.cancel_token().clone();
     let kept = &md.sample.kept_rows()[..n];
@@ -4611,19 +4657,28 @@ fn exec_stcox_inner(
     if let Some(ref texp_s) = texp_macro {
         macros.insert("texp".into(), texp_s.clone());
     }
+    // Black-box Stata 19.5: first the variables that count as numbers, then those with levels, both
+    // without the terms that are left out as collinear. The variables for clusters, the offset and the
+    // strata follow, also those that are there already.
     let mut sig_vars = vec!["_t".to_string(), "_t0".to_string(), "_d".to_string()];
-    for v in md
-        .parsed_rhs
-        .referenced_variables()
-        .into_iter()
-        .chain(tvc_sig_vars)
+    let mut with_levels: Vec<String> = Vec::new();
+    let columns = md.expanded.spec.columns.iter();
+    for part in columns
+        .filter(|column| !column.is_omitted)
+        .flat_map(|column| &column.components)
     {
-        if !sig_vars.contains(&v) {
-            sig_vars.push(v);
+        let (list, name) = match part {
+            FittedComponent::Continuous { var, .. } => (&mut sig_vars, var),
+            FittedComponent::FactorLevel { var, .. } => (&mut with_levels, var),
+            FittedComponent::Constant => continue,
+        };
+        if !list.contains(name) {
+            list.push(name.clone());
         }
     }
-    // Black-box Stata 19.5: cluster then strata variables are appended without de-duplication.
-    sig_vars.extend(extra_any.iter().cloned());
+    sig_vars.extend(with_levels);
+    let others = cluster_var.iter().chain(&shared).chain(&offset_var);
+    sig_vars.extend(others.chain(&strata_vars).cloned());
     if !sch_names.is_empty() {
         macros.insert("vl_sch".into(), sch_names.join(" "));
     }
@@ -4684,10 +4739,7 @@ fn exec_stcox_inner(
         ml_model: None,
         anova_state: None,
     };
-    if let Some((group, ..)) = &frailty {
-        result.areg_sample_signature =
-            frailty::signature(session, &result, group, &result.esample)?;
-    }
+    result.areg_sample_signature = frailty::signature(session, &result, &result.esample).ok();
     let created_sch = !sch_names.is_empty() || !scaledsch_names.is_empty();
     let created_base = basehc_name.is_some()
         || basech_name.is_some()
@@ -4759,14 +4811,10 @@ fn exec_stcox_inner(
     if let Some((name, values)) = &created_effects {
         add_stcox_resid_variable(session, name, values, "")?;
     }
+    let fit = frailty.map(|_| result.clone());
     result.publish_with_display(session, level, display)?;
-    if let Some((name, [theta, se, _, chi2, p], _)) = frailty {
-        session.write_output_line(&format!(
-            "Gamma shared frailty by {name}: theta = {theta:.7}, std. err. = {se:.7}"
-        ));
-        session.write_output_line(&format!(
-            "LR test of theta = 0: chibar2(01) = {chi2:.2}   Prob >= chibar2 = {p:.3}"
-        ));
+    if let Some(fit) = fit {
+        write_frailty(session, &fit);
     }
     Ok(created_vars)
 }
@@ -7777,12 +7825,7 @@ pub fn exec_stcurve(session: &mut StataSession, rest: &str) -> Result<(), Sessio
     if sample_rows.is_empty() {
         return Err(lost_sample(111));
     }
-    if sample_rows.len() != model.esample.iter().filter(|&&s| s).count() {
-        return Err(SessionError::runtime(
-            459,
-            "data have changed since estimation",
-        ));
-    }
+    frailty::of_rows(session, &model, session.e_sample().unwrap_or_default())?;
     let efron = model.macros.get("method").map(String::as_str) == Some("efron")
         || model.macros.get("ties").map(String::as_str) == Some("efron");
     let offset_var = model.macros.get("offset").cloned();

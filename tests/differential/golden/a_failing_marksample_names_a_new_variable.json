@@ -1,0 +1,164 @@
+{
+  "schema_version": 1,
+  "case_id": "a_failing_marksample_names_a_new_variable",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 32,
+      "variables": [
+        {
+          "name": "line",
+          "storage_type": {
+            "kind": "str",
+            "width": 500
+          },
+          "label": null,
+          "display_format": "%500s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "option 198 same 1 there 1 k 3"
+            },
+            {
+              "kind": "str",
+              "value": "two names 101 same 1 there 1 k 3"
+            },
+            {
+              "kind": "str",
+              "value": "no name 198 same 1 there 1 k 3"
+            },
+            {
+              "kind": "str",
+              "value": "unknown name 111 same 0 there 0 k 3"
+            },
+            {
+              "kind": "str",
+              "value": "types 109 same 0 there 0 k 3"
+            },
+            {
+              "kind": "str",
+              "value": "range 198 same 0 there 0 k 3"
+            },
+            {
+              "kind": "str",
+              "value": "weight 401 same 0 there 0 k 3"
+            },
+            {
+              "kind": "str",
+              "value": "list 111 same 0 there 1 k 4"
+            },
+            {
+              "kind": "str",
+              "value": "marks 16"
+            },
+            {
+              "kind": "str",
+              "value": "next __000006"
+            },
+            {
+              "kind": "str",
+              "value": "option 198 same 1 there 1 k 3"
+            },
+            {
+              "kind": "str",
+              "value": "two names 101 same 1 there 1 k 3"
+            },
+            {
+              "kind": "str",
+              "value": "no name 198 same 1 there 1 k 3"
+            },
+            {
+              "kind": "str",
+              "value": "unknown name 111 same 0 there 0 k 3"
+            },
+            {
+              "kind": "str",
+              "value": "types 109 same 0 there 0 k 3"
+            },
+            {
+              "kind": "str",
+              "value": "range 198 same 0 there 0 k 3"
+            },
+            {
+              "kind": "str",
+              "value": "weight 401 same 0 there 0 k 3"
+            },
+            {
+              "kind": "str",
+              "value": "list 111 same 0 there 1 k 4"
+            },
+            {
+              "kind": "str",
+              "value": "marks 16"
+            },
+            {
+              "kind": "str",
+              "value": "next __000006"
+            },
+            {
+              "kind": "str",
+              "value": "unknown numbers 111 same 0 there 0 k 4"
+            },
+            {
+              "kind": "str",
+              "value": "numbers in float 197 same 0 there 0 k 4"
+            },
+            {
+              "kind": "str",
+              "value": "marks 111"
+            },
+            {
+              "kind": "str",
+              "value": "unknown numbers 111 same 0 there 0 k 4"
+            },
+            {
+              "kind": "str",
+              "value": "numbers in float 197 same 0 there 0 k 4"
+            },
+            {
+              "kind": "str",
+              "value": "marks 111"
+            },
+            {
+              "kind": "str",
+              "value": "unknown numbers 111 same 0 there 0 k 4"
+            },
+            {
+              "kind": "str",
+              "value": "numbers in float 197 same 0 there 0 k 4"
+            },
+            {
+              "kind": "str",
+              "value": "marks 111"
+            },
+            {
+              "kind": "str",
+              "value": "unknown numbers 111 same 0 there 0 k 4"
+            },
+            {
+              "kind": "str",
+              "value": "numbers in float 197 same 0 there 0 k 4"
+            },
+            {
+              "kind": "str",
+              "value": "marks 111"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 16.\n\n    Variable |        Obs        Mean    Std. dev.       Min        Max\n-------------+---------------------------------------------------------\n    __000005 |         16           1           0          1          1\n\n    Variable |        Obs        Mean    Std. dev.       Min        Max\n-------------+---------------------------------------------------------\n    __000005 |         16           1           0          1          1\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 1\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 2\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 3\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 4\n",
+    "output_files": {},
+    "completed": true
+  }
+}

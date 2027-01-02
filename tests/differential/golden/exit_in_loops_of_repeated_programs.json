@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "case_id": "exit_in_loops_of_repeated_programs",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 1,
+      "variables": [
+        {
+          "name": "own",
+          "storage_type": {
+            "kind": "str",
+            "width": 200
+          },
+          "label": null,
+          "display_format": "%200s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": " 1206 1206 206 1306 1306 1206 1206 206 1306 1306 1206 1206 206 1306 1306 1206 1206 206 1306 1306 1206 1206"
+            }
+          ]
+        },
+        {
+          "name": "none",
+          "storage_type": {
+            "kind": "str",
+            "width": 200
+          },
+          "label": null,
+          "display_format": "%200s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": " 1206 306 306 306 1306 306 306 306 1306 306 306 306 206 306 306 306 1206 306 306 306 1206 306"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 1.\n(1 missing value generated)\n(1 missing value generated)\n",
+    "output_files": {},
+    "completed": true
+  }
+}

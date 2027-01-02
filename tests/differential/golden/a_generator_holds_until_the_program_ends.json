@@ -1,0 +1,929 @@
+{
+  "schema_version": 1,
+  "case_id": "a_generator_holds_until_the_program_ends",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 80,
+      "variables": [
+        {
+          "name": "told",
+          "storage_type": {
+            "kind": "str",
+            "width": 80
+          },
+          "label": null,
+          "display_format": "%80s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "within: mt64s mt64s 2"
+            },
+            {
+              "kind": "str",
+              "value": "usestream after rng default: default mt64 2"
+            },
+            {
+              "kind": "str",
+              "value": "within: mt64s mt64s 2"
+            },
+            {
+              "kind": "str",
+              "value": "usestream after rng kiss32: kiss32 kiss32 2"
+            },
+            {
+              "kind": "str",
+              "value": "within: mt64s mt64s 2"
+            },
+            {
+              "kind": "str",
+              "value": "usestream after rngstream 9: mt64s mt64s 2"
+            },
+            {
+              "kind": "str",
+              "value": "within: mt64s mt64s 2"
+            },
+            {
+              "kind": "str",
+              "value": "within 13: default mt64 2"
+            },
+            {
+              "kind": "str",
+              "value": "usestream13 after rng default: default mt64 2"
+            },
+            {
+              "kind": "str",
+              "value": "within: mt64s mt64s 2"
+            },
+            {
+              "kind": "str",
+              "value": "within 13: kiss32 kiss32 2"
+            },
+            {
+              "kind": "str",
+              "value": "usestream13 after rng kiss32: kiss32 kiss32 2"
+            },
+            {
+              "kind": "str",
+              "value": "within: mt64s mt64s 2"
+            },
+            {
+              "kind": "str",
+              "value": "within 13: mt64s mt64s 2"
+            },
+            {
+              "kind": "str",
+              "value": "usestream13 after rngstream 9: mt64s mt64s 2"
+            },
+            {
+              "kind": "str",
+              "value": "within: mt64 mt64 2"
+            },
+            {
+              "kind": "str",
+              "value": "usemt64 after rng default: default mt64 2"
+            },
+            {
+              "kind": "str",
+              "value": "within: mt64 mt64 2"
+            },
+            {
+              "kind": "str",
+              "value": "usemt64 after rng kiss32: kiss32 kiss32 2"
+            },
+            {
+              "kind": "str",
+              "value": "within: mt64 mt64 9"
+            },
+            {
+              "kind": "str",
+              "value": "usemt64 after rngstream 9: mt64s mt64s 9"
+            },
+            {
+              "kind": "str",
+              "value": "stopsearly after rng default: default mt64 3"
+            },
+            {
+              "kind": "str",
+              "value": "stopsearly after rng kiss32: kiss32 kiss32 3"
+            },
+            {
+              "kind": "str",
+              "value": "stopsearly after rngstream 9: mt64s mt64s 3"
+            },
+            {
+              "kind": "str",
+              "value": "within: mt64s mt64s 2"
+            },
+            {
+              "kind": "str",
+              "value": "between: kiss32 kiss32 2"
+            },
+            {
+              "kind": "str",
+              "value": "nestedones after rng default: default mt64 2"
+            },
+            {
+              "kind": "str",
+              "value": "within: mt64s mt64s 2"
+            },
+            {
+              "kind": "str",
+              "value": "between: kiss32 kiss32 2"
+            },
+            {
+              "kind": "str",
+              "value": "nestedones after rng kiss32: kiss32 kiss32 2"
+            },
+            {
+              "kind": "str",
+              "value": "within: mt64s mt64s 2"
+            },
+            {
+              "kind": "str",
+              "value": "between: kiss32 kiss32 2"
+            },
+            {
+              "kind": "str",
+              "value": "nestedones after rngstream 9: mt64s mt64s 2"
+            },
+            {
+              "kind": "str",
+              "value": "keepsorted after rng default: default mt64 5"
+            },
+            {
+              "kind": "str",
+              "value": "keepsorted after rng kiss32: kiss32 kiss32 5"
+            },
+            {
+              "kind": "str",
+              "value": "keepsorted after rngstream 9: mt64s mt64s 5"
+            },
+            {
+              "kind": "str",
+              "value": "returns after rng default: default mt64 6"
+            },
+            {
+              "kind": "str",
+              "value": "returns after rng kiss32: kiss32 kiss32 6"
+            },
+            {
+              "kind": "str",
+              "value": "returns after rngstream 9: mt64s mt64s 6"
+            },
+            {
+              "kind": "str",
+              "value": "by: default mt64 4"
+            },
+            {
+              "kind": "str",
+              "value": "within: mt64s mt64s 2"
+            },
+            {
+              "kind": "str",
+              "value": "version 13: default mt64 2"
+            },
+            {
+              "kind": "str",
+              "value": "within: mt64s mt64s 2"
+            },
+            {
+              "kind": "str",
+              "value": "prefixes: default mt64 2"
+            },
+            {
+              "kind": "str",
+              "value": "inner: mt64s mt64s 7"
+            },
+            {
+              "kind": "str",
+              "value": "do: default mt64 7"
+            },
+            {
+              "kind": "str",
+              "value": "inner: mt64s mt64s 7"
+            },
+            {
+              "kind": "str",
+              "value": "run: default mt64 7"
+            },
+            {
+              "kind": "str",
+              "value": "inner: mt64s mt64s 7"
+            },
+            {
+              "kind": "str",
+              "value": "include: mt64s mt64s 7"
+            },
+            {
+              "kind": "str",
+              "value": "blocks: mt64s mt64s 8"
+            },
+            {
+              "kind": "str",
+              "value": "mata: mt64s mt64s 11"
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": "1"
+            }
+          ]
+        },
+        {
+          "name": "half",
+          "storage_type": {
+            "kind": "byte"
+          },
+          "label": null,
+          "display_format": "%8.0g",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1.0
+              }
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [
+        "half"
+      ],
+      "unordered_tie_keys": null
+    },
+    "stdout": "(80 missing values generated)\nrng set to mt64s\nrng set to mt64s\nrng set to mt64s\nrng set to mt64s\nrng set to mt64s\nrng set to mt64s\nrng set to mt64s\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> half = 0\nrng set to mt64s\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> half = 1\nrng set to mt64s\nrng set to mt64s\nrng set to mt64s\nend of do-file\nrng set to mt64s\n.     capture {\n. }\nrng set to mt64s\n",
+    "output_files": {},
+    "completed": true
+  }
+}

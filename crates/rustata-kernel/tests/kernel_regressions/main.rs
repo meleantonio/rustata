@@ -49,6 +49,7 @@ mod stcox_sweep;
 mod stepner_support;
 mod sts_sweep;
 mod svy_endless_steps;
+mod truncated_count_maxima;
 mod ts_expressions;
 mod two_way_tables;
 mod w2b_review_regressions;

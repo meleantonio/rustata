@@ -622,7 +622,8 @@ impl GStat {
     }
 }
 
-fn ordinal_suffix(v: f64) -> &'static str {
+/// `st` for 1, `th` for 11.
+pub(crate) fn ordinal_suffix(v: f64) -> &'static str {
     if v.fract() != 0.0 {
         return "th";
     }

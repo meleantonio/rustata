@@ -21,8 +21,10 @@
 //!    match (giving up permanently after `MAX_RECOMPILE_MISSES` consecutive text changes).
 //!
 //! `local`, `scalar` and the one-line `if` and `else` have plans of their own ([`line_plan`]), and so
-//! have small commands like `display` and `post` ([`command_plan`]).
+//! have small commands like `display` and `post` ([`command_plan`]) and calls of programs
+//! ([`call_plan`]).
 
+mod call_plan;
 mod command_plan;
 pub(crate) mod line_plan;
 
@@ -42,13 +44,15 @@ use crate::estimation::postest::contains_matrix_scalar_func;
 use crate::estimation::sample::{WeightKind, extract_weight_clause};
 use crate::session::{SessionError, StataMissing, StataScalar, StataSession};
 
+use self::call_plan::CallPlan;
 use self::command_plan::CommandPlan;
 use self::line_plan::{BranchPlan, LinePlan, Taken};
 use super::control_flow::{LineStream, exec_expanded_line, run_branch};
 use super::expr::{BinaryOp, BoundEvalCtx, BoundNumExpr, Expr, parse_expr};
 use super::{
-    ExecCtx, Flow, SmallPrefixes, execute_expanded, execute_statement, failed_command,
-    is_single_line_else, peel_prefixes, split_command_word, visible_program, with_prefixes,
+    ExecCtx, Flow, SmallPrefixes, exec_program_body, execute_expanded, execute_statement,
+    failed_command, is_single_line_else, peel_prefixes, repetitions, split_command_word,
+    visible_program, with_prefixes,
 };
 
 /// Stop attempting `ExpandedCache` recompiles after this many consecutive expanded-text misses.
@@ -86,8 +90,8 @@ impl CachedStmtSlot {
 
     /// Whether it still has the plan of [`Self::lasting`].
     pub(crate) fn is_lasting(&self) -> bool {
-        use CachedStmtState::{Branch, Command, Line};
-        matches!(self.0, Line(_) | Branch(_) | Command(_))
+        use CachedStmtState::{Branch, Call, Command, Line};
+        matches!(self.0, Line(_) | Branch(_) | Command(_) | Call(_))
     }
 
     /// Drop what depends on the data and the settings of a run, and its long texts.
@@ -96,6 +100,7 @@ impl CachedStmtSlot {
             CachedStmtState::Line(plan) => plan.forget(),
             CachedStmtState::Branch(plan) => plan.forget(),
             CachedStmtState::Command(plan) => plan.forget(),
+            CachedStmtState::Call(plan) => plan.forget(),
             _ => *self = Self::uncompiled(),
         }
     }
@@ -113,6 +118,8 @@ enum CachedStmtState {
     Branch(Box<BranchPlan>),
     /// One of the small commands.
     Command(Box<CommandPlan>),
+    /// The call of a program.
+    Call(Box<CallPlan>),
     /// Macro-free statement (contains neither `` ` `` nor `$`) with pre-peeled prefixes.
     MacroFree {
         prefixes: SmallPrefixes,
@@ -163,6 +170,8 @@ enum CompiledPlan {
     Regress {
         /// The command as typed. A program of that name runs in its place.
         word: String,
+        /// The whole command.
+        text: String,
         plan: Box<ParsedRegressPlan>,
     },
 }
@@ -323,7 +332,9 @@ pub(crate) fn try_exec_cached(
     if session.row_restriction().is_some() || session.by_group_context().is_some() {
         return None;
     }
+    // Another session may have run on this thread.
     crate::commands::set_thread_varabbrev(session.varabbrev());
+    crate::estimation::factor::set_thread_user_version(session.user_version_num());
 
     let run_expanded = |session: &mut StataSession, expanded: &str| match stream {
         Some(stream) => {
@@ -333,7 +344,10 @@ pub(crate) fn try_exec_cached(
     };
     match state {
         CachedStmtState::PermanentFallback => None,
-        CachedStmtState::Line(_) | CachedStmtState::Branch(_) | CachedStmtState::Command(_) => {
+        CachedStmtState::Line(_)
+        | CachedStmtState::Branch(_)
+        | CachedStmtState::Command(_)
+        | CachedStmtState::Call(_) => {
             let is_line = stream.is_some();
             exec_lasting_plan(session, ctx, line_number, raw_statement, state, is_line)
         }
@@ -433,7 +447,10 @@ impl CachedStmtState {
         if let Some(plan) = BranchPlan::new(line) {
             return Some(Self::Branch(Box::new(plan)));
         }
-        CommandPlan::new(line).map(|plan| Self::Command(Box::new(plan)))
+        if let Some(plan) = CommandPlan::new(line) {
+            return Some(Self::Command(Box::new(plan)));
+        }
+        CallPlan::new(line).map(|plan| Self::Call(Box::new(plan)))
     }
 }
 
@@ -452,6 +469,7 @@ fn exec_lasting_plan(
             exec_branch_plan(session, ctx, line_number, raw_statement, state, is_line)
         }
         CachedStmtState::Command(_) => exec_command_plan(session, raw_statement, state, is_line),
+        CachedStmtState::Call(_) => exec_call_plan(session, ctx, raw_statement, state, is_line),
         _ => None,
     }
 }
@@ -471,7 +489,11 @@ fn exec_line_plan(
         return Some(result);
     }
     if plan.is_spent() {
-        *state = CachedStmtState::PermanentFallback;
+        // Its function may still need no more than the text.
+        *state = match CommandPlan::of_known_word(raw_statement.trim()) {
+            Some(plan) => CachedStmtState::Command(Box::new(plan)),
+            None => CachedStmtState::PermanentFallback,
+        };
     }
     None
 }
@@ -485,10 +507,6 @@ fn exec_command_plan(
     let CachedStmtState::Command(plan) = state else {
         return None;
     };
-    // Repetitions that are watched go by what the dispatcher says of a command.
-    if session.is_watched() {
-        return None;
-    }
     if plan.fill(session, raw_statement, is_line).is_some() {
         let result = with_prefixes(session, &plan.prefixes, |session| {
             plan.run(session).map(|()| Flow::Normal)
@@ -500,6 +518,43 @@ fn exec_command_plan(
         *state = CachedStmtState::PermanentFallback;
     }
     None
+}
+
+fn exec_call_plan(
+    session: &mut StataSession,
+    ctx: ExecCtx<'_>,
+    raw_statement: &str,
+    state: &mut CachedStmtState,
+    is_line: bool,
+) -> Option<Result<Flow, SessionError>> {
+    let CachedStmtState::Call(plan) = state else {
+        return None;
+    };
+    let Some((program, file)) = plan.fill(session, raw_statement, is_line) else {
+        if plan.is_spent() {
+            *state = CachedStmtState::PermanentFallback;
+        }
+        return None;
+    };
+    let text = plan.text();
+    let flow = with_prefixes(session, &plan.prefixes, |session| {
+        crate::runtime::expr_ext::reset_running_sums();
+        let run = |session: &mut StataSession| {
+            let args = split_command_word(text).1;
+            exec_program_body(session, &program, args, ctx.depth, file)?;
+            Ok(Flow::Normal)
+        };
+        if session.is_watched() {
+            repetitions::watched_command(session, text, run)
+        } else {
+            run(session)
+        }
+    });
+    failed_command::note(session, text, &flow);
+    if flow.is_ok() && session.lacks_xtreg_re_rmse() {
+        crate::estimation::postest::cache_xtreg_re_rmse_if_missing(session);
+    }
+    Some(flow)
 }
 
 fn exec_branch_plan(
@@ -942,6 +997,7 @@ fn compile_regress_plan(session: &StataSession, body: &str, rest: &str) -> Optio
     let plan = try_compile_regress_plan(session, rest).ok()??;
     Some(CompiledPlan::Regress {
         word: split_command_word(body).0.to_string(),
+        text: body.to_string(),
         plan: Box::new(plan),
     })
 }
@@ -1025,9 +1081,17 @@ fn exec_compiled_plan(
                     )?;
                 }
             }
-            CompiledPlan::Regress { plan, .. } => {
-                exec_regress_plan(session, plan)?;
-                crate::estimation::sorts::count_sorts_of_regress(session);
+            CompiledPlan::Regress { word, text, plan } => {
+                let run = |session: &mut StataSession| {
+                    exec_regress_plan(session, plan)?;
+                    crate::estimation::sorts::count_sorts_of_regress(session);
+                    Ok(Flow::Normal)
+                };
+                let rest = split_command_word(text).1;
+                if let Some(kind) = super::kept_fits::may_be_kept(session, word, rest) {
+                    return super::kept_fits::run(session, text, kind, run);
+                }
+                return run(session);
             }
         }
         Ok(Flow::Normal)
@@ -2122,6 +2186,14 @@ forvalues i = 1/4 {
         s.run_script(FIT).unwrap();
         assert_eq!(in_loop, rank(&s));
         assert_ne!(in_loop, latest);
+        // Another session on this thread has a version of its own.
+        let mut fresh = StataSession::new(std::env::temp_dir());
+        fresh.run_script(data).unwrap();
+        s.run_script("version 14").unwrap();
+        fresh
+            .run_script(&format!("forvalues i = 1/5 {{\n{FIT}}}\n"))
+            .unwrap();
+        assert_eq!(rank(&fresh), latest);
     }
 
     #[test]

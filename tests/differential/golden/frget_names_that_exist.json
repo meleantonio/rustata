@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "case_id": "frget_names_that_exist",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": null,
+    "stdout": "*, from(u): 110 k=. stale=.\n  new <> old <> out <> there <sid k2 own>\no*, from(u): 110 k=. stale=.\n  new <> old <> out <> there <own>\ny own, from(u): 110 k=. stale=.\n  new <> old <> out <> there <own>\ny own, from(u) exclude(own): 0 k=1 stale=.\n  new <y> old <y> out <own> there <>\n  y float size: . 10 20 30 40 50 .\ny own, from(u) suffix(2): 198 k=. stale=.\n  new <> old <> out <> there <>\ny own, from(u) suffix(_2): 0 k=2 stale=.\n  new <y_2 own_2> old <y own> out <> there <>\n  y_2 float size: . 10 20 30 40 50 .\n  own_2 float : . -1 -2 -3 -4 -5 .\na = y own = k2, from(u): 110 k=. stale=.\n  new <> old <> out <> there <own>\na = y a = k2, from(u): 110 k=. stale=.\n  new <> old <> out <> there <>\nown = y own = yy, from(u): 110 k=. stale=.\n  new <> old <> out <> there <>\na = y a = yy own = y, from(u): 110 k=. stale=.\n  new <> old <> out <> there <>\nu = y, from(u): 110 k=. stale=.\n  new <> old <> out <> there <u>\n",
+    "output_files": {},
+    "completed": true
+  }
+}

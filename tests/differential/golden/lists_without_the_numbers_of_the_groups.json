@@ -1,0 +1,804 @@
+{
+  "schema_version": 1,
+  "case_id": "lists_without_the_numbers_of_the_groups",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 192,
+      "variables": [
+        {
+          "name": "line",
+          "storage_type": {
+            "kind": "str",
+            "width": 500
+          },
+          "label": null,
+          "display_format": "%500s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "_byindex -"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;x idx: 0 <x idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;idx: 0 <idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;idx idx: 0 <idx idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;x-idx: 0 <x y s s2 idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;id*: 0 <idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);x idx: 0 <x idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1);x idx: 103 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(string);s idx: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(numeric);x s: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varname;idx: 0 <idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varname(string);idx: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts);L.idx F2.idx D2.x: 0 <L.idx F2.idx D2.x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts);L(0/2).idx x: 0 <idx L.idx L2.idx x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts string);L.x s: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);x i.idx idx: 0 <x i.idx idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);x c.idx#c.x: 0 <x c.idx#c.x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);c.(idx x): 0 <idx x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);o.idx 1.idx: 0 <o.idx i1.idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv numeric);x c.s: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv numeric);i.x s2: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv string);c.idx s: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv string);s i.x: 0 <s i.x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv string);i.x y: 0 <i.x y> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv string);i.x##c.y s: 0 <i.x y i.x#c.y s> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv string);s x: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv ts);cL.idx x: 0 <L.idx x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv ts string);iL.x s: 0 <iL.x s> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "newvarlist;first second: 0 <first second> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "newvarlist(fv);x idx: 0 <x idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "newvarlist(fv);c.idx i.idx x: 0 <idx i.idx x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "newvarlist(fv max=1);x idx: 103 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "newvarlist(fv numeric);x s2: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "newvarlist(fv string);s i.x: 0 <s i.x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "[varlist];: 0 <g x y s s2 idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "[varlist(fv)];: 0 <g x y s s2 idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "[varlist(string)];: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname);, v(idx): 0 <> v <idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname);, v(x): 0 <> v <x> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname string);, v(idx): 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname string);, v(s): 0 <> v <s> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname fv);, v(i.idx): 0 <> v <i.idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname fv);, v(c.idx): 0 <> v <idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname fv string);, v(i.x): 0 <> v <i.x> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname);, v(): 198 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist);, v(idx): 0 <> v <idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist);, v(idx idx): 0 <> v <idx idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist);, v(x idx): 0 <> v <x idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist);, v( ): 198 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist);, v(()): 102 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist fv);, v(()): 0 <> v <g x y s s2 idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist fv);, v((idx)): 0 <> v <idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist min=2);, v(x idx): 0 <> v <x idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist max=1);, v(x idx): 103 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist fv string);, v(c.idx s): 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist fv numeric);, v(x s2): 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", [v(varname)];, v(idx): 0 <> v <idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", [v(varlist)];, v(idx): 0 <> v <idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist) [w(varname)];, v(idx) w(idx): 0 <> v <idx> w <idx> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist) [n];, v(idx) n: 0 <> v <idx> w <> n <n>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname) v(varname);, v(x) v(idx): 0 <> v <idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "[varlist], v(varname);, v(idx): 0 <g x y s s2 idx> v <idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(string);, v(): 198 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(string);, v(\" \"): 0 <> v < > w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "_byindex idx"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;x idx: 0 <x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;idx: 0 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;idx idx: 0 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;x-idx: 0 <x y s s2> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;id*: 0 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);x idx: 0 <x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1);x idx: 103 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(string);s idx: 0 <s> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(numeric);x s: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varname;idx: 0 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varname(string);idx: 0 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts);L.idx F2.idx D2.x: 0 <D2.x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts);L(0/2).idx x: 0 <x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts string);L.x s: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);x i.idx idx: 0 <x i.idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);x c.idx#c.x: 0 <x c.idx#c.x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);c.(idx x): 0 <x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);o.idx 1.idx: 0 <o.idx i1.idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv numeric);x c.s: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv numeric);i.x s2: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv string);c.idx s: 0 <s> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv string);s i.x: 0 <s i.x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv string);i.x y: 0 <i.x y> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv string);i.x##c.y s: 0 <i.x y i.x#c.y s> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv string);s x: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv ts);cL.idx x: 0 <x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv ts string);iL.x s: 0 <iL.x s> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "newvarlist;first second: 0 <first second> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "newvarlist(fv);x idx: 0 <x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "newvarlist(fv);c.idx i.idx x: 0 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "newvarlist(fv max=1);x idx: 103 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "newvarlist(fv numeric);x s2: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "newvarlist(fv string);s i.x: 0 <s i.x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "[varlist];: 0 <g x y s s2> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "[varlist(fv)];: 0 <g x y s s2> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "[varlist(string)];: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname);, v(idx): 0 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname);, v(x): 0 <> v <x> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname string);, v(idx): 0 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname string);, v(s): 0 <> v <s> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname fv);, v(i.idx): 0 <> v <i.idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname fv);, v(c.idx): 0 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname fv string);, v(i.x): 0 <> v <i.x> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname);, v(): 198 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist);, v(idx): 0 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist);, v(idx idx): 0 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist);, v(x idx): 0 <> v <x> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist);, v( ): 198 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist);, v(()): 102 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist fv);, v(()): 0 <> v <g x y s s2> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist fv);, v((idx)): 0 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist min=2);, v(x idx): 0 <> v <x> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist max=1);, v(x idx): 103 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist fv string);, v(c.idx s): 0 <> v <s> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist fv numeric);, v(x s2): 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", [v(varname)];, v(idx): 0 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", [v(varlist)];, v(idx): 0 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist) [w(varname)];, v(idx) w(idx): 0 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist) [n];, v(idx) n: 0 <> v <> w <> n <n>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname) v(varname);, v(x) v(idx): 0 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "[varlist], v(varname);, v(idx): 0 <g x y s s2> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(string);, v(): 198 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(string);, v(\" \"): 0 <> v < > w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "_byindex s"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;x idx: 0 <x idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;idx: 0 <idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;idx idx: 0 <idx idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;x-idx: 0 <x y s2 idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;id*: 0 <idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);x idx: 0 <x idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1);x idx: 103 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(string);s idx: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(numeric);x s: 0 <x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varname;idx: 0 <idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varname(string);idx: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts);L.idx F2.idx D2.x: 0 <L.idx F2.idx D2.x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts);L(0/2).idx x: 0 <idx L.idx L2.idx x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts string);L.x s: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);x i.idx idx: 0 <x i.idx idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);x c.idx#c.x: 0 <x c.idx#c.x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);c.(idx x): 0 <idx x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);o.idx 1.idx: 0 <o.idx i1.idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv numeric);x c.s: 0 <x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv numeric);i.x s2: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv string);c.idx s: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv string);s i.x: 0 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv string);i.x y: 0 <i.x y> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv string);i.x##c.y s: 0 <i.x y i.x#c.y> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv string);s x: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv ts);cL.idx x: 0 <L.idx x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv ts string);iL.x s: 0 <iL.x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "newvarlist;first second: 0 <first second> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "newvarlist(fv);x idx: 0 <x idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "newvarlist(fv);c.idx i.idx x: 0 <idx i.idx x> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "newvarlist(fv max=1);x idx: 103 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "newvarlist(fv numeric);x s2: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "newvarlist(fv string);s i.x: 0 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "[varlist];: 0 <g x y s2 idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "[varlist(fv)];: 0 <g x y s2 idx> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "[varlist(string)];: 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname);, v(idx): 0 <> v <idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname);, v(x): 0 <> v <x> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname string);, v(idx): 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname string);, v(s): 0 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname fv);, v(i.idx): 0 <> v <i.idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname fv);, v(c.idx): 0 <> v <idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname fv string);, v(i.x): 0 <> v <i.x> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname);, v(): 198 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist);, v(idx): 0 <> v <idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist);, v(idx idx): 0 <> v <idx idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist);, v(x idx): 0 <> v <x idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist);, v( ): 198 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist);, v(()): 102 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist fv);, v(()): 0 <> v <g x y s2 idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist fv);, v((idx)): 0 <> v <idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist min=2);, v(x idx): 0 <> v <x idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist max=1);, v(x idx): 103 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist fv string);, v(c.idx s): 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist fv numeric);, v(x s2): 109 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", [v(varname)];, v(idx): 0 <> v <idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", [v(varlist)];, v(idx): 0 <> v <idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist) [w(varname)];, v(idx) w(idx): 0 <> v <idx> w <idx> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varlist) [n];, v(idx) n: 0 <> v <idx> w <> n <n>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(varname) v(varname);, v(x) v(idx): 0 <> v <idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": "[varlist], v(varname);, v(idx): 0 <g x y s2 idx> v <idx> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(string);, v(): 198 <> v <> w <> n <>"
+            },
+            {
+              "kind": "str",
+              "value": ", v(string);, v(\" \"): 0 <> v < > w <> n <>"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 16.\n\nTime variable: x, 1 to 16\n        Delta: 1 unit\n",
+    "output_files": {},
+    "completed": true
+  }
+}

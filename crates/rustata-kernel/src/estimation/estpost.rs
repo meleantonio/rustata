@@ -1290,8 +1290,21 @@ fn estpost_prtest(session: &mut StataSession, rest: &str) -> Result<(), SessionE
         cols.push(var.data());
     }
 
-    let is_second = two_groups(ds, &by_name, &mut mask)?;
+    let refused = |rc, what: String| Err(SessionError::runtime(rc, what));
+    let no_rows = |mask: &[bool]| !mask.contains(&true);
+    if no_rows(&mask) {
+        return refused(2000, "no observations".to_string());
+    }
+    let Ok(is_second) = two_groups(ds, &by_name, &mut mask) else {
+        return refused(
+            450,
+            format!("more or fewer than 2 groups found in {by_name}"),
+        );
+    };
     unselect_empty_rows(&cols, listwise, &mut mask);
+    if no_rows(&mask) {
+        return refused(2000, "no observations".to_string());
+    }
 
     let n_sample = mask.iter().filter(|&&m| m).count() as f64;
     let stripes: Vec<(String, String)> = vars.iter().map(|v| (String::new(), v.clone())).collect();
@@ -1320,18 +1333,16 @@ fn estpost_prtest(session: &mut StataSession, rest: &str) -> Result<(), SessionE
         vn1.push(Some(n1));
         vn2.push(Some(n2));
         vcnt.push(Some(n1 + n2));
-        if g1.is_empty() || g2.is_empty() {
-            vp1.push(None);
-            vp2.push(None);
-            vb.push(None);
-            vse.push(None);
-            vse0.push(None);
-            vz.push(None);
-            vpl.push(None);
-            vp.push(None);
-            vpu.push(None);
-            continue;
+        // `prtest` has no result for such a variable, and `estpost` stops as `prtest` does.
+        let ones = g1.iter().chain(&g2).filter(|&&x| x == 1.0).count() as f64;
+        let name = &vars[vi];
+        if ones == 0.0 || ones == n1 + n2 {
+            return refused(450, format!("{name} does not take both values 0 and 1"));
         }
+        if g1.is_empty() || g2.is_empty() {
+            return refused(450, format!("{name} has values in one group only"));
+        }
+        crate::commands::nonparam::refuse_single_row(n1)?;
         let p1 = g1.iter().sum::<f64>() / n1;
         let p2 = g2.iter().sum::<f64>() / n2;
         let diff = p1 - p2;

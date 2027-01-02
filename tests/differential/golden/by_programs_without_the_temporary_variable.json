@@ -1,0 +1,436 @@
+{
+  "schema_version": 1,
+  "case_id": "by_programs_without_the_temporary_variable",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 100,
+      "variables": [
+        {
+          "name": "line",
+          "storage_type": {
+            "kind": "str",
+            "width": 500
+          },
+          "label": null,
+          "display_format": "%500s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "1 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "2 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "3 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "4 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "nothing: rc 0 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "2 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "3 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "4 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "nothing, rc0: rc 0 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "keep x g: rc 111 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "keep x g, rc0: rc 111 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "drop it: rc 111 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "drop it, rc0: rc 111 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "rename it: rc 111 N 16 k 3"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "rename it, rc0: rc 111 N 16 k 3"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "2 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "3 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "4 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "preserve, keep: rc 0 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "2 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "3 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "4 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "preserve, keep, rc0: rc 0 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "2 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "3 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "4 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "preserve, clear: rc 0 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "2 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "3 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "4 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "preserve, clear, rc0: rc 0 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "2 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "3 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "4 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "preserve, drop all: rc 0 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "2 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "3 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "4 marksample 111 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "preserve, drop all, rc0: rc 0 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 0 0 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "2 marksample 0 0 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "3 marksample 0 0 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "4 marksample 0 0 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "preserve, no rows: rc 0 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 0 0 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "2 marksample 0 0 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "3 marksample 0 0 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "4 marksample 0 0 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "preserve, no rows, rc0: rc 0 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "2 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "3 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "4 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "preserve, other rows: rc 0 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "2 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "3 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "4 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "preserve, other rows, rc0: rc 0 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 111 4 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "2 marksample 111 4 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "3 marksample 111 4 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "4 marksample 111 4 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "some variables in a frame: rc 0 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 111 4 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "2 marksample 111 4 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "3 marksample 111 4 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "4 marksample 111 4 noby 0 mark 111 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "some variables in a frame, rc0: rc 0 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 0 3 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "2 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "3 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "4 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "copy of the frame: rc 0 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 marksample 0 3 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "2 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "3 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "4 marksample 0 4 noby 0 mark 0 bad 111"
+            },
+            {
+              "kind": "str",
+              "value": "copy of the frame, rc0: rc 0 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 of 16"
+            },
+            {
+              "kind": "str",
+              "value": "2 of 16"
+            },
+            {
+              "kind": "str",
+              "value": "fails: rc 459 N 16 k 2"
+            },
+            {
+              "kind": "str",
+              "value": "1 of 16"
+            },
+            {
+              "kind": "str",
+              "value": "2 of 16"
+            },
+            {
+              "kind": "str",
+              "value": "3 of 16"
+            },
+            {
+              "kind": "str",
+              "value": "4 of 16"
+            },
+            {
+              "kind": "str",
+              "value": "fails, rc0: rc 0 N 16 k 2"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\n",
+    "output_files": {},
+    "completed": true
+  }
+}

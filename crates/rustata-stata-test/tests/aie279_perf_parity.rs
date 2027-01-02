@@ -5333,6 +5333,170 @@ fn aie279_m23_elements_parity() {
     run(&data_case("aie279_m23_top", &script));
 }
 
+const MEMBERS_HEAD: &str = r#"
+mata:
+struct lm_s {
+    real colvector y, p
+    real matrix M
+    real scalar k, n
+    transmorphic matrix v
+}
+struct lm_o {
+    struct lm_s scalar in
+    struct lm_s vector list
+}
+class lm_base {
+    public:
+    real colvector y, p
+    real scalar k, n
+    static real scalar count
+    struct lm_s scalar in
+    void fill()
+    void bare()
+    void own()
+    void both()
+    void rare()
+    void statics()
+    void scalars()
+    void inner()
+    void other()
+    virtual void add()
+    final void last()
+}
+class lm_kid extends lm_base {
+    public:
+    real colvector y
+    virtual void add()
+    void kid()
+}
+void lm_base::fill(real scalar u) {
+    p = (20::1)
+    y = (1::20) / 8 * u
+    k = 2
+    n = 20
+    count = 1
+    in.y = y / 3
+    in.p = p
+    in.k = u
+}
+void lm_base::bare() for (i = 1; i <= rows(p); i++) y[p[i]] = y[p[i]] + i / 3
+void lm_base::own() for (i = 1; i <= length(this.p); i++) this.y[this.p[i]] = this.y[this.p[i]] * 1.1 + i
+void lm_base::both() {
+    for (i = 2; i <= n; i++) y[i] = this.y[i - 1] + 1
+    for (i = 1; i <= n; i++) {
+        k = k + i
+        this.k = this.k * 2
+    }
+}
+void lm_base::rare() for (i = 1; i <= n; i++) {
+    k = k + 1
+    if (i > 17) y[i] = -i
+}
+void lm_base::statics() for (i = 1; i <= n; i++) {
+    count = count + i
+    k = k + this.count
+}
+void lm_base::scalars() {
+    for (k = 1; k <= n; k++) y[k] = k
+    while (this.k > 0) this.k = this.k - 1.5
+}
+void lm_base::inner(struct lm_s scalar b) for (i = 2; i <= n; i++) in.y[i] = in.y[i - 1] + in.p[i] + b.y[i - 1]
+void lm_base::other(class lm_base scalar b) for (i = 2; i <= n; i++) y[i] = b.y[i - 1] + 1
+void lm_base::add() for (i = 1; i <= n; i++) k = k + y[i]
+void lm_base::last() for (i = 1; i <= n; i++) in.k = in.k + sqrt(y[i])
+void lm_kid::add() for (i = 1; i <= n; i++) k = k - y[i]
+void lm_kid::kid() for (i = 1; i <= n; i++) y[i] = y[i] + p[i]
+void lm_fill(struct lm_s scalar s, real scalar u) {
+    s.p = (20::1)
+    s.y = (1::20) / 8 * u
+    s.M = J(4, 3, u)
+    s.k = 3
+    s.n = 20
+}
+void lm_two(struct lm_s scalar a, struct lm_s scalar b) for (i = 2; i <= 20; i++) a.y[i] = b.y[i - 1] + 1
+void lm_part(struct lm_o scalar a, struct lm_s scalar b) for (i = 2; i <= 20; i++) a.in.y[i] = b.y[i - 1] + 1
+void lm_cell(real colvector y, struct lm_s scalar a) for (i = 2; i <= 20; i++) y[i] = a.y[i - 1] + 1
+void lm_number(real scalar k, struct lm_s scalar a) for (i = 2; i <= 20; i++) a.k = k + a.k / 2
+void lm_sizes(real colvector y, struct lm_s scalar a) for (i = 2; i <= 20; i++) a.k = a.k + rows(y)
+void lm_show(struct lm_s scalar s) {
+    m21(s.y[|1 \ (rows(s.y) > 6 ? 6 : rows(s.y))|]')
+    m21((rows(s.y), sum(s.y), s.k, s.n, sum(s.M)))
+}
+void lm_stop(struct lm_s scalar s, real scalar how) for (i = 1; i <= 25; i++) {
+    s.k = s.k + i
+    if (how == 1 & i == 14) {
+        s.v = "a"
+        s.k = s.v + s.k
+    }
+    if (how == 2 & i == 14) _error(3498)
+    if (how == 3 & i == 14) return
+    if (how == 4 & i == 14) s.M[i, 1] = 1
+    if (how == 5 & i == 14) s.y = J(5, 1, 0)
+    if (how == 6 & i == 14) s.y = s.y \ s.y
+    s.y[i] = s.k
+}
+lm_g = lm_s()
+end
+"#;
+
+/// Loops whose numbers are members of structures and classes: under two names, behind copies and
+/// pointers, in other instances, of parents, with other types, and what a stop leaves.
+#[test]
+fn mata_loops_over_members_parity() {
+    let s = "struct lm_s scalar s, t; struct lm_o scalar o; lm_fill(s, 1); lm_fill(t, 2)";
+    let c = "class lm_base scalar b, c; class lm_kid scalar d; b.fill(1); c.fill(2); d.fill(3); d.y = b.y :+ 100";
+    let of_structures = [
+        "for (i = 1; i <= rows(s.p); i++) s.y[s.p[i]] = s.y[s.p[i]] + i; lm_show(s)",
+        "for (i = 1; i <= s.n; i++) { s.k = s.k + s.y[i]; if (s.k > 9) s.n = 15; }; lm_show(s)",
+        "for (h = 1; h <= 5; h++) for (i = 1; i <= 4; i++) for (j = 1; j <= 3; j++) s.M[i, j] = s.M[i, j] * i - j; m21(s.M)",
+        "for (s.k = 1; s.k <= s.n; s.k = s.k + 1) t.k = t.k + s.k; lm_show(s); lm_show(t)",
+        "t = s; for (i = 1; i <= 20; i++) { t.y[i] = -i; t.k = i; }; lm_show(s); lm_show(t)",
+        "t = s; for (i = 1; i <= 20; i++) { s.y[i] = t.y[21 - i]; t.k = s.k + 1; }; lm_show(s); lm_show(t)",
+        "o.in = s; o.list = lm_s(3); o.list[2] = s; for (i = 1; i <= 20; i++) { o.in.y[i] = i; o.in.k = o.in.k + s.y[i]; }; lm_show(s); lm_show(o.in); lm_show(o.list[2])",
+        "o.list = lm_s(2); o.list[1] = s; o.list[2] = t; for (i = 2; i <= 20; i++) o.list[mod(i, 2) + 1].y[i] = o.list[2].y[i - 1] + 1; lm_show(o.list[1]); lm_show(o.list[2]); lm_show(t)",
+        "q = &(s.y); r = &(s.k); for (i = 1; i <= 20; i++) { s.y[i] = i; s.k = s.k + i; }; m21((sum(*q), *r))",
+        "q = &(s.y); r = &(s.k); z = 0; for (i = 2; i <= 20; i++) { s.y[i] = i; *r = i; z = z * 2 + (*q)[i - 1] + s.k; }; m21(z)",
+        "lm_two(s, s); lm_show(s)",
+        "lm_two(s, t); lm_show(s); lm_show(t)",
+        "t = s; lm_two(s, t); lm_show(s); lm_show(t)",
+        "o.in = s; lm_part(o, o.in); lm_show(o.in); lm_part(o, s); lm_show(o.in); lm_show(s)",
+        "o.list = lm_s(2); o.list[1] = s; o.list[2] = t; lm_two(o.list[1], o.list[1]); lm_two(o.list[2], o.list[1]); lm_show(o.list[1]); lm_show(o.list[2])",
+        "lm_cell(s.y, s); lm_show(s); lm_cell(t.y, s); lm_show(t)",
+        "lm_number(s.k, s); lm_show(s); lm_number(t.k, s); lm_show(s); lm_sizes(s.y, s); lm_show(s)",
+        "for (i = 1; i <= 20; i++) { s.y[i] = s.y[i] > 1 ? .b : s.y[i]; if (missing(s.y[i])) s.k = .c; }; m21((missing(s.y), s.k, sum(s.y)))",
+        "s = lm_s(); z = 0; for (i = 1; i <= 20; i++) z = z + rows(s.y) + cols(s.M) + rows(s.k); m21((z, s.k))",
+        "s = lm_s(); for (i = 1; i <= 20; i++) s.y[i] = 1",
+        "s.M = J(1, 20, 3); for (i = 1; i <= 20; i++) s.M[i] = s.M[i] + i; m21(s.M); s.M = 5; for (i = 1; i <= 20; i++) s.M = s.M + i; m21(s.M)",
+        "s.v = J(20, 1, \"a\"); z = 0; for (i = 1; i <= 20; i++) { if (i == 9) s.v[i + 1] = \"b\"; if (s.v[i] == \"a\") z = z + 1; }; m21(z)",
+        "s.v = J(20, 1, 2i); z = 0; for (i = 1; i <= 20; i++) { s.v[i] = s.v[i] * i; z = z + Im(s.v[i]); }; m21(z)",
+        "s.v = 1; for (i = 1; i <= 20; i++) { s.v = s.v + 1; if (i == 12) s.v = \"x\"; if (i == 12) break; }; m21(s.v)",
+        "z = 0; s.v = .; st_view(s.v, (1, 2, 3), \"a\"); for (j = 1; j <= 9; j++) for (i = 1; i <= 3; i++) z = z + s.v[i] * j; m21(z); for (j = 1; j <= 9; j++) for (i = 1; i <= 3; i++) s.v[i] = s.v[i] + j; m21(st_data((1, 2, 3), \"a\"))",
+        "for (i = 1; i <= 20; i++) { s.y[i] = i; if (i == 12) s.y = s.y \\ 7; if (i == 15) s = t; }; lm_show(s)",
+        "for (i = 1; i <= 25; i++) { s.k = s.k + i; s.y[i] = s.k; }",
+    ];
+    let of_classes = [
+        "b.bare(); m21(b.y'); b.own(); m21(b.y')",
+        "b.both(); m21(b.y'); m21(b.k)",
+        "b.rare(); d.rare(); m21((b.k, d.k, sum(b.y), sum(d.y))); d.last(); d.add(); m21((d.k, d.in.k))",
+        "b.statics(); m21((b.count, c.count, b.k)); c.statics(); m21((b.count, c.count, c.k))",
+        "b.scalars(); m21((b.k, sum(b.y)))",
+        "b.inner(b.in); m21(b.in.y'); b.inner(c.in); m21(b.in.y'); m21(c.in.y')",
+        "b.other(b); m21(b.y'); b.other(c); m21(b.y'); c.other(b); m21(c.y')",
+        "c = b; c.bare(); m21((sum(b.y), sum(c.y))); b.own(); m21((sum(b.y), sum(c.y)))",
+        "b.add(); d.add(); d.bare(); m21((b.k, d.k)); d.kid(); d.add(); m21((d.k, sum(d.y)))",
+    ];
+    let mut bodies: Vec<String> = of_structures.map(|body| format!("{s}; {body}")).into();
+    bodies.extend(of_classes.map(|body| format!("{c}; {body}")));
+    // What an error or the end of the function leaves in an instance that lives on.
+    bodies.extend((0..=6).map(|how| {
+        format!(
+            r#"stata("mata: lm_fill(lm_g, 1)"); stata("capture mata: lm_stop(lm_g, {how})"); m21(st_numscalar("c(rc)")); stata("mata: lm_show(lm_g)")"#
+        )
+    }));
+    let bodies: Vec<&str> = bodies.iter().map(String::as_str).collect();
+    run_bodies("mata_loops_over_members", MEMBERS_HEAD, &bodies);
+}
+
 /// `estat` after the data changed: the fitted columns on today's data in `e(sample)` with the stored results of the
 /// fit, and an error where a factor value is no level. A new level once panicked.
 #[test]

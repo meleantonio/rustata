@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
+use rustata_kernel::runtime::validate::check_source;
 use rustata_kernel::{
     ColumnData, ExecutionTraceEntry, PackedNum, StataDataset, StataMissing,
     StataStorageType as KernelStorageType, StrLValue,
@@ -428,6 +429,9 @@ impl DifferentialEngine for RustataEngine {
             )));
         }
 
+        if response.eof_completed && response.eof_rc == 0 {
+            check_validate_accepts(case).map_err(fail)?;
+        }
         let checkpoints = response
             .checkpoints
             .into_iter()
@@ -452,6 +456,16 @@ impl DifferentialEngine for RustataEngine {
             confinement: Some(confinement),
         })
     }
+}
+
+/// `rustata validate` must accept every do-file that ran without an error.
+fn check_validate_accepts(case: &DiffCase) -> Result<(), String> {
+    let found = match check_source(&case.case_id, case.do_script.as_bytes()) {
+        Ok(checked) if checked.problems.is_empty() => return Ok(()),
+        Ok(checked) => format!("{:?}", checked.problems),
+        Err(err) => err.to_string(),
+    };
+    Err(format!("`validate` rejects a do-file that runs: {found}"))
 }
 
 fn packed_to_cell<P: PackedNum>(c: &P) -> CellValue {

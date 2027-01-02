@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "case_id": "frget_links_by_two_variables",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": null,
+    "stdout": "y id k2, from(lnk) prefix(u_): 0 k=1 stale=.\n  new <u_k2> old <k2> out <y id> there <>\n  u_k2 float : . . . . . . .\n*, from(lnk) prefix(u_): 0 k=5 stale=.\n  new <u_sid u_k2 u_yy u_name u_own> old <sid k2 yy name own> out <id y _hidden __two> there <>\n  u_sid str2 :       \n  u_k2 float : . . . . . . .\n  u_yy double : . . . . . . .\n  u_name str4 :       \n  u_own float : . . . . . . .\n",
+    "output_files": {},
+    "completed": true
+  }
+}

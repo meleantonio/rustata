@@ -12,6 +12,7 @@
 //! Note: `daily()` is intentionally omitted because live StataNow/SE 19.5 Mata returns `r(3499)`
 //! for `daily()` (it is a Stata expression-language alias only).
 
+use super::old_date::OldMask;
 use super::*;
 
 /// Earliest valid Stata daily date (`01jan0100`).
@@ -79,6 +80,7 @@ pub(super) fn register(
     use crate::effects::BuiltinMeta as M;
     super::register_builtins!(map, next_id,
         "date" [M::PURE_READONLY] => |c| b_date_or_clock(c, DateClockKind::Daily),
+        "date below version 10" [M::PURE_READONLY] => |c| b_date_or_clock(c, DateClockKind::OldDaily),
         "clock" [M::PURE_READONLY] => |c| b_date_or_clock(c, DateClockKind::ClockTc),
         "Clock" [M::PURE_READONLY] => |c| b_date_or_clock(c, DateClockKind::ClockTC),
         "monthly" [M::PURE_READONLY] => |c| b_periodic_str(c, PeriodicKind::Monthly),
@@ -149,7 +151,7 @@ const fn days_in_month(year: i64, month: u32) -> u32 {
 }
 
 #[inline]
-const fn stata_mdy(year: i64, month: i64, day: i64) -> Option<i64> {
+pub(super) const fn stata_mdy(year: i64, month: i64, day: i64) -> Option<i64> {
     if year < 100 || year > 9999 || month < 1 || month > 12 || day < 1 {
         return None;
     }
@@ -234,6 +236,8 @@ fn decode_topyear(val: Option<MataReal>) -> Result<Option<i64>, ()> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DateClockKind {
     Daily,
+    /// Below version 10, see [`OldMask`].
+    OldDaily,
     ClockTc,
     ClockTC,
 }
@@ -262,6 +266,8 @@ enum DateTok<'a> {
 pub struct DateMask {
     fields: Vec<ClockField>,
     has_century: bool,
+    /// Of `date()` below version 10, without the fields above.
+    old: Option<OldMask>,
 }
 
 impl DateMask {
@@ -273,13 +279,27 @@ impl DateMask {
         Some(Self {
             has_century: fields.iter().any(has_century),
             fields,
+            old: None,
+        })
+    }
+
+    /// The same for the rule that `date()` has below version 10, see [`OldMask`].
+    #[must_use]
+    pub fn old(mask: &[u8]) -> Option<Self> {
+        Some(Self {
+            fields: Vec::new(),
+            has_century: false,
+            old: Some(OldMask::new(mask)?),
         })
     }
 
     /// `date(s, mask, topyear)` in Mata and in Stata expressions (`None` = missing).
     #[must_use]
     pub fn date(&self, s: &[u8], topyear: Option<f64>) -> Option<i64> {
-        self.read(s, topyear, DateClockKind::Daily)
+        match &self.old {
+            Some(old) => old.date(s, topyear),
+            None => self.read(s, topyear, DateClockKind::Daily),
+        }
     }
 
     /// `clock(s, mask, topyear)` in Mata and in Stata expressions (`None` = missing).
@@ -410,7 +430,7 @@ fn ampm_marker_len(s: &[u8]) -> Option<usize> {
     matches!(s.get(1)?, b'm' | b'M').then_some(2)
 }
 
-fn month_from_word(word: &[u8]) -> Option<i64> {
+pub(super) fn month_from_word(word: &[u8]) -> Option<i64> {
     if word.len() < 3 {
         return None;
     }
@@ -626,7 +646,7 @@ fn parse_date_or_clock_elem(
     }
 
     match kind {
-        DateClockKind::Daily => Some(days as f64),
+        DateClockKind::Daily | DateClockKind::OldDaily => Some(days as f64),
         DateClockKind::ClockTc => {
             let tc_ms =
                 days * MS_PER_DAY + hour * 3_600_000 + minute * 60_000 + second * 1000 + millis;
@@ -682,19 +702,21 @@ fn b_date_or_clock(c: &mut Call<'_>, kind: DateClockKind) -> MataResult<MataValu
     for i in 0..shape.0 {
         for j in 0..shape.1 {
             let ty_val = topyear.as_ref().map(|ty| *bcast(ty, i, j));
-            let cell = match decode_topyear(ty_val) {
-                Ok(ty_opt) => {
-                    let sv = bcast(&s, i, j).as_bytes();
-                    let mv = bcast(&mask, i, j).as_bytes();
-                    if known.as_ref().is_none_or(|(bytes, _)| *bytes != mv) {
-                        known = Some((mv, DateMask::new(mv)));
-                    }
-                    let mask = known.as_ref().and_then(|(_, mask)| mask.as_ref());
-                    mask.and_then(|mask| parse_date_or_clock_elem(sv, mask, ty_opt, kind))
-                        .map_or(MataReal::MISSING, MataReal::new)
+            let (sv, mv) = (bcast(&s, i, j).as_bytes(), bcast(&mask, i, j).as_bytes());
+            if known.as_ref().is_none_or(|(bytes, _)| *bytes != mv) {
+                let is_old = kind == DateClockKind::OldDaily;
+                let new_mask = if is_old { DateMask::old } else { DateMask::new };
+                known = Some((mv, new_mask(mv)));
+            }
+            let mask = known.as_ref().and_then(|(_, mask)| mask.as_ref());
+            let time = mask.and_then(|mask| match kind {
+                DateClockKind::OldDaily => {
+                    let days = mask.date(sv, ty_val.and_then(MataReal::value))?;
+                    Some(days as f64)
                 }
-                Err(()) => MataReal::MISSING,
-            };
+                _ => parse_date_or_clock_elem(sv, mask, decode_topyear(ty_val).ok()?, kind),
+            });
+            let cell = time.map_or(MataReal::MISSING, MataReal::new);
             out.push(cell);
         }
     }

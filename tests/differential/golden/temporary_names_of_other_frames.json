@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "case_id": "temporary_names_of_other_frames",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 1,
+      "variables": [
+        {
+          "name": "line",
+          "storage_type": {
+            "kind": "str_l"
+          },
+          "label": null,
+          "display_format": "%9s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str_l_text",
+              "value": " | nothing 0 in default default [g x] other [y <c> <a> <b> <a>1] | name_of_a_scalar 0 in default default [g x] other [y <c> <a> <b> <a>1] | name_of_a_matrix 0 in default default [g x] other [y <c> <a> <b> <a>1] | made_here 0 in default default [g x] other [y <c> <b> <a>1] | made_and_dropped 0 in default default [g x] other [y <c> <b> <a>1] | made_there 0 in default default [g x] other [y] | an_own_variable 0 in default default [g x first] other [y <c> <a> <b> <a>1] | an_underscored_variable 0 in default default [g x __first] other [y <c> <b> <a>1] | renamed 0 in default default [g] other [y <c> <b> <a>1] | renamed_underscored 0 in default default [g __first] other [y <c> <b> <a>1] | three_names 0 in default default [g x] other [y <c> <a> <b> <a>1] | three_names_one_made 0 in default default [g x] other [y] | three_names_longer_one 0 in default default [g x] other [y] | three_names_longer_there 0 in default default [g x] other [y] | two_names_longer_there 0 in default default [g x] other [y <c> <a>1 <a>2] | made_by_a_callee 0 in default default [g x] other [y] | made_before_a_callee 0 in default default [g x] other [y <c> <b> <a>1] | callee_makes_nothing 0 in default default [g x] other [y <c> <a> <b> <a>1] | restored 0 in default default [g x] other [y <c> <b> <a>1] | only_restored 0 in default default [g x] other [y <c> <a> <b> <a>1] | saved_and_loaded 0 in default default [g x] other [y <c> <b> <a>1] | loaded 0 in default default [g x <a>] other [y <c> <a> <b> <a>1] | in_a_frame_that_goes 0 in default default [g x] other [y <c> <b> <a>1] | copied 0 in default default [g x] other [y] copy [g x] | copied_two 0 in default default [g x <a>1] other [y <c> <a>1] copy [g x <a>1] | changed 0 in other default [g x] other [y <c> <a> <b> <a>1] | by_copy 0 in default default [g x] other [y <c> <b> <a>1] copy [g x] | by_change 0 in copy default [g x] other [y <c> <b> <a>1] copy [g x] | by_and_two 0 in default default [g x] other [y] | by_and_one 0 in default default [g x <a>1] other [y <c> <a>1] | by_twice_and_one 0 in default default [g x] other [y]"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "  2.     frames reset\n  3.     fresh\n  4.     keep if g < 3\n  5.     next_names\n  6.     frame create other\n  7.     frame other {\n  8.         set obs 2\n  9.         generate y = _n\n 10.         if \"`what'\" != \"made_there\" generate `c' = 5\n 11.         generate `a' = 5\n 12.         generate `b' = 5\n 13.         generate `a'1 = 5\n 14.     }\n 15.     capture `what'\n 16.     local line `what' `=_rc' in `c(frame)'\n 17.     foreach f in default other copy {\n 18.         capture frame `f': describe, varlist\n 19.         if _rc == 0 {\n 20.             local names `r(varlist)'\n 21.             foreach k in a b c {\n 22.                 local names : subinstr local names \"``k''\" \"<`k'>\", all\n 23.             }\n 24.             local line `line' `f' [`names']\n 25.         }\n 26.     }\n 27.     global lines \"$lines | `line'\"\n 28. }\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 16.\n(8 observations deleted)\nNumber of observations (_N) was 0, now 2.\n.     set obs 1\nNumber of observations (_N) was 0, now 1.\n.     replace line = `\"$lines\"'\n(1 real change made)\n. }\n",
+    "output_files": {},
+    "completed": true
+  }
+}

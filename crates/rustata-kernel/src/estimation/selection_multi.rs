@@ -27,7 +27,7 @@ use crate::dataset::{ColumnData, StataNum, StataStorageType, StataValue, StataVa
 use crate::estimation::VceOptionBuilder;
 use crate::estimation::bivariate_rows::{BiprobitAt, BivariateTerms, TERMS, bivariate_terms};
 use crate::estimation::count_censored::{resolve_ml_vce, validate_ml_vce, wald_model_test};
-use crate::estimation::design_rows::{DesignRows, likelihood_threads, row_dots_from};
+use crate::estimation::design_rows::{DesignRows, Index, likelihood_threads, row_dots_from};
 use crate::estimation::factor::{
     ExpandedDesignMatrix, FittedColumnSpec, FittedComponent, expand_design_matrix,
     expand_plain_wildcards, parse_factor_varlist,
@@ -56,6 +56,7 @@ use crate::estimation::ml_common::{
     wald,
 };
 use crate::estimation::normal_rows::mills;
+use crate::estimation::ordered_products::{Cells, FEW_COLS};
 use crate::estimation::panel_columns::{PanelColumns, small};
 use crate::estimation::probit::{build_omitted_screen_cols, probit_as_is, screen_column_float32};
 use crate::estimation::product_factor::reject_blocks;
@@ -71,6 +72,7 @@ use crate::estimation::sample::{
     SampleIndexMap, SampleRoleSpec, WeightKind, build_estimation_sample,
     extract_weight_clause_with_default,
 };
+use crate::estimation::system_instruments::{Instruments, Limits, independent_columns};
 use crate::parallel::for_each_task;
 use crate::runtime::ado_loader::{OptionToken, split_option_tokens};
 use crate::session::{MatrixCell, SessionError, StataMatrix, StataMissing, StataSession};
@@ -1195,6 +1197,20 @@ fn exec_heckman_inner(session: &mut StataSession, rest: &str) -> Result<(), Sess
             }
         }
         symmetrize(&mut v_act, p_act);
+        // Black-box Stata 19.5: with a correlation beyond 1, the formula can give variances that no
+        // estimator has. Where a covariance is larger than its two variances allow, the block of the
+        // outcome equation becomes 0, but not its covariances with `lambda`.
+        let is_impossible = (0..p_w).any(|a| {
+            (0..a).any(|c| {
+                let largest = (v_wl[a * p_w + a] * v_wl[c * p_w + c]).sqrt();
+                v_wl[a * p_w + c].abs() > largest
+            })
+        });
+        if is_impossible {
+            for a in 0..px {
+                v_act[a * p_act..a * p_act + px].fill(0.0);
+            }
+        }
         let (_, rank_act) = sym_invsym_pivoted(&v_act, p_act);
 
         let kx = x_exp_sel.spec.n_cols();
@@ -1213,16 +1229,14 @@ fn exec_heckman_inner(session: &mut StataSession, rest: &str) -> Result<(), Sess
         let stripes: Vec<(String, String)> =
             design.columns.iter().map(|c| c.stripe.clone()).collect();
 
-        let non_cons_x: Vec<usize> = kept_x
-            .iter()
-            .copied()
-            .filter(|&c| {
-                !matches!(
-                    design.columns[c].components.as_slice(),
-                    [FittedComponent::Constant]
-                )
-            })
-            .collect();
+        // The test leaves out the slopes without a positive variance given everything else in the
+        // model and the slopes that it takes before them.
+        let is_constant =
+            |c: &FittedColumnSpec| matches!(c.components.as_slice(), [FittedComponent::Constant]);
+        let (slopes, others): (Vec<usize>, Vec<usize>) =
+            (0..p_act).partition(|&a| a < px && !is_constant(&design.columns[kept_x[a]]));
+        let tested = pivots_after(&v_act, p_act, &others, slopes);
+        let non_cons_x: Vec<usize> = tested.into_iter().map(|a| kept_x[a]).collect();
         let (chi2, df_m) = wald(&b_full, &v_full, k_total, &non_cons_x);
         let selambda = v_wl[px * p_w + px].sqrt();
 
@@ -1230,7 +1244,12 @@ fn exec_heckman_inner(session: &mut StataSession, rest: &str) -> Result<(), Sess
         put(&mut scalars, "N", n_eff);
         put(&mut scalars, "N_selected", n_sel_eff);
         put(&mut scalars, "N_nonselected", n_nonsel_eff);
-        put(&mut scalars, "df_m", df_m as f64);
+        // Without a list of outcome variables, there is no test at all.
+        let df_shown = match design.columns[..kx].iter().all(is_constant) {
+            true => f64::NAN,
+            false => df_m as f64,
+        };
+        put(&mut scalars, "df_m", df_shown);
         put(&mut scalars, "chi2", chi2);
         put(&mut scalars, "p", chi2_tail(df_m as f64, chi2));
         put(&mut scalars, "rho", rho_2s);
@@ -2168,6 +2187,7 @@ fn exec_heckprobit_inner(session: &mut StataSession, rest: &str) -> Result<(), S
         max_iter,
         tolerances: &tolerances,
         cancel: &cancel,
+        reach: None,
     };
     let far = fit.b[px + pz].abs() > 3.0;
     let fit = or_from_elsewhere(&prob, fit, ll_c, far, without_correlation, &call)?;
@@ -2350,8 +2370,8 @@ fn exec_heckprobit_inner(session: &mut StataSession, rest: &str) -> Result<(), S
 
 struct EtregressMl<'a> {
     /// `n x px_all` outcome design including the treatment indicator column.
-    x: &'a [f64],
-    z: &'a [f64],
+    x: DesignRows<'a>,
+    z: DesignRows<'a>,
     y: &'a [f64],
     t: &'a [bool],
     w: &'a [f64],
@@ -2368,12 +2388,18 @@ impl EtregressMl<'_> {
         if self.poutcomes { 4 } else { 2 }
     }
 
+    /// The linear indexes of the outcome and of the treatment.
+    fn indexes<'s>(&'s self, b: &'s [f64]) -> [Index<'s>; 2] {
+        let (x, z) = b.split_at(self.px);
+        [self.x.index(x), self.z.index(&z[..self.pz])]
+    }
+
     /// Evaluate per-observation `(ll, grad)` using cancellation-free hyperbolic exponentials
     /// `ep = 0.5 * exp(athrho)` and `em = 0.5 * exp(-athrho)`:
     /// `arg = q * (zg * cosh(a) + u * sinh(a)) = q * ((zg + u) * ep + (zg - u) * em)`.
     /// This preserves full 53-bit precision even near boundary correlations (`|athrho| ~ 17..35`)
     /// where naive `1 - tanh(a)^2` suffers catastrophic cancellation.
-    fn obs_ll_and_grad(&self, i: usize, b: &[f64]) -> (f64, Vec<f64>) {
+    fn obs_ll_and_grad(&self, i: usize, b: &[f64], indexes: &[Index<'_>; 2]) -> (f64, Vec<f64>) {
         let p = self.px + self.pz + self.n_aux();
         let mut g = vec![0.0; p];
         let aux_off = if self.poutcomes && self.t[i] { 2 } else { 0 };
@@ -2389,16 +2415,9 @@ impl EtregressMl<'_> {
         let sh = ep - em;
         let sigma = lnsig.exp();
 
-        let xrow = &self.x[i * self.px..(i + 1) * self.px];
-        let zrow = &self.z[i * self.pz..(i + 1) * self.pz];
-        let mut xb = self.off_x[i];
-        for j in 0..self.px {
-            xb += xrow[j] * b[j];
-        }
-        let mut zg = self.off_z[i];
-        for j in 0..self.pz {
-            zg += zrow[j] * b[self.px + j];
-        }
+        let (xrow, zrow) = (self.x.row(i), self.z.row(i));
+        let xb = indexes[0].at(i, self.off_x[i]);
+        let zg = indexes[1].at(i, self.off_z[i]);
         let u = (self.y[i] - xb) / sigma;
         let q = if self.t[i] { 1.0 } else { -1.0 };
         let arg = q * ((zg + u) * ep + (zg - u) * em);
@@ -2429,8 +2448,9 @@ impl EtregressMl<'_> {
     fn scores(&self, b: &[f64]) -> Vec<f64> {
         let p = self.px + self.pz + self.n_aux();
         let mut sc = vec![0.0; self.n * p];
+        let indexes = self.indexes(b);
         for i in 0..self.n {
-            let (_, gi) = self.obs_ll_and_grad(i, b);
+            let (_, gi) = self.obs_ll_and_grad(i, b, &indexes);
             sc[i * p..(i + 1) * p].copy_from_slice(&gi);
         }
         sc
@@ -2463,22 +2483,15 @@ impl MlProblem for EtregressMl<'_> {
             );
         }
         let mut ll = 0.0;
+        let indexes = self.indexes(b);
         for i in 0..self.n {
             let (ep, em, lnsig, sigma) = if self.poutcomes && self.t[i] {
                 params[1]
             } else {
                 params[0]
             };
-            let xrow = &self.x[i * self.px..(i + 1) * self.px];
-            let zrow = &self.z[i * self.pz..(i + 1) * self.pz];
-            let mut xb = self.off_x[i];
-            for j in 0..self.px {
-                xb += xrow[j] * b[j];
-            }
-            let mut zg = self.off_z[i];
-            for j in 0..self.pz {
-                zg += zrow[j] * b[self.px + j];
-            }
+            let xb = indexes[0].at(i, self.off_x[i]);
+            let zg = indexes[1].at(i, self.off_z[i]);
             let u = (self.y[i] - xb) / sigma;
             let q = if self.t[i] { 1.0 } else { -1.0 };
             let arg = q * ((zg + u) * ep + (zg - u) * em);
@@ -2516,6 +2529,15 @@ impl MlProblem for EtregressMl<'_> {
         let mut ll = 0.0;
         let mut grad = vec![0.0; p];
         let mut neg_h = vec![0.0; p * p];
+        let indexes = self.indexes(b);
+        // A few columns take less time row by row.
+        let few = match (self.x.all_entries(), self.z.all_entries()) {
+            (Some(x), Some(z)) if self.px + self.pz < FEW_COLS => Some((x, z)),
+            _ => None,
+        };
+        let mut by_xx = self.x.products(&self.x, Cells::Upper);
+        let mut by_xz = self.x.products(&self.z, Cells::All);
+        let mut by_zz = self.z.products(&self.z, Cells::Upper);
 
         for i in 0..self.n {
             let aux_off = if self.poutcomes && self.t[i] { 2 } else { 0 };
@@ -2525,16 +2547,8 @@ impl MlProblem for EtregressMl<'_> {
                 params[0]
             };
             let inv_sig = 1.0 / sigma;
-            let xrow = &self.x[i * self.px..(i + 1) * self.px];
-            let zrow = &self.z[i * self.pz..(i + 1) * self.pz];
-            let mut xb = self.off_x[i];
-            for j in 0..self.px {
-                xb += xrow[j] * b[j];
-            }
-            let mut zg = self.off_z[i];
-            for j in 0..self.pz {
-                zg += zrow[j] * b[self.px + j];
-            }
+            let xb = indexes[0].at(i, self.off_x[i]);
+            let zg = indexes[1].at(i, self.off_z[i]);
             let u = (self.y[i] - xb) * inv_sig;
             let q = if self.t[i] { 1.0 } else { -1.0 };
             let arg = q * ((zg + u) * ep + (zg - u) * em);
@@ -2564,12 +2578,6 @@ impl MlProblem for EtregressMl<'_> {
 
             let idx_a = self.px + self.pz + aux_off;
             let idx_s = idx_a + 1;
-            for j in 0..self.px {
-                grad[j] += wi * g_xb * xrow[j];
-            }
-            for j in 0..self.pz {
-                grad[self.px + j] += wi * g_zg * zrow[j];
-            }
             grad[idx_a] += wi * g_a;
             grad[idx_s] += wi * g_s;
 
@@ -2586,30 +2594,49 @@ impl MlProblem for EtregressMl<'_> {
             let nh_a_s = wi * (-(lam_p * da_a * da_s + lam * (-q * u * ch)));
             let nh_s_s = wi * (2.0 * u * u - (lam_p * da_s * da_s + lam * (q * u * sh)));
 
-            for r in 0..self.px {
-                let xr = xrow[r];
-                for c in r..self.px {
-                    neg_h[r * p + c] += nh_xb_xb * xr * xrow[c];
+            if let Some((x, z)) = few {
+                let x = &x[i * self.px..(i + 1) * self.px];
+                let z = &z[i * self.pz..(i + 1) * self.pz];
+                for (r, xr) in x.iter().enumerate() {
+                    grad[r] += wi * g_xb * xr;
+                    for c in r..self.px {
+                        neg_h[r * p + c] += nh_xb_xb * xr * x[c];
+                    }
+                    for (c, zc) in z.iter().enumerate() {
+                        neg_h[r * p + (self.px + c)] += nh_xb_zg * xr * zc;
+                    }
+                    neg_h[r * p + idx_a] += nh_xb_a * xr;
+                    neg_h[r * p + idx_s] += nh_xb_s * xr;
                 }
-                for c in 0..self.pz {
-                    neg_h[r * p + (self.px + c)] += nh_xb_zg * xr * zrow[c];
+                for (r, zr) in z.iter().enumerate() {
+                    let rr = self.px + r;
+                    grad[rr] += wi * g_zg * zr;
+                    for c in r..self.pz {
+                        neg_h[rr * p + (self.px + c)] += nh_zg_zg * zr * z[c];
+                    }
+                    neg_h[rr * p + idx_a] += nh_zg_a * zr;
+                    neg_h[rr * p + idx_s] += nh_zg_s * zr;
                 }
-                neg_h[r * p + idx_a] += nh_xb_a * xr;
-                neg_h[r * p + idx_s] += nh_xb_s * xr;
-            }
-            for r in 0..self.pz {
-                let zr = zrow[r];
-                let rr = self.px + r;
-                for c in r..self.pz {
-                    neg_h[rr * p + (self.px + c)] += nh_zg_zg * zr * zrow[c];
+            } else {
+                let (grad_x, grad_z) = grad.split_at_mut(self.px);
+                self.x.add_row(i, wi * g_xb, 1.0, grad_x);
+                self.z.add_row(i, wi * g_zg, 1.0, grad_z);
+                by_xx.add(i, nh_xb_xb);
+                by_xz.add(i, nh_xb_zg);
+                by_zz.add(i, nh_zg_zg);
+                let rows_z = self.px * p;
+                for (at, of_x, of_z) in [(idx_a, nh_xb_a, nh_zg_a), (idx_s, nh_xb_s, nh_zg_s)] {
+                    self.x.add_column(i, of_x, &mut neg_h[at..], p);
+                    self.z.add_column(i, of_z, &mut neg_h[rows_z + at..], p);
                 }
-                neg_h[rr * p + idx_a] += nh_zg_a * zr;
-                neg_h[rr * p + idx_s] += nh_zg_s * zr;
             }
             neg_h[idx_a * p + idx_a] += nh_a_a;
             neg_h[idx_a * p + idx_s] += nh_a_s;
             neg_h[idx_s * p + idx_s] += nh_s_s;
         }
+        by_xx.finish(&mut neg_h, p);
+        by_xz.finish(&mut neg_h[self.px..], p);
+        by_zz.finish(&mut neg_h[self.px * (p + 1)..], p);
         // Mirror upper triangle to lower triangle
         for r in 0..p {
             for c in (r + 1)..p {
@@ -2923,63 +2950,27 @@ fn exec_etregress_inner(session: &mut StataSession, rest: &str) -> Result<(), Se
         x_exp.spec.columns.insert(insert_pos, t_col_spec);
         x_exp.full_columns.insert(insert_pos, t_col_vals);
 
-        let kx_pre = x_exp.spec.columns.len();
-        let mut basis: Vec<Vec<f64>> = Vec::new();
-        let mut kept: Vec<usize> = Vec::with_capacity(kx_pre);
-        for c in 0..kx_pre {
-            if x_exp.spec.columns[c].is_omitted {
+        let asked: Vec<usize> = (0..x_exp.spec.columns.len())
+            .filter(|&c| !x_exp.spec.columns[c].is_omitted)
+            .collect();
+        let columns: Vec<&[f64]> = asked.iter().map(|&c| &x_exp.full_columns[c][..]).collect();
+        let limits = Limits {
+            nothing: 0.0,
+            spanned: 1e-9,
+            largest: f64::MAX,
+        };
+        let found = independent_columns(&columns, &w, limits);
+        let kept: Vec<usize> = found.into_iter().map(|j| asked[j]).collect();
+        for c in asked {
+            if kept.binary_search(&c).is_ok() {
                 continue;
             }
-            let col = &x_exp.full_columns[c];
-            let norm2: f64 = col.iter().zip(&w).map(|(&v, &wi)| wi * v * v).sum();
-            if norm2 <= 0.0 || !norm2.is_finite() {
-                x_exp.spec.columns[c].is_omitted = true;
-                if c != insert_pos
-                    && !matches!(
-                        x_exp.spec.columns[c].components.as_slice(),
-                        [FittedComponent::Constant]
-                    )
-                {
-                    x_exp.spec.columns[c].stripe.1 = FittedColumnSpec::format_stripe_term(
-                        &x_exp.spec.columns[c].components,
-                        true,
-                    );
-                }
-                continue;
-            }
-            let mut r = col.clone();
-            for q in &basis {
-                let dot: f64 = r
-                    .iter()
-                    .zip(q)
-                    .zip(&w)
-                    .map(|((&rv, &qv), &wi)| wi * rv * qv)
-                    .sum();
-                for (rv, &qv) in r.iter_mut().zip(q) {
-                    *rv -= dot * qv;
-                }
-            }
-            let r2: f64 = r.iter().zip(&w).map(|(&v, &wi)| wi * v * v).sum();
-            if r2 <= 1e-9 * norm2 || !r2.is_finite() {
-                x_exp.spec.columns[c].is_omitted = true;
-                if c != insert_pos
-                    && !matches!(
-                        x_exp.spec.columns[c].components.as_slice(),
-                        [FittedComponent::Constant]
-                    )
-                {
-                    x_exp.spec.columns[c].stripe.1 = FittedColumnSpec::format_stripe_term(
-                        &x_exp.spec.columns[c].components,
-                        true,
-                    );
-                }
-            } else {
-                let inv_norm = 1.0 / r2.sqrt();
-                for rv in &mut r {
-                    *rv *= inv_norm;
-                }
-                basis.push(r);
-                kept.push(c);
+            let column = &mut x_exp.spec.columns[c];
+            column.is_omitted = true;
+            if c != insert_pos
+                && !matches!(column.components.as_slice(), [FittedComponent::Constant])
+            {
+                column.stripe.1 = FittedColumnSpec::format_stripe_term(&column.components, true);
             }
         }
         kept
@@ -3397,8 +3388,8 @@ fn exec_etregress_inner(session: &mut StataSession, rest: &str) -> Result<(), Se
     }
 
     let prob = EtregressMl {
-        x: &x_mat,
-        z: &z_mat,
+        x: DesignRows::of(&x_mat, n, px, threads),
+        z: DesignRows::of(&z_mat, n, pz, threads),
         y: &y,
         t: &t_bool,
         w: &w,
@@ -4263,8 +4254,11 @@ pub(crate) fn mprobit_prob(eta: &[f64], k: usize, scale: f64, gh_z: &[f64], gh_w
     prob
 }
 
+/// Rows of [`MprobitMl`] whose products with the regressors are added together.
+const MPROBIT_ROWS: usize = 1_024;
+
 struct MprobitMl<'a> {
-    x: &'a [f64],
+    x: DesignRows<'a>,
     yidx: &'a [usize],
     w: &'a [f64],
     n: usize,
@@ -4333,20 +4327,33 @@ impl MprobitMl<'_> {
         prob.ln()
     }
 
-    fn obs_ll_and_deta(&self, i: usize, b: &[f64], eta: &mut [f64], deta: &mut [f64]) -> f64 {
-        let row = &self.x[i * self.px..(i + 1) * self.px];
+    /// The linear index of each equation.
+    fn indexes<'s>(&'s self, b: &'s [f64]) -> Vec<Index<'s>> {
+        let equations = 0..self.n_out - 1;
+        equations
+            .map(|slot| self.x.index(&b[slot * self.px..][..self.px]))
+            .collect()
+    }
+
+    /// Writes the indexes of row `i` to `eta`, zero for the base outcome.
+    fn write_eta(&self, i: usize, indexes: &[Index<'_>], eta: &mut [f64]) {
         for (j, ej) in eta.iter_mut().enumerate() {
-            if let Some(slot) = self.eq_slot(j) {
-                let mut acc = 0.0;
-                for c in 0..self.px {
-                    acc += row[c] * b[slot * self.px + c];
-                }
-                *ej = acc;
-            } else {
-                *ej = 0.0;
-            }
+            *ej = self.eq_slot(j).map_or(0.0, |slot| indexes[slot].at(i, 0.0));
         }
-        self.obs_ll_and_deta_from_eta(self.yidx[i], eta, deta)
+    }
+
+    /// Adds `(f_i x_ir) x_ic` for the rows from `first` on to the cells of each pair of equations,
+    /// and empties `factors`, which holds the `f_i` of the pairs in turn.
+    fn add_products(&self, first: usize, factors: &mut [Vec<f64>], neg_h: &mut [f64]) {
+        let m = self.n_out - 1;
+        let p = m * self.px;
+        let pairs = (0..m).flat_map(|a| (a..m).map(move |b| (a, b)));
+        for ((a, b), f) in pairs.zip(factors) {
+            let cells = if a == b { Cells::Upper } else { Cells::All };
+            let out = &mut neg_h[a * self.px * p + b * self.px..];
+            self.x.add_products_from(first, f, &self.x, cells, out, p);
+            f.clear();
+        }
     }
 
     fn scores(&self, b: &[f64]) -> Vec<f64> {
@@ -4354,9 +4361,11 @@ impl MprobitMl<'_> {
         let mut sc = vec![0.0; self.n * p];
         let mut eta = vec![0.0; self.n_out];
         let mut deta = vec![0.0; self.n_out];
+        let indexes = self.indexes(b);
         for i in 0..self.n {
-            let _ = self.obs_ll_and_deta(i, b, &mut eta, &mut deta);
-            let row = &self.x[i * self.px..(i + 1) * self.px];
+            self.write_eta(i, &indexes, &mut eta);
+            let _ = self.obs_ll_and_deta_from_eta(self.yidx[i], &eta, &mut deta);
+            let row = self.x.row(i);
             for (j, &dj) in deta.iter().enumerate() {
                 if let Some(slot) = self.eq_slot(j) {
                     let f = dj;
@@ -4378,19 +4387,9 @@ impl MlProblem for MprobitMl<'_> {
     fn loglik(&self, b: &[f64]) -> f64 {
         let mut ll = 0.0;
         let mut eta = vec![0.0; self.n_out];
+        let indexes = self.indexes(b);
         for i in 0..self.n {
-            let row = &self.x[i * self.px..(i + 1) * self.px];
-            for (j, ej) in eta.iter_mut().enumerate() {
-                if let Some(slot) = self.eq_slot(j) {
-                    let mut acc = 0.0;
-                    for c in 0..self.px {
-                        acc += row[c] * b[slot * self.px + c];
-                    }
-                    *ej = acc;
-                } else {
-                    *ej = 0.0;
-                }
-            }
+            self.write_eta(i, &indexes, &mut eta);
             let prob = mprobit_prob(&eta, self.yidx[i], self.scale, &self.gh_z, &self.gh_w);
             if !(prob > 1e-300 && prob.is_finite()) {
                 return f64::NEG_INFINITY;
@@ -4416,10 +4415,15 @@ impl MlProblem for MprobitMl<'_> {
         let non_base: Vec<usize> = (0..self.n_out).filter(|&j| j != self.base_idx).collect();
         let step = 1e-6;
         let inv2h = 0.5 / step;
+        let indexes = self.indexes(b);
+        // For each pair of equations, the factors of the rows that are not in `neg_h` yet.
+        let mut factors = vec![Vec::with_capacity(MPROBIT_ROWS.min(self.n)); m * (m + 1) / 2];
 
         for i in 0..self.n {
-            let li = self.obs_ll_and_deta(i, b, &mut eta, &mut deta);
+            self.write_eta(i, &indexes, &mut eta);
+            let li = self.obs_ll_and_deta_from_eta(self.yidx[i], &eta, &mut deta);
             if !li.is_finite() {
+                self.add_products(i - factors[0].len(), &mut factors, &mut neg_h);
                 return MlDerivs {
                     ll: f64::NEG_INFINITY,
                     grad,
@@ -4428,12 +4432,10 @@ impl MlProblem for MprobitMl<'_> {
             }
             let wi = self.w[i];
             ll += wi * li;
-            let row = &self.x[i * self.px..(i + 1) * self.px];
             for (sa, &ja) in non_base.iter().enumerate() {
                 let fa = wi * deta[ja];
-                for c in 0..self.px {
-                    grad[sa * self.px + c] += fa * row[c];
-                }
+                let out = &mut grad[sa * self.px..][..self.px];
+                self.x.add_row(i, fa, 1.0, out);
                 let orig = eta[ja];
                 eta[ja] = orig + step;
                 let _ = self.obs_ll_and_deta_from_eta(self.yidx[i], &eta, &mut deta_p);
@@ -4444,30 +4446,17 @@ impl MlProblem for MprobitMl<'_> {
                     h_eta[sb * m + sa] = -(deta_p[jb] - deta_m[jb]) * inv2h;
                 }
             }
+            let mut pairs = factors.iter_mut();
             for sa in 0..m {
-                for sb in sa..m {
-                    let w_ab = wi * 0.5 * (h_eta[sa * m + sb] + h_eta[sb * m + sa]);
-                    if sa == sb {
-                        let off_a = sa * self.px;
-                        for r in 0..self.px {
-                            let fr = w_ab * row[r];
-                            for c in r..self.px {
-                                neg_h[(off_a + r) * p + (off_a + c)] += fr * row[c];
-                            }
-                        }
-                    } else {
-                        let off_a = sa * self.px;
-                        let off_b = sb * self.px;
-                        for r in 0..self.px {
-                            let fr = w_ab * row[r];
-                            for c in 0..self.px {
-                                neg_h[(off_a + r) * p + (off_b + c)] += fr * row[c];
-                            }
-                        }
-                    }
+                for (sb, f) in (sa..m).zip(&mut pairs) {
+                    f.push(wi * 0.5 * (h_eta[sa * m + sb] + h_eta[sb * m + sa]));
                 }
             }
+            if factors[0].len() == MPROBIT_ROWS {
+                self.add_products(i + 1 - MPROBIT_ROWS, &mut factors, &mut neg_h);
+            }
         }
+        self.add_products(self.n - factors[0].len(), &mut factors, &mut neg_h);
         for a in 0..p {
             for c in (a + 1)..p {
                 neg_h[c * p + a] = neg_h[a * p + c];
@@ -4652,7 +4641,8 @@ fn exec_mprobit_inner(session: &mut StataSession, rest: &str) -> Result<(), Sess
 
     let all_rows: Vec<usize> = (0..n).collect();
     let kept_x = screen_collinear(&mut data.expanded, &all_rows, &data.w, false);
-    let x = gather_x(&data.expanded, &all_rows, &kept_x);
+    let threads = likelihood_threads(n, session);
+    let x = DesignRows::gather_with_threads(&data.expanded, &all_rows, &kept_x, threads);
     let px = kept_x.len();
     let (gh_z, gh_w) = gauss_hermite_normal(intpoints);
     let scale = if probitparam {
@@ -4663,7 +4653,7 @@ fn exec_mprobit_inner(session: &mut StataSession, rest: &str) -> Result<(), Sess
     let cancel = session.cancel_token().clone();
 
     let prob = MprobitMl {
-        x: &x,
+        x,
         yidx: &yidx,
         w: &data.w,
         n,
@@ -5392,11 +5382,52 @@ pub(crate) fn maximize_along_ml(
 /// The iterations that `ml` makes without `iterate()`.
 const ML_ITERATIONS: usize = 300;
 
+/// Those of `wanted` with a positive pivot, in ascending order, when the symmetric matrix `v` is swept
+/// by `others` and then by the largest pivot left among `wanted`.
+fn pivots_after(v: &[f64], p: usize, others: &[usize], mut wanted: Vec<usize>) -> Vec<usize> {
+    let mut left = v.to_vec();
+    let mut kept = Vec::new();
+    for at in 0..p {
+        let k = others.get(at).copied().unwrap_or_else(|| {
+            let size = |&a: &usize| left[a * p + a];
+            let largest = (1..wanted.len()).fold(0, |best, a| {
+                if size(&wanted[a]) > size(&wanted[best]) {
+                    a
+                } else {
+                    best
+                }
+            });
+            wanted.remove(largest)
+        });
+        let pivot = left[k * p + k];
+        if pivot.is_nan() || pivot <= 1e-19_f64.max(1e-9 * v[k * p + k]) {
+            continue;
+        }
+        if at >= others.len() {
+            kept.push(k);
+        }
+        let row = left[k * p..(k + 1) * p].to_vec();
+        for a in 0..p {
+            let share = row[a] / pivot;
+            for (cell, by) in left[a * p..(a + 1) * p].iter_mut().zip(&row) {
+                *cell -= share * by;
+            }
+        }
+    }
+    kept.sort_unstable();
+    kept
+}
+
+/// How far a step of the coefficients moves the linear predictor of any row.
+type Reach<'a> = dyn Fn(&[f64]) -> f64 + 'a;
+
 /// How `ml` was called, for [`or_from_elsewhere`].
-struct MlCall<'a> {
-    max_iter: usize,
-    tolerances: &'a MlTolerances,
-    cancel: &'a crate::session::CancelToken,
+pub(crate) struct MlCall<'a> {
+    pub(crate) max_iter: usize,
+    pub(crate) tolerances: &'a MlTolerances,
+    pub(crate) cancel: &'a crate::session::CancelToken,
+    /// With it, a maximum is taken below a likelihood that rises without an end elsewhere.
+    pub(crate) reach: Option<&'a Reach<'a>>,
 }
 
 /// `fit`, or a higher maximum that the damped optimizer leads to from `start`.
@@ -5407,7 +5438,11 @@ struct MlCall<'a> {
 /// damped optimizer only gives another start: `ml` goes on from there with its own test of concavity
 /// and the tolerances of the command. A fit with a higher likelihood elsewhere is no maximum, so it
 /// is not returned, even if `ml` does not converge from there.
-fn or_from_elsewhere(
+///
+/// Where the likelihood rises towards a limit without an end, it becomes so flat that the tolerances
+/// are met, but there the next step is as long as the one before. At a maximum it is tiny. With
+/// `reach`, such a point gives way to any maximum that the damped optimizer finds.
+pub(crate) fn or_from_elsewhere(
     problem: &dyn MlProblem,
     fit: MlFit,
     simpler: f64,
@@ -5419,10 +5454,21 @@ fn or_from_elsewhere(
         max_iter,
         tolerances,
         cancel,
+        reach,
     } = *call;
-    let sound = fit.converged && lowest_curvature(&fit.derivs.neg_h) > 1e-9;
+    let is_settled = |MlFit { derivs, b, .. }: &MlFit| {
+        reach.is_none_or(|reach| {
+            let inverse = invert_sym(&derivs.neg_h, b.len());
+            inverse.is_some_and(|inverse| reach(&mat_vec(&inverse, &derivs.grad, b.len())) < 0.5)
+        })
+    };
+    let enough = simpler + 1e-3 * simpler.abs().min(1.0);
+    let is_inner = |fit: &MlFit| {
+        let is_sound = fit.converged && lowest_curvature(&fit.derivs.neg_h) > 1e-9;
+        is_sound && fit.derivs.ll > enough && is_settled(fit)
+    };
     let stopped = !fit.converged && max_iter < ML_ITERATIONS;
-    if stopped || sound && !far && fit.derivs.ll > simpler + 1e-3 {
+    if stopped || !far && is_inner(&fit) {
         return Ok(fit);
     }
     let start = start();
@@ -5432,7 +5478,13 @@ fn or_from_elsewhere(
     let near = maximize_damped(problem, start, ML_ITERATIONS, cancel)?;
     let rounding = 1e-9 * fit.derivs.ll.abs().max(1.0);
     let higher = near.derivs.ll > fit.derivs.ll + 1e3 * rounding;
-    if fit.converged && !higher || near.derivs.ll < fit.derivs.ll - rounding {
+    let is_lower = near.derivs.ll < fit.derivs.ll - rounding;
+    if reach.is_some() && is_inner(&fit) && !is_inner(&near) {
+        return Ok(fit);
+    }
+    let is_endless = reach.is_some() && !(fit.converged && is_settled(&fit));
+    let takes_near = is_endless && is_inner(&near);
+    if !takes_near && (fit.converged && !higher || is_lower) {
         return Ok(fit);
     }
     let on = maximize_along_ml(problem, near.b.clone(), max_iter, tolerances, false, cancel)?;
@@ -6833,7 +6885,7 @@ pub(crate) fn temporary_outcome_name(session: &mut StataSession, earlier: usize)
         session.allocate_tempname();
     }
     let name = session.allocate_tempname();
-    session.pop_local_frame();
+    session.drop_local_frame();
     name
 }
 
@@ -6877,35 +6929,6 @@ fn column_references_any(col: &FittedColumnSpec, vars: &BTreeSet<String>) -> boo
         }
         FittedComponent::Constant => false,
     })
-}
-
-fn screen_raw_columns(cols: &[Vec<f64>], w: &[f64], n: usize) -> Vec<usize> {
-    // Weighted Modified Gram-Schmidt column screening (drops exact/near collinear instrument cols)
-    let mut kept = Vec::new();
-    let mut basis: Vec<Vec<f64>> = Vec::new();
-    for (idx, col) in cols.iter().enumerate() {
-        let norm0_sq: f64 = (0..n).map(|i| w[i] * col[i] * col[i]).sum();
-        if norm0_sq <= 1e-24 {
-            continue;
-        }
-        let mut v = col.clone();
-        for q in &basis {
-            let dot: f64 = (0..n).map(|i| w[i] * q[i] * v[i]).sum();
-            for i in 0..n {
-                v[i] -= dot * q[i];
-            }
-        }
-        let rem_sq: f64 = (0..n).map(|i| w[i] * v[i] * v[i]).sum();
-        if rem_sq > 1e-12 * norm0_sq {
-            let inv_n = 1.0 / rem_sq.sqrt();
-            for x in &mut v {
-                *x *= inv_n;
-            }
-            basis.push(v);
-            kept.push(idx);
-        }
-    }
-    kept
 }
 
 fn canonical_col_term(col: &FittedColumnSpec) -> String {
@@ -7694,20 +7717,8 @@ fn exec_system_inner(
             }
         }
 
-        let kept_z = screen_raw_columns(&z_raw_cols, &w, n);
-        let pz = kept_z.len();
-        let mut z_mat = Vec::with_capacity(n * pz);
-        #[allow(clippy::needless_range_loop)]
-        for i in 0..n {
-            for &zc in &kept_z {
-                z_mat.push(z_raw_cols[zc][i]);
-            }
-        }
-        let ztz = cross(&z_mat, &z_mat, &w, n, pz, pz);
-        let ztz_inv = match invert_sym(&ztz, pz) {
-            Some(inv) => inv,
-            None => sym_invsym_pivoted(&ztz, pz).0,
-        };
+        let z_columns: Vec<&[f64]> = z_raw_cols.iter().map(Vec::as_slice).collect();
+        let instruments = Instruments::of(&z_columns, &w);
 
         let mut projected = Vec::with_capacity(m_eq);
         for m in 0..m_eq {
@@ -7774,44 +7785,15 @@ fn exec_system_inner(
                             keep_raw_indices.push(zc);
                         }
                     }
-                    if !dropped_any {
-                        let ztx_j = cross_vec(&z_mat, &col_j, &w, n, pz);
-                        let coef_j = mat_vec(&ztz_inv, &ztx_j, pz);
-                        for i in 0..n {
-                            let mut pred = 0.0;
-                            for q in 0..pz {
-                                pred += z_mat[i * pz + q] * coef_j[q];
-                            }
-                            xh[i * pm + j] = pred;
-                        }
+                    let fitted = if dropped_any {
+                        let columns: Vec<&[f64]> =
+                            keep_raw_indices.iter().map(|&zc| z_columns[zc]).collect();
+                        Instruments::of(&columns, &w).fitted(&col_j)
                     } else {
-                        let sub_raw_cols: Vec<Vec<f64>> = keep_raw_indices
-                            .iter()
-                            .map(|&zc| z_raw_cols[zc].clone())
-                            .collect();
-                        let kept_sub = screen_raw_columns(&sub_raw_cols, &w, n);
-                        let pz_sub = kept_sub.len();
-                        let mut z_sub = Vec::with_capacity(n * pz_sub);
-                        #[allow(clippy::needless_range_loop)]
-                        for i in 0..n {
-                            for &sc in &kept_sub {
-                                z_sub.push(sub_raw_cols[sc][i]);
-                            }
-                        }
-                        let ztz_sub = cross(&z_sub, &z_sub, &w, n, pz_sub, pz_sub);
-                        let ztz_sub_inv = match invert_sym(&ztz_sub, pz_sub) {
-                            Some(inv) => inv,
-                            None => sym_invsym_pivoted(&ztz_sub, pz_sub).0,
-                        };
-                        let ztx_j = cross_vec(&z_sub, &col_j, &w, n, pz_sub);
-                        let coef_j = mat_vec(&ztz_sub_inv, &ztx_j, pz_sub);
-                        for i in 0..n {
-                            let mut pred = 0.0;
-                            for q in 0..pz_sub {
-                                pred += z_sub[i * pz_sub + q] * coef_j[q];
-                            }
-                            xh[i * pm + j] = pred;
-                        }
+                        instruments.fitted(&col_j)
+                    };
+                    for (i, fitted) in fitted.into_iter().enumerate() {
+                        xh[i * pm + j] = fitted;
                     }
                 }
             }
@@ -9124,6 +9106,314 @@ mod aie279_biprobit_clogit_tests {
                 }
             }
         }
+    }
+
+    /// The derivatives with full rows `x`, one row after the other, and the scores.
+    fn plain_mprobit(prob: &MprobitMl<'_>, x: &[f64], b: &[f64]) -> (MlDerivs, Vec<f64>) {
+        let (px, m) = (prob.px, prob.n_out - 1);
+        let p = m * px;
+        let (mut ll, mut grad, mut neg_h) = (0.0, vec![0.0; p], vec![0.0; p * p]);
+        let mut scores = vec![0.0; prob.n * p];
+        let slot = |s: usize| s + usize::from(s >= prob.base_idx);
+        for i in 0..prob.n {
+            let row = &x[i * px..(i + 1) * px];
+            let mut eta = vec![0.0; prob.n_out];
+            for s in 0..m {
+                (0..px).for_each(|c| eta[slot(s)] += row[c] * b[s * px + c]);
+            }
+            let first = |eta: &[f64]| {
+                let mut d = vec![0.0; prob.n_out];
+                let li = prob.obs_ll_and_deta_from_eta(prob.yidx[i], eta, &mut d);
+                (li, d)
+            };
+            let (li, d) = first(&eta);
+            if !li.is_finite() {
+                ll = f64::NEG_INFINITY;
+                return (MlDerivs { ll, grad, neg_h }, scores);
+            }
+            let w = prob.w[i];
+            ll += w * li;
+            let mut second = vec![0.0; m * m];
+            for a in 0..m {
+                for c in 0..px {
+                    grad[a * px + c] += w * d[slot(a)] * row[c];
+                    scores[i * p + a * px + c] = d[slot(a)] * row[c];
+                }
+                let moved = [1e-6, -1e-6].map(|step| {
+                    let mut eta = eta.clone();
+                    eta[slot(a)] += step;
+                    first(&eta).1
+                });
+                for s in 0..m {
+                    second[s * m + a] = -(moved[0][slot(s)] - moved[1][slot(s)]) * (0.5 / 1e-6);
+                }
+            }
+            for a in 0..m {
+                for s in a..m {
+                    let f = w * 0.5 * (second[a * m + s] + second[s * m + a]);
+                    for r in 0..px {
+                        for c in if a == s { r } else { 0 }..px {
+                            neg_h[(a * px + r) * p + s * px + c] += f * row[r] * row[c];
+                        }
+                    }
+                }
+            }
+        }
+        for a in 0..p {
+            (a + 1..p).for_each(|c| neg_h[c * p + a] = neg_h[a * p + c]);
+        }
+        (MlDerivs { ll, grad, neg_h }, scores)
+    }
+
+    #[test]
+    fn mprobit_sums_are_those_of_full_rows() {
+        let block = MPROBIT_ROWS;
+        let sizes = [
+            (1, 0),
+            (1, 3),
+            (40, 1),
+            (5, 12),
+            (30, 40),
+            (block - 1, 9),
+            (block, 3),
+            (block + 1, 12),
+            (2 * block + 52, 24),
+        ];
+        let (mut without_zeros, mut stopped) = (0, 0);
+        for (case, (n, px)) in sizes.into_iter().enumerate() {
+            for (n_out, base_idx, dummies) in [(2, 0, true), (4, 1, true), (3, 2, false)] {
+                let mut x = regressors(n, px, 0.37);
+                if dummies && px > 2 {
+                    // A dense column, a column of zeros, and dummies. Some rows have none.
+                    for (i, row) in x.chunks_exact_mut(px).enumerate() {
+                        let own = 2 + i * i % (px - 1);
+                        (1..px).for_each(|c| row[c] = f64::from(c == own));
+                    }
+                }
+                let b: Vec<f64> = (0..(n_out - 1) * px).map(|j| wave(j, 1.3) * 0.4).collect();
+                // The likelihood of a row behind the first block is zero.
+                let stops = case == 8 && n_out > 2;
+                if stops {
+                    x[(block + 20) * px] = -1e9_f64.copysign(b[0]);
+                }
+                let yidx: Vec<usize> = (0..n).map(|i| (i * 7 + i / 3) % n_out).collect();
+                let w: Vec<f64> = match case % 3 {
+                    0 => vec![1.0; n],
+                    _ => (0..n).map(|i| [1.0, 0.3, 2.0, 0.0][i % 4]).collect(),
+                };
+                let (gh_z, gh_w) = gauss_hermite_normal(5);
+                let mut prob = MprobitMl {
+                    x: DesignRows::all(&x, n, px),
+                    yidx: &yidx,
+                    w: &w,
+                    n,
+                    px,
+                    n_out,
+                    base_idx,
+                    scale: 1.0,
+                    gh_z,
+                    gh_w,
+                };
+                let (old, old_scores) = plain_mprobit(&prob, &x, &b);
+                assert_eq!(old.ll.is_finite(), !stops);
+                stopped += usize::from(stops);
+                for threads in [1, 3] {
+                    for all in [true, false] {
+                        prob.x = match all {
+                            true => DesignRows::all(&x, n, px).with_threads(threads),
+                            false => DesignRows::of(&x, n, px, threads),
+                        };
+                        without_zeros += usize::from(prob.x.leaves_out_zeros());
+                        let what = format!("n={n} px={px} outcomes={n_out} {threads} {all}");
+                        let new = prob.derivs(&b);
+                        assert_same_bits(&[old.ll], &[new.ll], &what);
+                        assert_same_bits(&[old.ll], &[prob.loglik(&b)], &what);
+                        assert_same_bits(&old.grad, &new.grad, &what);
+                        assert_same_bits(&old.neg_h, &new.neg_h, &what);
+                        if !stops {
+                            assert_same_bits(&old_scores, &prob.scores(&b), &what);
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!((without_zeros, stopped), (20, 2));
+    }
+
+    /// The derivatives of `etregress` with full rows, one row after the other, the log likelihood
+    /// alone, and the scores.
+    fn plain_etregress(
+        prob: &EtregressMl<'_>,
+        x: &[f64],
+        z: &[f64],
+        b: &[f64],
+    ) -> (MlDerivs, f64, Vec<f64>) {
+        let (px, pz, p) = (prob.px, prob.pz, b.len());
+        let (mut ll, mut grad, mut neg_h) = (0.0, vec![0.0; p], vec![0.0; p * p]);
+        let (mut alone, mut scores) = (0.0, Vec::new());
+        for i in 0..prob.n {
+            let (x, z, w) = (&x[i * px..][..px], &z[i * pz..][..pz], prob.w[i]);
+            let at = px + pz + if prob.poutcomes && prob.t[i] { 2 } else { 0 };
+            let (ep, em) = (0.5 * b[at].exp(), 0.5 * (-b[at]).exp());
+            let (ch, sh, s) = (ep + em, ep - em, 1.0 / b[at + 1].exp());
+            let index = |start, row: &[f64], b: &[f64]| {
+                row.iter()
+                    .zip(b)
+                    .fold(start, |sum: f64, (x, b)| sum + x * b)
+            };
+            let xb = index(prob.off_x[i], x, b);
+            let zg = index(prob.off_z[i], z, &b[px..]);
+            let u = (prob.y[i] - xb) * s;
+            let q = if prob.t[i] { 1.0 } else { -1.0 };
+            let arg = q * ((zg + u) * ep + (zg - u) * em);
+            let li = -LN_SQRT_2PI - b[at + 1] - 0.5 * u * u + ln_norm_cdf(arg);
+            if !li.is_finite() {
+                let (grad, neg_h) = (vec![0.0; p], vec![0.0; p * p]);
+                let ll = f64::NEG_INFINITY;
+                return (MlDerivs { ll, grad, neg_h }, ll, Vec::new());
+            }
+            ll += w * li;
+            let (lam, slope) = (inv_mills(arg), inv_mills_deriv(arg));
+            let (by_x, by_z) = (-q * sh * s, q * ch);
+            let (by_a, by_s) = (q * ((zg + u) * ep - (zg - u) * em), -q * u * sh);
+            let first = [
+                u * s + lam * by_x,
+                lam * by_z,
+                lam * by_a,
+                -1.0 + u * u + lam * by_s,
+            ];
+            (0..px).for_each(|j| grad[j] += w * first[0] * x[j]);
+            (0..pz).for_each(|j| grad[px + j] += w * first[1] * z[j]);
+            grad[at] += w * first[2];
+            grad[at + 1] += w * first[3];
+            let xx = w * (s * s - slope * by_x * by_x);
+            let xz = w * (-slope * by_x * by_z);
+            let xa = w * (-(slope * by_x * by_a + lam * (-q * ch * s)));
+            let xs = w * (2.0 * u * s - (slope * by_x * by_s + lam * (q * sh * s)));
+            let zz = w * (-slope * by_z * by_z);
+            let za = w * (-(slope * by_z * by_a + lam * (q * sh)));
+            let zs = w * (-slope * by_z * by_s);
+            for r in 0..px {
+                (r..px).for_each(|c| neg_h[r * p + c] += xx * x[r] * x[c]);
+                (0..pz).for_each(|c| neg_h[r * p + px + c] += xz * x[r] * z[c]);
+                neg_h[r * p + at] += xa * x[r];
+                neg_h[r * p + at + 1] += xs * x[r];
+            }
+            for r in 0..pz {
+                let row = (px + r) * p;
+                (r..pz).for_each(|c| neg_h[row + px + c] += zz * z[r] * z[c]);
+                neg_h[row + at] += za * z[r];
+                neg_h[row + at + 1] += zs * z[r];
+            }
+            neg_h[at * p + at] += w * (-(slope * by_a * by_a + lam * arg));
+            neg_h[at * p + at + 1] += w * (-(slope * by_a * by_s + lam * (-q * u * ch)));
+            neg_h[(at + 1) * (p + 1)] +=
+                w * (2.0 * u * u - (slope * by_s * by_s + lam * (q * u * sh)));
+
+            // These divide by the scale.
+            let sigma = b[at + 1].exp();
+            let u = (prob.y[i] - xb) / sigma;
+            let arg = q * ((zg + u) * ep + (zg - u) * em);
+            alone += w * (-LN_SQRT_2PI - b[at + 1] - 0.5 * u * u + ln_norm_cdf(arg));
+            let lam = inv_mills(arg);
+            let (d_x, d_z) = (u / sigma + lam * (-q * sh / sigma), lam * (q * ch));
+            let mut own = vec![0.0; p];
+            (0..px).for_each(|j| own[j] = d_x * x[j]);
+            (0..pz).for_each(|j| own[px + j] = d_z * z[j]);
+            own[at] = lam * (q * ((zg + u) * ep - (zg - u) * em));
+            own[at + 1] = -1.0 + u * u + lam * (-q * u * sh);
+            scores.extend(own);
+        }
+        for a in 0..p {
+            (a + 1..p).for_each(|c| neg_h[c * p + a] = neg_h[a * p + c]);
+        }
+        (MlDerivs { ll, grad, neg_h }, alone, scores)
+    }
+
+    #[test]
+    fn etregress_sums_are_those_of_full_rows() {
+        let sizes = [
+            (1, 1, 1),
+            (40, 2, 1),
+            (9, 14, 20),
+            (60, 3, 30),
+            (300, 25, 4),
+            (700, 24, 19),
+            (50, 12, 0),
+        ];
+        // Designs without zeros, and points without a likelihood.
+        let (mut without_zeros, mut stopped) = ([0, 0], 0);
+        for (case, (n, px, pz)) in sizes.into_iter().enumerate() {
+            for poutcomes in [false, true] {
+                let design = |p: usize, f: f64| {
+                    let mut x = regressors(n, p, f);
+                    // Dummies behind a dense column. Some rows have none.
+                    for (i, row) in x.chunks_exact_mut(p.max(1)).enumerate() {
+                        let own = 1 + i * i % p;
+                        (1..p).for_each(|c| row[c] = f64::from(c == own));
+                        row[0] = 0.3 + wave(i, f);
+                    }
+                    x
+                };
+                let (x, z) = (design(px, 0.37), design(pz, 0.61));
+                let t: Vec<bool> = (0..n).map(|i| i % 3 != 1).collect();
+                let y: Vec<f64> = (0..n).map(|i| 2.0 * wave(i, 0.9)).collect();
+                let w: Vec<f64> = match case % 3 {
+                    0 => vec![1.0; n],
+                    _ => (0..n).map(|i| [1.0, 0.3, 2.0, 0.0][i % 4]).collect(),
+                };
+                let off_x: Vec<f64> = (0..n).map(|i| [0.0, 0.2][i % 2]).collect();
+                let off_z: Vec<f64> = (0..n).map(|i| 0.3 * wave(i, 0.4)).collect();
+                let aux = if poutcomes {
+                    &[0.4, -0.3, -0.9, 0.2][..]
+                } else {
+                    &[0.4, -0.3]
+                };
+                let mut b: Vec<f64> = (0..px + pz).map(|j| wave(j, 1.3) * 0.4).collect();
+                b.extend(aux);
+                let mut prob = EtregressMl {
+                    x: DesignRows::all(&x, n, px),
+                    z: DesignRows::all(&z, n, pz),
+                    y: &y,
+                    t: &t,
+                    w: &w,
+                    off_x: &off_x,
+                    off_z: &off_z,
+                    n,
+                    px,
+                    pz,
+                    poutcomes,
+                };
+                // The second point is so far away that a row has no likelihood.
+                for stops in [false, true] {
+                    if stops {
+                        b[0] = 1e200;
+                    }
+                    let (old, alone, old_scores) = plain_etregress(&prob, &x, &z, &b);
+                    assert_eq!(old.ll.is_finite(), !stops);
+                    stopped += usize::from(stops);
+                    for (all, threads) in [(true, 1), (true, 3), (false, 1), (false, 3)] {
+                        let rows = |x, p| match all {
+                            true => DesignRows::all(x, n, p).with_threads(threads),
+                            false => DesignRows::of(x, n, p, threads),
+                        };
+                        (prob.x, prob.z) = (rows(&x[..], px), rows(&z[..], pz));
+                        without_zeros[0] += usize::from(prob.x.leaves_out_zeros());
+                        without_zeros[1] += usize::from(prob.z.leaves_out_zeros());
+                        let what = format!("n={n} px={px} pz={pz} {poutcomes} {threads} {all}");
+                        let new = prob.derivs(&b);
+                        assert_same_bits(&[old.ll], &[new.ll], &what);
+                        assert_same_bits(&[alone], &[prob.loglik(&b)], &what);
+                        assert_same_bits(&old.grad, &new.grad, &what);
+                        assert_same_bits(&old.neg_h, &new.neg_h, &what);
+                        if !stops {
+                            assert_same_bits(&old_scores, &prob.scores(&b), &what);
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!((without_zeros, stopped), ([32, 24], 14));
     }
 
     #[test]

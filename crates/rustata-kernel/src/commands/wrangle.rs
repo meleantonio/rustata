@@ -31,7 +31,11 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
+use crate::byte_text::display_text;
+use crate::commands::community_helpers::format_cell;
 use crate::commands::data_glue::{collapse_percentile, detail_percentile};
+use crate::commands::inspect::{fit_cell, screen_width};
+use crate::commands::vars_egen::lookup_value_label;
 use crate::commands::{
     RowSelection, abbreviated_variable_index, eval_row_mask, eval_row_selection, extract_if_in,
     is_valid_stata_varname, join_range_spacing, parse_options, resolve_varlist, split_file_tokens,
@@ -2071,7 +2075,7 @@ fn exec_append(session: &mut StataSession, rest: &str) -> Result<(), SessionErro
         (0..specs.len()).map(|_| vec![None; n_files + 1]).collect();
     #[cfg(not(target_arch = "wasm32"))]
     let threads = session.processors();
-    let mut master_owned = std::mem::take(session.dataset_mut());
+    let mut master_owned = session.exchange_dataset(StataDataset::new());
     let mut stored_samples = master_owned.take_stored_samples();
     stored_samples.add_rows(n_master, total);
     for var in master_owned.into_variables() {
@@ -8783,17 +8787,42 @@ pub fn exec_stack(session: &mut StataSession, rest: &str) -> Result<(), SessionE
     Ok(())
 }
 
-/// Text of a `-> g = 1, h = "a"` by-group header for the group starting at `row`.
+/// The line `-> g = 1, h = a` in front of the results of the group that starts at `row`, as
+/// `display` takes it.
+///
+/// Black-box Stata 19.5: values stand in their format or as their value label without the blanks
+/// around it. A string that is wider than 40 columns ends in `..`, and `display` reads its
+/// directives.
 #[must_use]
 pub fn by_group_header(ds: &StataDataset, by_vars: &[String], row: usize) -> String {
-    let parts: Vec<String> = by_vars
-        .iter()
-        .filter_map(|name| {
-            let var = ds.variable(name)?;
-            Some(format!("{name} = {}", Cell::of(var.data(), row).text()))
-        })
-        .collect();
+    let part = |name: &String| {
+        let var = ds.variable(name)?;
+        let value = var.data().get(row)?;
+        let text = match &value {
+            StataValue::Numeric(number) => match lookup_value_label(ds, var, *number) {
+                Some(label) => without_directives(display_text(label).trim_ascii()),
+                None => format_cell(*number, &var.display_format).trim().to_string(),
+            },
+            text => {
+                let text = String::from_utf8_lossy(text.as_bytes_if_string()?);
+                let width = screen_width(&text).min(40);
+                fit_cell(&text, width, true)
+            }
+        };
+        Some(format!("{name} = {text}"))
+    };
+    let parts: Vec<String> = by_vars.iter().filter_map(part).collect();
     format!("-> {}", parts.join(", "))
+}
+
+/// `text` for `display`, which is to print its braces.
+fn without_directives(text: &str) -> String {
+    let brace = |ch: char| match ch {
+        '{' => "{c -(}".to_string(),
+        '}' => "{c )-}".to_string(),
+        ch => ch.to_string(),
+    };
+    text.chars().map(brace).collect()
 }
 
 #[cfg(test)]

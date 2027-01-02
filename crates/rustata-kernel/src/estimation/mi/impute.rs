@@ -350,6 +350,9 @@ pub(super) fn impute(session: &mut StataSession, args: &str, run: &Repeat<'_>) -
     if let Some(seed) = o.get("rseed") {
         run(session, &format!("set seed {seed}"))?;
     }
+    if some {
+        session.check_rng()?;
+    }
 
     let mut order = mi.refresh(session, &sets[0])?;
     let before = session.estimation_snapshot();

@@ -889,7 +889,7 @@ impl<'a> DesignRows<'a> {
     }
 
     /// [`Self::add_products`] for the rows from `first` on, one for each factor.
-    fn add_products_from(
+    pub(crate) fn add_products_from(
         &self,
         first: usize,
         f: &[f64],

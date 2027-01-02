@@ -1,0 +1,1832 @@
+{
+  "schema_version": 1,
+  "case_id": "lists_without_the_old_places_of_the_rows",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 449,
+      "variables": [
+        {
+          "name": "line",
+          "storage_type": {
+            "kind": "str",
+            "width": 500
+          },
+          "label": null,
+          "display_format": "%500s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "<g x> v <> f <> all <g x __000000>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) _all: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) *: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist x-__000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) x-__000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) x-__000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) x-__000000: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) x-__000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) x-__000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] x-__000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) x-__000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist x __000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) x __000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) x __000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) x __000000: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) x __000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) x __000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] x __000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) x __000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist __000000: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) __000000: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) __000000: 102 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) __000000: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) __000000: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) __000000: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] __000000: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) __000000: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist __000000 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) __000000 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) __000000 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) __000000 x: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) __000000 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) __000000 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] __000000 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) __000000 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "inside <g x __000000> all <g x __000000>"
+            },
+            {
+              "kind": "str",
+              "value": "without a name <g x __000000>"
+            },
+            {
+              "kind": "str",
+              "value": "x <g __000000>"
+            },
+            {
+              "kind": "str",
+              "value": "<x> v <g x> f <g x> all <g x __000000>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) _all: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) *: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist x-__000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) x-__000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) x-__000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) x-__000000: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) x-__000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) x-__000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] x-__000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) x-__000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist x __000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) x __000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) x __000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) x __000000: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) x __000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) x __000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] x __000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) x __000000: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist __000000: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) __000000: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) __000000: 102 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) __000000: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) __000000: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) __000000: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] __000000: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) __000000: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist __000000 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) __000000 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) __000000 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) __000000 x: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) __000000 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) __000000 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] __000000 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) __000000 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "inside <g x __000000> all <g x __000000>"
+            },
+            {
+              "kind": "str",
+              "value": "without a name <g x __000000>"
+            },
+            {
+              "kind": "str",
+              "value": "x <g __000000>"
+            },
+            {
+              "kind": "str",
+              "value": "names_it <g>"
+            },
+            {
+              "kind": "str",
+              "value": "<g x> v <> f <> all <g x __000000 __000001>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) _all: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) *: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) x-__000001: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) x __000001: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) __000001: 102 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) __000001 x: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "inside <g x __000000 __000001> all <g x __000000 __000001>"
+            },
+            {
+              "kind": "str",
+              "value": "without a name <g x __000001>"
+            },
+            {
+              "kind": "str",
+              "value": "x <g __000001>"
+            },
+            {
+              "kind": "str",
+              "value": "<g x> v <> f <> all <g x __000000 __000001>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) _all: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) *: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) x-__000001: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) x __000001: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) __000001: 102 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) __000001 x: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "inside <g x __000000 __000001> all <g x __000000 __000001>"
+            },
+            {
+              "kind": "str",
+              "value": "without a name <g x __000001>"
+            },
+            {
+              "kind": "str",
+              "value": "x <g __000001>"
+            },
+            {
+              "kind": "str",
+              "value": "<g x> v <> f <> all <g x __000000 __000001>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) _all: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) *: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) x-__000001: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) x __000001: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) __000001: 102 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) __000001 x: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "inside <g x __000000 __000001> all <g x __000000 __000001>"
+            },
+            {
+              "kind": "str",
+              "value": "without a name <g x __000001>"
+            },
+            {
+              "kind": "str",
+              "value": "x <g __000001>"
+            },
+            {
+              "kind": "str",
+              "value": "<g x> v <> f <> all <g x __000000 __000001>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) _all: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) _all: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) *: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) *: 0 <g x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) x-__000001: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) x-__000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) x __000001: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) x __000001: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) __000001: 102 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) __000001: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv) __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2) __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(max=1) __000001 x: 103 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv) __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist) __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "[v(varlist)] __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "v(varlist fv) __000001 x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "inside <g x __000000 __000001> all <g x __000000 __000001>"
+            },
+            {
+              "kind": "str",
+              "value": "without a name <g x __000001>"
+            },
+            {
+              "kind": "str",
+              "value": "x <g __000001>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;x s y: 0 <x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;x s b y: 0 <x b y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;x b s y: 0 <x b y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;s: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;b s: 0 <b>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;i.x s y b w: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;i.x b y s w: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;s i.x y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;i.b s y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;c.s x: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;c.s i.x y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;i.x c.s y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;L.s i.x y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;i.x L.s y s w: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;i.x#i.s y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;s#x y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;x-w: 0 <x y b w>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;x s y: 0 <x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;x s b y: 0 <x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;x b s y: 0 <x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;s: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;b s: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;i.x s y b w: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;i.x b y s w: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;s i.x y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;i.b s y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;c.s x: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;c.s i.x y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;i.x c.s y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;L.s i.x y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;i.x L.s y s w: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;i.x#i.s y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;s#x y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist;x-w: 0 <x y w>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);x s y: 0 <x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);x s b y: 0 <x b y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);x b s y: 0 <x b y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);s: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);b s: 0 <b>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);i.x s y b w: 0 <i.x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);i.x b y s w: 0 <i.x b y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);s i.x y: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);i.b s y: 0 <i.b>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);c.s x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);c.s i.x y: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);i.x c.s y: 0 <i.x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);L.s i.x y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);i.x L.s y s w: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);i.x#i.s y: 0 <i.x#i.s y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);s#x y: 0 <i.s#i.x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);x-w: 0 <x y b w>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);x s y: 0 <x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);x s b y: 0 <x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);x b s y: 0 <x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);s: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);b s: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);i.x s y b w: 0 <i.x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);i.x b y s w: 0 <i.x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);s i.x y: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);i.b s y: 0 <i.b>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);c.s x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);c.s i.x y: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);i.x c.s y: 0 <i.x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);L.s i.x y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);i.x L.s y s w: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);i.x#i.s y: 0 <i.x#i.s y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);s#x y: 0 <i.s#i.x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(fv);x-w: 0 <x y w>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);x s y: 0 <x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);x s b y: 0 <x b y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);x b s y: 0 <x b y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);s: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);b s: 0 <b>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);i.x s y b w: 0 <i.x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);i.x b y s w: 0 <i.x b y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);s i.x y: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);i.b s y: 0 <i.b>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);c.s x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);c.s i.x y: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);i.x c.s y: 0 <i.x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);L.s i.x y: 0 <L.s i.x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);i.x L.s y s w: 0 <i.x L.s y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);i.x#i.s y: 0 <i.x#i.s y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);s#x y: 0 <i.s#i.x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);x-w: 0 <x y b w>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);x s y: 0 <x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);x s b y: 0 <x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);x b s y: 0 <x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);s: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);b s: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);i.x s y b w: 0 <i.x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);i.x b y s w: 0 <i.x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);s i.x y: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);i.b s y: 0 <i.b>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);c.s x: 0 <x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);c.s i.x y: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);i.x c.s y: 0 <i.x>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);L.s i.x y: 0 <L.s i.x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);i.x L.s y s w: 0 <i.x L.s y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);i.x#i.s y: 0 <i.x#i.s y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);s#x y: 0 <i.s#i.x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(ts fv);x-w: 0 <x y w>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);x s y: 0 <x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);x s b y: 0 <x b y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);x b s y: 0 <x b y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);s: 102 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);b s: 0 <b>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);i.x s y b w: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);i.x b y s w: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);s i.x y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);i.b s y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);c.s x: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);c.s i.x y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);i.x c.s y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);L.s i.x y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);i.x L.s y s w: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);i.x#i.s y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);s#x y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);x-w: 0 <x y b w>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);x s y: 0 <x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);x s b y: 0 <x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);x b s y: 0 <x y>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);s: 102 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);b s: 0 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);i.x s y b w: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);i.x b y s w: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);s i.x y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);i.b s y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);c.s x: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);c.s i.x y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);i.x c.s y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);L.s i.x y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);i.x L.s y s w: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);i.x#i.s y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);s#x y: 101 <>"
+            },
+            {
+              "kind": "str",
+              "value": "varlist(min=2);x-w: 0 <x y w>"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 16.\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 1\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 2\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 3\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 4\nNumber of observations (_N) was 0, now 4.\n\nTime variable: t, 1 to 4\n        Delta: 1 unit\n",
+    "output_files": {},
+    "completed": true
+  }
+}

@@ -2324,8 +2324,7 @@ fn exec_binary_mle(
     let mut offset_raw: Option<String> = None;
     let mut constraints = None;
     let mut max_iter = session
-        .data_glue_state()
-        .settings
+        .set_options()
         .get("maxiter")
         .and_then(|s| s.trim().parse::<usize>().ok())
         .unwrap_or(300);

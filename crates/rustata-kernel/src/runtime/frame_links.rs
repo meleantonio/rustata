@@ -10,8 +10,57 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
+use crate::commands::{is_valid_stata_name_syntax, resolve_varlist};
 use crate::dataset::{ColumnData, StataDataset, StataNum, StataVariable};
 use crate::session::{SessionError, StataMissing};
+
+/// The variables of the other frame that `frget` copies for `list`, and those of the list that it
+/// leaves out.
+///
+/// Black-box Stata 19.5: left out are the ones in `exclude`, then the match variables `keys`, then all
+/// names that start with `_`, whether the list names them or only a pattern does.
+pub(super) fn wanted(
+    other: &StataDataset,
+    list: &str,
+    exclude: &str,
+    keys: &[String],
+) -> Result<(Vec<String>, Vec<String>), SessionError> {
+    let mut wanted = resolve_varlist(other, list, false)?;
+    let asked_out = match exclude.is_empty() {
+        true => Vec::new(),
+        false => resolve_varlist(other, exclude, false)?,
+    };
+    let mut left_out = Vec::new();
+    let reasons: [&dyn Fn(&String) -> bool; 3] = [
+        &|name| asked_out.contains(name),
+        &|name| keys.contains(name),
+        &|name| name.starts_with('_'),
+    ];
+    for is_out in reasons {
+        let (out, kept): (Vec<String>, _) = wanted.into_iter().partition(is_out);
+        left_out.extend(out);
+        wanted = kept;
+    }
+    Ok((wanted, left_out))
+}
+
+/// The pairs of `newvar = oldvar [...]` with the old names in full. Here nothing is left out.
+pub(super) fn named_pairs(
+    other: &StataDataset,
+    items: Vec<(String, Option<String>)>,
+) -> Result<Vec<(String, String)>, SessionError> {
+    let pair = |(new, old): (String, Option<String>)| {
+        let old = old.filter(|old| old != "_all" && is_valid_stata_name_syntax(old));
+        let old = old.ok_or_else(|| {
+            SessionError::syntax("frget expects a varlist, or only newvar = oldvar")
+        })?;
+        match resolve_varlist(other, &old, false)?.as_slice() {
+            [name] => Ok((new, name.clone())),
+            _ => Err(SessionError::runtime(111, format!("{old} not found"))),
+        }
+    };
+    items.into_iter().map(pair).collect()
+}
 
 /// The keys of all rows of a frame, as a link remembers them.
 #[derive(Debug, Clone, PartialEq, Eq)]

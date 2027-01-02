@@ -6,7 +6,7 @@ use std::convert::Infallible;
 use std::sync::Arc;
 
 use rustata_mata::MataReal;
-use rustata_mata::stdlib::{Numeric, count, numeric_function, random};
+use rustata_mata::stdlib::{Numeric, count, elementary, numeric_function, random};
 
 use super::*;
 use crate::runtime::rng::StataRng;
@@ -40,12 +40,20 @@ impl SharedFn {
             return None;
         }
         let value = match numeric_function(name, args)? {
+            // Mata uses another formula.
+            Numeric::One(_) if name == "invcloglog" => OfReals::One(|x| {
+                if x > 709.0 {
+                    f64::NAN
+                } else {
+                    1.0 - elementary::exp(-elementary::exp(x))
+                }
+            }),
             Numeric::One(f) => OfReals::One(f),
             Numeric::Two(f) => OfReals::Two(f),
             Numeric::Three(f) => OfReals::Three(f),
             Numeric::Four(f) => OfReals::Four(f),
         };
-        // Four functions give other results in Mata, and four take missing degrees of freedom as
+        // Three functions give other results in Mata, and four take missing degrees of freedom as
         // infinite ones.
         let prepare: Option<fn(&mut [f64; 4])> = match name {
             "tukeyprob" | "invtukeyprob" | "dunnettprob" | "invdunnettprob" => Some(|x| {
@@ -56,11 +64,6 @@ impl SharedFn {
             "binomial" | "binomialtail" => Some(|x| {
                 x[0] = x[0].floor();
                 x[1] = x[1].floor();
-            }),
-            "invcloglog" => Some(|x| {
-                if x[0] > 709.0 {
-                    x[0] = f64::NAN;
-                }
             }),
             "lnfactorial" => Some(|x| x[0] = count(x[0], x[0]).unwrap_or(f64::NAN)),
             _ => None,
@@ -124,6 +127,107 @@ fn or_nan(packed: f64) -> f64 {
         f64::NAN
     } else {
         packed
+    }
+}
+
+// ===========================================================================
+// The normal density
+// ===========================================================================
+
+/// What `exp()` is taken of for the density at `z`.
+#[inline(always)]
+pub(super) fn density_exponent(z: f64) -> f64 {
+    -0.5 * z * z
+}
+
+/// `normalden(z, s)`, `normalden(x, m, s)`, and both as logarithms.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Density {
+    pub(crate) log: bool,
+    pub(crate) args: usize,
+    /// Below version 13 the first of two numbers was not divided by the second one.
+    pub(crate) undivided: bool,
+}
+
+impl Density {
+    /// The place on the standard normal curve and the standard deviation. No place (NaN) where the
+    /// result is missing.
+    #[inline(always)]
+    fn place(self, [x, m, s]: [f64; 3]) -> (f64, f64) {
+        let is_missing = |x: f64| x > MAX_STATA_DOUBLE;
+        if is_missing(s) || s <= 0.0 {
+            return (f64::NAN, 1.0);
+        }
+        if self.args == 3 {
+            let known = !is_missing(x) && !is_missing(m);
+            return (if known { (x - m) / s } else { f64::NAN }, s);
+        }
+        // Black-box Stata: the density is 0 where `z` is missing, its logarithm is missing.
+        let z = match is_missing(x) {
+            true if self.log => f64::NAN,
+            true => f64::INFINITY,
+            false => x,
+        };
+        (if self.undivided { z } else { z / s }, s)
+    }
+
+    #[inline(always)]
+    fn numbers(self, arg: impl Fn(usize) -> f64) -> [f64; 3] {
+        match self.args {
+            3 => [arg(0), arg(1), arg(2)],
+            _ => [arg(0), 0.0, arg(1)],
+        }
+    }
+
+    /// The value for two or three packed numbers.
+    pub(super) fn of_packed(self, args: &[f64]) -> f64 {
+        let (z, s) = self.place(self.numbers(|i| args[i]));
+        self.value(
+            z,
+            s,
+            if self.log {
+                s.ln()
+            } else {
+                elementary::exp(density_exponent(z))
+            },
+        )
+    }
+
+    /// `y` is `ln(s)`, or for the density `exp()` of its exponent.
+    #[inline(always)]
+    fn value(self, z: f64, s: f64, y: f64) -> f64 {
+        let value = if self.log {
+            elementary::ln_normal_den(z) - y
+        } else {
+            y / elementary::ROOT_TAU / s
+        };
+        if z.is_nan() {
+            PACKED_MISSING_DOT
+        } else {
+            pack_f64(value)
+        }
+    }
+
+    /// As [`AnyNumFn::of_block`]. `exp()` and `ln()` of a block have the same bits.
+    pub(super) fn of_block(self, args: &mut [[f64; FLAT_BLOCK_LEN]], len: usize) {
+        let mut y = [0.0; FLAT_BLOCK_LEN];
+        let (mut z, mut s) = (y, y);
+        for i in 0..len {
+            (z[i], s[i]) = self.place(self.numbers(|a| args[a][i]));
+            y[i] = match z[i] {
+                _ if self.log => s[i],
+                z if z.is_nan() => 0.0,
+                z => density_exponent(z),
+            };
+        }
+        if self.log {
+            vmath::ln(&mut y[..len]);
+        } else {
+            elementary::exps(&mut y[..len]);
+        }
+        for i in 0..len {
+            args[0][i] = self.value(z[i], s[i], y[i]);
+        }
     }
 }
 
@@ -523,7 +627,7 @@ impl<'a> DrawnExpr<'a> {
                 cols: ColumnView::All(dataset.variables()),
                 n_obs: dataset.n_obs(),
                 by_ctx,
-                e_sample: dataset.active_sample(),
+                e_sample: dataset.live_sample(),
             };
             let mut values = [0.0; FLAT_BLOCK_LEN];
             let mut choose = |chunk: FlatChunk<'_>, len: usize| {
@@ -840,6 +944,114 @@ mod tests {
             }
             let only_in_mata = ["gamma", "factorial"].contains(&name);
             assert!((covered == 0) == only_in_mata, "{name}: {covered}");
+        }
+    }
+
+    /// The formulas on single numbers that the blocks stand for.
+    fn density(of: Density, args: &[f64]) -> f64 {
+        let is_missing = |x: f64| x > MAX_STATA_DOUBLE;
+        let s = args[args.len() - 1];
+        if is_missing(s) || s <= 0.0 {
+            return PACKED_MISSING_DOT;
+        }
+        let z = match args {
+            [x, m, _] if is_missing(*x) || is_missing(*m) => return PACKED_MISSING_DOT,
+            [x, m, _] => (x - m) / s,
+            [z, _] if is_missing(*z) && of.log => return PACKED_MISSING_DOT,
+            [z, _] if is_missing(*z) => f64::INFINITY,
+            [z, _] if of.undivided => *z,
+            [z, _] => z / s,
+            _ => unreachable!("two or three numbers"),
+        };
+        pack_f64(if of.log {
+            elementary::ln_normal_den(z) - s.ln()
+        } else {
+            elementary::normal_den(z) / s
+        })
+    }
+
+    #[test]
+    fn densities_in_blocks_have_the_bits_of_single_ones() {
+        let numbers = [
+            0.0,
+            1.5,
+            -0.3,
+            37.7,
+            -38.6,
+            1e-300,
+            1e300,
+            MAX_STATA_DOUBLE,
+            -MAX_STATA_DOUBLE,
+            PACKED_MISSING_DOT,
+            StataNum::Missing(StataMissing::B).to_packed_double().raw(),
+        ];
+        let deviations = [
+            1.0,
+            0.7,
+            3e-300,
+            1e-320,
+            1e300,
+            0.0,
+            -2.0,
+            MAX_STATA_DOUBLE,
+            f64::INFINITY,
+        ];
+        let deviations = deviations.map(pack_f64);
+        let mut random = Lots(0x2545_F491_4F6C_DD1D);
+        for (args, undivided) in [(2, false), (2, true), (3, false)] {
+            for log in [false, true] {
+                let function = Density {
+                    log,
+                    args,
+                    undivided,
+                };
+                for round in 0..400 {
+                    let len = 1 + random.below(FLAT_BLOCK_LEN);
+                    let mut block = [[0.0; FLAT_BLOCK_LEN]; 3];
+                    for (a, values) in block.iter_mut().enumerate().take(args) {
+                        let special: &[f64] = if a + 1 == args { &deviations } else { &numbers };
+                        for value in &mut values[..len] {
+                            let drawn = random.below(10_000) as f64 / 1_250.0;
+                            *value = match random.below(3) {
+                                0 if round % 2 == 0 => special[random.below(special.len())],
+                                _ if a + 1 == args => drawn + 1e-3,
+                                _ => drawn - 4.0,
+                            };
+                        }
+                    }
+                    let before = block;
+                    function.of_block(&mut block, len);
+                    for i in 0..len {
+                        let numbers: Vec<f64> = (0..args).map(|a| before[a][i]).collect();
+                        let expected = density(function, &numbers);
+                        let single = function.of_packed(&numbers);
+                        assert_eq!(
+                            single.to_bits(),
+                            expected.to_bits(),
+                            "{function:?} {numbers:?}"
+                        );
+                        let found = block[0][i];
+                        assert_eq!(
+                            found.to_bits(),
+                            expected.to_bits(),
+                            "{function:?} {numbers:?}"
+                        );
+                    }
+                }
+            }
+        }
+        let session = session();
+        for call in [
+            "normalden(x)",
+            "normalden(-x * 8)",
+            "normalden(x, 2)",
+            "normalden(k, x, p)",
+            "normalden(x, k, 0)",
+            "lnnormalden(x, p)",
+            "lnnormalden(x, k, p * 30)",
+            "ln(normalden(x, k, 2)) - lnnormalden(p, 1, 3)",
+        ] {
+            assert_same(&session, call);
         }
     }
 

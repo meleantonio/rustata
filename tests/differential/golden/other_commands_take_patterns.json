@@ -1,0 +1,496 @@
+{
+  "schema_version": 1,
+  "case_id": "other_commands_take_patterns",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 56,
+      "variables": [
+        {
+          "name": "command",
+          "storage_type": {
+            "kind": "str",
+            "width": 50
+          },
+          "label": null,
+          "display_format": "%50s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "estimates stats lp*"
+            },
+            {
+              "kind": "str",
+              "value": "estimates stats lp?"
+            },
+            {
+              "kind": "str",
+              "value": "estimates stats lp1 lp*"
+            },
+            {
+              "kind": "str",
+              "value": "estimates stats lp* lp1"
+            },
+            {
+              "kind": "str",
+              "value": "estimates stats _all"
+            },
+            {
+              "kind": "str",
+              "value": "estimates stats *"
+            },
+            {
+              "kind": "str",
+              "value": "estimates stats nosuch*"
+            },
+            {
+              "kind": "str",
+              "value": "estimates stats lp1 nosuch*"
+            },
+            {
+              "kind": "str",
+              "value": "estimates stats lp1 lp1"
+            },
+            {
+              "kind": "str",
+              "value": "estimates stats ."
+            },
+            {
+              "kind": "str",
+              "value": "estimates stats . lp*"
+            },
+            {
+              "kind": "str",
+              "value": "estimates stats"
+            },
+            {
+              "kind": "str",
+              "value": "estimates stats * ."
+            },
+            {
+              "kind": "str",
+              "value": "estimates stats o* l*, n(50)"
+            },
+            {
+              "kind": "str",
+              "value": "estimates dir lp*"
+            },
+            {
+              "kind": "str",
+              "value": "estimates dir lp1 lp*"
+            },
+            {
+              "kind": "str",
+              "value": "estimates dir _all"
+            },
+            {
+              "kind": "str",
+              "value": "estimates dir *"
+            },
+            {
+              "kind": "str",
+              "value": "estimates dir nosuch*"
+            },
+            {
+              "kind": "str",
+              "value": "estimates table lp*"
+            },
+            {
+              "kind": "str",
+              "value": "estimates table lp1 lp*"
+            },
+            {
+              "kind": "str",
+              "value": "estimates table _all"
+            },
+            {
+              "kind": "str",
+              "value": "estimates table nosuch*"
+            },
+            {
+              "kind": "str",
+              "value": "estimates replay lp*"
+            },
+            {
+              "kind": "str",
+              "value": "estimates replay _all"
+            },
+            {
+              "kind": "str",
+              "value": "estimates replay nosuch*"
+            },
+            {
+              "kind": "str",
+              "value": "estimates restore l*2"
+            },
+            {
+              "kind": "str",
+              "value": "estimates restore lp1*"
+            },
+            {
+              "kind": "str",
+              "value": "estimates restore nosuch*"
+            },
+            {
+              "kind": "str",
+              "value": "estimates restore lp10"
+            },
+            {
+              "kind": "str",
+              "value": "lrtest lp1 lp2"
+            },
+            {
+              "kind": "str",
+              "value": "lrtest l*1 lp2"
+            },
+            {
+              "kind": "str",
+              "value": "lrtest lp1 l*2"
+            },
+            {
+              "kind": "str",
+              "value": "lrtest lp1 ."
+            },
+            {
+              "kind": "str",
+              "value": "lrtest l*1"
+            },
+            {
+              "kind": "str",
+              "value": "lrtest lp1 lp?"
+            },
+            {
+              "kind": "str",
+              "value": "lrtest nosuch* lp1"
+            },
+            {
+              "kind": "str",
+              "value": "hausman ols1 ols2, force"
+            },
+            {
+              "kind": "str",
+              "value": "hausman o*1 o*2, force"
+            },
+            {
+              "kind": "str",
+              "value": "hausman ols? ols2, force"
+            },
+            {
+              "kind": "str",
+              "value": "hausman nosuch* ols2, force"
+            },
+            {
+              "kind": "str",
+              "value": "named: estimates dir"
+            },
+            {
+              "kind": "str",
+              "value": "named: estimates dir _all"
+            },
+            {
+              "kind": "str",
+              "value": "named: estimates table _all"
+            },
+            {
+              "kind": "str",
+              "value": "named: suest _all"
+            },
+            {
+              "kind": "str",
+              "value": "named: suest late _all"
+            },
+            {
+              "kind": "str",
+              "value": "named: estimates restore _all"
+            },
+            {
+              "kind": "str",
+              "value": "named: lrtest _all late"
+            },
+            {
+              "kind": "str",
+              "value": "stats lp1 ."
+            },
+            {
+              "kind": "str",
+              "value": "none: stats _all"
+            },
+            {
+              "kind": "str",
+              "value": "none: stats *"
+            },
+            {
+              "kind": "str",
+              "value": "none: dir _all"
+            },
+            {
+              "kind": "str",
+              "value": "none: dir *"
+            },
+            {
+              "kind": "str",
+              "value": "none: table _all"
+            },
+            {
+              "kind": "str",
+              "value": "none: table *"
+            },
+            {
+              "kind": "str",
+              "value": "none: replay _all"
+            }
+          ]
+        },
+        {
+          "name": "line",
+          "storage_type": {
+            "kind": "str",
+            "width": 160
+          },
+          "label": null,
+          "display_format": "%160s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "0  / lp2 lp1 lp10 690.61745"
+            },
+            {
+              "kind": "str",
+              "value": "0  / lp2 lp1 462.74848"
+            },
+            {
+              "kind": "str",
+              "value": "0  / lp1 lp2 lp1 lp10 925.29827"
+            },
+            {
+              "kind": "str",
+              "value": "0  / lp2 lp1 lp10 lp1 925.29827"
+            },
+            {
+              "kind": "str",
+              "value": "0  / lp2 lp1 lp10 ols1 ols2 1215.1373"
+            },
+            {
+              "kind": "str",
+              "value": "0  / lp2 lp1 lp10 ols1 ols2 1215.1373"
+            },
+            {
+              "kind": "str",
+              "value": "111  /  ."
+            },
+            {
+              "kind": "str",
+              "value": "111  /  ."
+            },
+            {
+              "kind": "str",
+              "value": "0  / lp1 lp1 469.36163"
+            },
+            {
+              "kind": "str",
+              "value": "0  / lp2 228.06766"
+            },
+            {
+              "kind": "str",
+              "value": "0  / lp2 lp2 lp1 lp10 918.68511"
+            },
+            {
+              "kind": "str",
+              "value": "0  / lp2 228.06766"
+            },
+            {
+              "kind": "str",
+              "value": "0  / lp2 lp1 lp10 ols1 ols2 lp2 1443.205"
+            },
+            {
+              "kind": "str",
+              "value": "0  / ols1 ols2 lp2 lp1 lp10 1008.0839"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 lp1 lp10 /  ."
+            },
+            {
+              "kind": "str",
+              "value": "0 lp1 lp2 lp1 lp10 /  ."
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 lp1 lp10 ols1 ols2 /  ."
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 lp1 lp10 ols1 ols2 /  ."
+            },
+            {
+              "kind": "str",
+              "value": "111  /  ."
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 lp1 lp10 /  ."
+            },
+            {
+              "kind": "str",
+              "value": "0 lp1 lp2 lp10 /  ."
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 lp1 lp10 ols1 ols2 /  ."
+            },
+            {
+              "kind": "str",
+              "value": "111  /  ."
+            },
+            {
+              "kind": "str",
+              "value": "0  /  ."
+            },
+            {
+              "kind": "str",
+              "value": "0  /  ."
+            },
+            {
+              "kind": "str",
+              "value": "111  /  ."
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 /  ."
+            },
+            {
+              "kind": "str",
+              "value": "198  /  ."
+            },
+            {
+              "kind": "str",
+              "value": "111  /  ."
+            },
+            {
+              "kind": "str",
+              "value": "0 lp10 /  ."
+            },
+            {
+              "kind": "str",
+              "value": "0 .59110393"
+            },
+            {
+              "kind": "str",
+              "value": "0 .59110393"
+            },
+            {
+              "kind": "str",
+              "value": "0 .59110393"
+            },
+            {
+              "kind": "str",
+              "value": "0 .59110393"
+            },
+            {
+              "kind": "str",
+              "value": "0 .59110393"
+            },
+            {
+              "kind": "str",
+              "value": "198 ."
+            },
+            {
+              "kind": "str",
+              "value": "111 ."
+            },
+            {
+              "kind": "str",
+              "value": "0 23.433555"
+            },
+            {
+              "kind": "str",
+              "value": "0 23.433555"
+            },
+            {
+              "kind": "str",
+              "value": "198 ."
+            },
+            {
+              "kind": "str",
+              "value": "111 ."
+            },
+            {
+              "kind": "str",
+              "value": "0 _all late "
+            },
+            {
+              "kind": "str",
+              "value": "0 _all late "
+            },
+            {
+              "kind": "str",
+              "value": "0 _all late "
+            },
+            {
+              "kind": "str",
+              "value": "0  _all late"
+            },
+            {
+              "kind": "str",
+              "value": "0  late _all"
+            },
+            {
+              "kind": "str",
+              "value": "198  late _all"
+            },
+            {
+              "kind": "str",
+              "value": "198  late _all"
+            },
+            {
+              "kind": "str",
+              "value": "lp1 . 305.39874"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "111"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "111"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            },
+            {
+              "kind": "str",
+              "value": "111"
+            },
+            {
+              "kind": "str",
+              "value": "0"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 90.\n  2.     quietly estimates restore lp2\n  3.     return clear\n  4.     capture estimates `command'\n  5.     local rc = _rc\n  6.     local names \"`r(names)'\"\n  7.     capture matrix drop S\n  8.     capture matrix S = r(S)\n  9.     local rows \"\"\n 10.     local S .\n 11.     if rowsof(S) * colsof(S) > 1 {\n 12.         local rows : rownames S\n 13.         mata: st_local(\"S\", strofreal(sum(st_matrix(\"S\")), \"%10.0g\"))\n 14.     }\n 15.     post `all' (\"estimates `command'\") (\"`rc' `names' / `rows' `S'\")\n 16. }\n. quietly estimates drop _all\n. quietly regress y z\n\nAkaike's information criterion and Bayesian information criterion\n\n-----------------------------------------------------------------------------\n       Model |          N   ll(null)  ll(model)      df        AIC        BIC\n-------------+---------------------------------------------------------------\n         lp1 |         90   -172.756  -118.5379       2   241.0757   246.0754\n           . |         90   -172.756  -150.6994       2   305.3987   310.3984\n-----------------------------------------------------------------------------\nNote: BIC uses N = number of observations. See [R] IC note.\n",
+    "output_files": {},
+    "completed": true
+  }
+}

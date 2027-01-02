@@ -1,0 +1,300 @@
+{
+  "schema_version": 1,
+  "case_id": "use_checks_its_condition_without_observations",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 66,
+      "variables": [
+        {
+          "name": "v1",
+          "storage_type": {
+            "kind": "str",
+            "width": 58
+          },
+          "label": null,
+          "display_format": "%58s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "use none.dta if nosuch == 1, clear: 111 0 0  0"
+            },
+            {
+              "kind": "str",
+              "value": "use none.dta if nosuch == 1: 4 1 2  1"
+            },
+            {
+              "kind": "str",
+              "value": "use none.dta if s, clear: 109 0 0  0"
+            },
+            {
+              "kind": "str",
+              "value": "use none.dta if x == 1, clear: 0 2 0 none.dta 0"
+            },
+            {
+              "kind": "str",
+              "value": "use none.dta if x == \"a\", clear: 109 0 0  0"
+            },
+            {
+              "kind": "str",
+              "value": "use none.dta if x ==, clear: 198 0 0  0"
+            },
+            {
+              "kind": "str",
+              "value": "use s using none.dta if x == 1, clear: 111 0 0  0"
+            },
+            {
+              "kind": "str",
+              "value": "use s using none.dta if s == \"a\", clear: 0 1 0 none.dta 0"
+            },
+            {
+              "kind": "str",
+              "value": "use s using none.dta if nosuch == 1, clear: 111 0 0  0"
+            },
+            {
+              "kind": "str",
+              "value": "use none.dta if old == 1, clear: 111 0 0  0"
+            },
+            {
+              "kind": "str",
+              "value": "use none.dta in 1, clear: 198 0 0  0"
+            },
+            {
+              "kind": "str",
+              "value": "use none.dta if nosuch[1] == 1, clear: 111 0 0  0"
+            },
+            {
+              "kind": "str",
+              "value": "use none.dta if x[1] == 1, clear: 0 2 0 none.dta 0"
+            },
+            {
+              "kind": "str",
+              "value": "use four.dta if nosuch == 1, clear: 111 0 0  0"
+            },
+            {
+              "kind": "str",
+              "value": "use four.dta if nosuch == 1: 4 1 2  1"
+            },
+            {
+              "kind": "str",
+              "value": "use four.dta if s, clear: 109 0 0  0"
+            },
+            {
+              "kind": "str",
+              "value": "use four.dta if x == 1, clear: 0 2 1 four.dta 0"
+            },
+            {
+              "kind": "str",
+              "value": "use four.dta if x == \"a\", clear: 109 0 0  0"
+            },
+            {
+              "kind": "str",
+              "value": "use four.dta if x ==, clear: 198 0 0  0"
+            },
+            {
+              "kind": "str",
+              "value": "use s using four.dta if x == 1, clear: 111 0 0  0"
+            },
+            {
+              "kind": "str",
+              "value": "use s using four.dta if s == \"a\", clear: 0 1 4 four.dta 0"
+            },
+            {
+              "kind": "str",
+              "value": "use s using four.dta if nosuch == 1, clear: 111 0 0  0"
+            },
+            {
+              "kind": "str",
+              "value": "use four.dta if old == 1, clear: 111 0 0  0"
+            },
+            {
+              "kind": "str",
+              "value": "use four.dta in 1, clear: 0 2 1 four.dta 0"
+            },
+            {
+              "kind": "str",
+              "value": "use four.dta if nosuch[1] == 1, clear: 111 0 0  0"
+            },
+            {
+              "kind": "str",
+              "value": "use four.dta if x[1] == 1, clear: 0 2 4 four.dta 0"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = 1 if nosuch[1] == 1: 111 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = 1 if x == 1 & nosuch[2]: 111 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = 1 if x[nosuch] == 1: 111 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = 1 if x[1] == \"a\": 109 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = 1 if x[s] == 1: 109 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = 1 if x[1] == 1: 0 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = 1 if regexm(nosuch, \"a\"): 111 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = 1 if sum(x[2]) > x: 0 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace s = \"b\" if nosuch[1] == 1: 111 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace s = \"b\" if x == 1 & nosuch[2]: 111 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace s = \"b\" if x[nosuch] == 1: 111 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace s = \"b\" if x[1] == \"a\": 109 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace s = \"b\" if x[s] == 1: 109 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace s = \"b\" if x[1] == 1: 0 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace s = \"b\" if regexm(nosuch, \"a\"): 111 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace s = \"b\" if sum(x[2]) > x: 0 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = regexm(s, \"a\") if nosuch[1] == 1: 111 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = regexm(s, \"a\") if x == 1 & nosuch[2]: 111 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = regexm(s, \"a\") if x[nosuch] == 1: 111 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = regexm(s, \"a\") if x[1] == \"a\": 109 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = regexm(s, \"a\") if x[s] == 1: 109 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = regexm(s, \"a\") if x[1] == 1: 0 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = regexm(s, \"a\") if regexm(nosuch, \"a\"): 111 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = regexm(s, \"a\") if sum(x[2]) > x: 0 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "generate z = 1 if nosuch[1] == 1: 111 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "generate z = 1 if x == 1 & nosuch[2]: 111 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "generate z = 1 if x[nosuch] == 1: 111 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "generate z = 1 if x[1] == \"a\": 109 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "generate z = 1 if x[s] == 1: 109 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "generate z = 1 if x[1] == 1: 0 0 3"
+            },
+            {
+              "kind": "str",
+              "value": "generate z = 1 if regexm(nosuch, \"a\"): 111 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "generate z = 1 if sum(x[2]) > x: 0 0 3"
+            },
+            {
+              "kind": "str",
+              "value": "count if nosuch[1] == 1: 111 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "count if x == 1 & nosuch[2]: 111 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "count if x[nosuch] == 1: 111 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "count if x[1] == \"a\": 109 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "count if x[s] == 1: 109 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "count if x[1] == 1: 0 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "count if regexm(nosuch, \"a\"): 111 0 2"
+            },
+            {
+              "kind": "str",
+              "value": "count if sum(x[2]) > x: 0 0 2"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 0.\n(dataset contains 0 observations)\n(file none.dta not found)\nfile none.dta saved\nNumber of observations (_N) was 0, now 4.\n(file four.dta not found)\nfile four.dta saved\n(file out.txt not found)\n(encoding automatically selected: ISO-8859-1)\n(1 var, 66 obs)\n",
+    "output_files": {},
+    "completed": true
+  }
+}

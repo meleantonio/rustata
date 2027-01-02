@@ -1,0 +1,804 @@
+{
+  "schema_version": 1,
+  "case_id": "marks_with_lags_without_tsset",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 192,
+      "variables": [
+        {
+          "name": "line",
+          "storage_type": {
+            "kind": "str",
+            "width": 500
+          },
+          "label": null,
+          "display_format": "%500s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "marksample  L.x 111 1 16"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 16"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  x L.x 111 1 16"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 16"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  L.s 109 1 16"
+            },
+            {
+              "kind": "str",
+              "value": "markout 109 16"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  L.nosuch 111 1 16"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 16"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  i.x 0 1 16"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 16"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  x#L.g 111 1 16"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 16"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  L2.g F.x 111 1 16"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 16"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  iL.x 111 1 16"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 16"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 L.x 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 x L.x 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 L.s 109 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 109 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 L.nosuch 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 i.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 x#L.g 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 L2.g F.x 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 iL.x 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 L.x 111 1 14"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 14"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 x L.x 111 1 14"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 14"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 L.s 109 1 14"
+            },
+            {
+              "kind": "str",
+              "value": "markout 109 14"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 L.nosuch 111 1 14"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 14"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 i.x 0 1 14"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 14"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 x#L.g 111 1 14"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 14"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 L2.g F.x 111 1 14"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 14"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 iL.x 111 1 14"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 14"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  L.x 0 1 15"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 15"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  x L.x 0 1 15"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 15"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  L.s 109 1 16"
+            },
+            {
+              "kind": "str",
+              "value": "markout 109 16"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  L.nosuch 111 1 16"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 16"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  i.x 0 1 16"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 16"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  x#L.g 0 1 15"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 15"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  L2.g F.x 0 1 13"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 13"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  iL.x 0 1 15"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 15"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 L.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 x L.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 L.s 109 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 109 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 L.nosuch 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 i.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 x#L.g 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 L2.g F.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 iL.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 L.x 0 1 14"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 14"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 x L.x 0 1 14"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 14"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 L.s 109 1 14"
+            },
+            {
+              "kind": "str",
+              "value": "markout 109 14"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 L.nosuch 111 1 14"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 14"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 i.x 0 1 14"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 14"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 x#L.g 0 1 14"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 14"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 L2.g F.x 0 1 13"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 13"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 iL.x 0 1 14"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 14"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  L.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  x L.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  L.s 109 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 109 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  L.nosuch 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  i.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  x#L.g 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  L2.g F.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  iL.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 L.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 x L.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 L.s 109 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 109 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 L.nosuch 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 i.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 x#L.g 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 L2.g F.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 iL.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 L.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 x L.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 L.s 109 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 109 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 L.nosuch 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 i.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 x#L.g 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 L2.g F.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 iL.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  L.x 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  x L.x 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  L.s 109 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 109 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  L.nosuch 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  i.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  x#L.g 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  L2.g F.x 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample  iL.x 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 L.x 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 x L.x 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 L.s 109 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 109 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 L.nosuch 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 i.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 x#L.g 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 L2.g F.x 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 20 iL.x 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 L.x 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 x L.x 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 L.s 109 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 109 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 L.nosuch 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 i.x 0 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 x#L.g 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 L2.g F.x 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            },
+            {
+              "kind": "str",
+              "value": "marksample if x > 2 iL.x 111 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "markout 111 0"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 16.\n\nTime variable: t, 1 to 16\n        Delta: 1 unit\n(16 observations deleted)\nNumber of observations (_N) was 0, now 16.\n(16 observations deleted)\n",
+    "output_files": {},
+    "completed": true
+  }
+}

@@ -1,0 +1,144 @@
+{
+  "schema_version": 1,
+  "case_id": "lists_of_frames_with_quotes_and_qualifiers",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 27,
+      "variables": [
+        {
+          "name": "v1",
+          "storage_type": {
+            "kind": "str",
+            "width": 21
+          },
+          "label": null,
+          "display_format": "%21s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "101 of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "101 of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "101 of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "0 of default b a1"
+            },
+            {
+              "kind": "str",
+              "value": "0 of default a1"
+            },
+            {
+              "kind": "str",
+              "value": "0 of default b a1"
+            },
+            {
+              "kind": "str",
+              "value": "111 of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "0 of default a1"
+            },
+            {
+              "kind": "str",
+              "value": "0 of default b"
+            },
+            {
+              "kind": "str",
+              "value": "111 of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "0 of default b a1"
+            },
+            {
+              "kind": "str",
+              "value": "101 of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "101 of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "101 of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "101 of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "0 of default b a1"
+            },
+            {
+              "kind": "str",
+              "value": "0 of default a1"
+            },
+            {
+              "kind": "str",
+              "value": "0 of default b a1"
+            },
+            {
+              "kind": "str",
+              "value": "198 of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "198 of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "111 of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "101 of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "101 of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "0 of default a1"
+            },
+            {
+              "kind": "str",
+              "value": "111 of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "101 of default a b a1"
+            },
+            {
+              "kind": "str",
+              "value": "0 of default b a1"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "(file out.txt not found)\n(encoding automatically selected: ISO-8859-1)\n(1 var, 27 obs)\n",
+    "output_files": {},
+    "completed": true
+  }
+}

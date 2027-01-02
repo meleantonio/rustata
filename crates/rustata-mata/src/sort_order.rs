@@ -12,14 +12,28 @@ use crate::sorted_rows::SortedRows;
 use crate::value::alloc_elements;
 
 /// The random numbers of `sort`: a stream that only sorting moves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SortStream(u32);
+#[derive(Debug, Clone, Copy)]
+pub struct SortStream {
+    state: u32,
+    /// How many numbers were drawn since the stream was set. The state alone does not tell how far
+    /// one place is from another: after an even seed it has fewer than 31 bits that change.
+    drawn: u64,
+}
 
 impl Default for SortStream {
     fn default() -> Self {
-        Self(Self::START)
+        Self::at(Self::START)
     }
 }
+
+/// Two places are the same if the same numbers follow.
+impl PartialEq for SortStream {
+    fn eq(&self, other: &Self) -> bool {
+        self.state == other.state
+    }
+}
+
+impl Eq for SortStream {}
 
 impl SortStream {
     /// The state of a new session.
@@ -28,13 +42,17 @@ impl SortStream {
     /// States are below 2^31.
     const MASK: u32 = u32::MAX >> 1;
 
+    const fn at(state: u32) -> Self {
+        Self { state, drawn: 0 }
+    }
+
     /// `set sortseed number`; `None` where Stata refuses the number.
     #[must_use]
     pub fn from_seed(seed: f64) -> Option<Self> {
         let valid = (0.0..=f64::from(Self::MASK)).contains(&seed);
         valid.then(|| match seed as u32 {
             0 => Self::default(),
-            seed => Self(seed),
+            seed => Self::at(seed),
         })
     }
 
@@ -50,14 +68,14 @@ impl SortStream {
     /// `c(sortseed)`.
     #[must_use]
     pub fn code(self) -> String {
-        format!("{0}XZA{0:016x}", self.0)
+        format!("{0}XZA{0:016x}", self.state)
     }
 
-    /// One of the places `0..n`.
+    /// One of the places `0..n`. Whoever calls this counts it.
     #[inline]
     fn place(&mut self, n: usize) -> usize {
-        self.0 = self.0.wrapping_mul(Self::STEP) & Self::MASK;
-        let share = f64::from(self.0) / f64::from(Self::MASK - 1);
+        self.state = self.state.wrapping_mul(Self::STEP) & Self::MASK;
+        let share = f64::from(self.state) / f64::from(Self::MASK - 1);
         ((share * (n - 1) as f64 + 0.5) as usize).min(n - 1)
     }
 
@@ -84,32 +102,32 @@ impl SortStream {
             }
             left -= places.len();
         }
+        self.drawn = self.drawn.wrapping_add(2 * n as u64);
     }
 
-    /// This place of a stream, moved as far as from the place `from` of the same stream to `to`.
+    /// This place, moved as far as from the place `from` of a stream to its later place `to`.
     #[must_use]
-    pub fn moved_as(self, from: Self, to: Self) -> Self {
-        // Every step is a product modulo 2^31, and so are all steps together. The common power of
-        // two is out of the way first: only odd numbers have an inverse.
-        let twos = from.0.trailing_zeros();
-        let (from, to) = (from.0 >> twos, to.0 >> twos);
-        // Each round doubles the number of right bits; an odd number is its own inverse in three.
-        let inverse = (0..4).fold(from, |inverse, _| {
-            inverse.wrapping_mul(2u32.wrapping_sub(from.wrapping_mul(inverse)))
-        });
-        Self(self.0.wrapping_mul(inverse.wrapping_mul(to)) & Self::MASK)
+    pub fn moved_as(mut self, from: Self, to: Self) -> Self {
+        self.skip(to.drawn.wrapping_sub(from.drawn));
+        self
     }
 
     /// As if `n` rows had been shuffled.
     pub fn skip_rows(&mut self, n: usize) {
-        let (mut draws, mut step) = (2 * n as u64, Self::STEP);
-        while draws > 0 {
-            if draws % 2 == 1 {
-                self.0 = self.0.wrapping_mul(step) & Self::MASK;
+        self.skip(2 * n as u64);
+    }
+
+    /// As if this many numbers had been drawn.
+    fn skip(&mut self, numbers: u64) {
+        let (mut left, mut step) = (numbers, Self::STEP);
+        while left > 0 {
+            if left % 2 == 1 {
+                self.state = self.state.wrapping_mul(step) & Self::MASK;
             }
             step = step.wrapping_mul(step);
-            draws /= 2;
+            left /= 2;
         }
+        self.drawn = self.drawn.wrapping_add(numbers);
     }
 }
 
@@ -274,16 +292,39 @@ mod tests {
 
     #[test]
     fn a_stream_moves_as_far_as_another() {
-        for seed in [0.0, 1.0, 12.0, 48.0, 1_073_741_824.0, 2_147_483_647.0] {
-            for steps in [0, 1, 2, 77, 100_000] {
-                let from = SortStream::from_seed(seed).unwrap();
-                let (mut to, mut far) = (from, from);
-                to.skip_rows(steps);
-                // Any place in the same stream.
-                far.skip_rows(12_345);
-                let mut expected = far;
-                expected.skip_rows(steps);
-                assert_eq!(far.moved_as(from, to), expected, "{seed} {steps}");
+        let seeds = [
+            0,
+            1,
+            2,
+            3,
+            12,
+            48,
+            1001,
+            1 << 20,
+            (1 << 30) - 2,
+            1 << 30,
+            SortStream::MASK - 1,
+            SortStream::MASK,
+        ];
+        let seeds = seeds.map(|seed| SortStream::from_seed(f64::from(seed)).unwrap());
+        for from in seeds {
+            for rows in [0, 1, 2, 77, 100_000, 1 << 30] {
+                // Shuffled and skipped rows count alike.
+                let (mut to, mut shuffled) = (from, from);
+                to.skip_rows(rows);
+                if rows < 1000 {
+                    shuffled.shuffle(&mut vec![0; rows]);
+                } else {
+                    shuffled = to;
+                }
+                // Any other place, of this stream or another one.
+                for mut place in seeds {
+                    place.skip_rows(12_345);
+                    let mut expected = place;
+                    expected.skip_rows(rows);
+                    assert_eq!(place.moved_as(from, to), expected, "{from:?} {rows}");
+                    assert_eq!(place.moved_as(from, shuffled), expected, "{from:?} {rows}");
+                }
             }
         }
     }
@@ -335,7 +376,7 @@ mod tests {
             part.swap(i, last);
             i
         }
-        let mut numbers = SortStream(777);
+        let mut numbers = SortStream::at(777);
         for round in 0..4000 {
             let n = 2 + numbers.place(if round % 10 == 0 { 3000 } else { 300 });
             let levels = [1, 2, 3, 10, n, 10 * n][round % 6];
@@ -361,7 +402,7 @@ mod tests {
     fn many_rows_are_shuffled_like_few() {
         let n = (1 << 22) + 3;
         let mut rows: Vec<u64> = (0..n as u64).collect();
-        let (mut stream, mut one_by_one) = (SortStream(777), SortStream(777));
+        let (mut stream, mut one_by_one) = (SortStream::at(777), SortStream::at(777));
         stream.shuffle(&mut rows);
         let mut expected: Vec<u64> = (0..n as u64).collect();
         for _ in 0..n {

@@ -62,7 +62,7 @@ pub(super) fn value(session: &StataSession, name: &str) -> Option<StataValue> {
     let number = |v: f64| StataValue::Numeric(StataNum::Finite(v));
     let text = |v: &str| StataValue::Str(v.to_string());
     let missing = || StataValue::Numeric(StataNum::Missing(StataMissing::Dot));
-    let settings = &session.data_glue_state().settings;
+    let settings = session.set_options();
     let stored_text = |start: &str| text(settings.get(name).map_or(start, String::as_str));
     let stored_number = |start: f64| {
         let stored = settings.get(name).and_then(|v| v.parse().ok());

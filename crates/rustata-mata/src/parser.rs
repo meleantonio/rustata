@@ -58,6 +58,9 @@ pub struct ParseOptions {
     pub unary_plus: bool,
     /// Accept a `for` loop without a condition (`for (;;)`).
     pub empty_for_condition: bool,
+    /// Read `date()` as the function of that name below version 10, as Stata does with code
+    /// that it compiles under such a version. This is not a matter of syntax.
+    pub old_date: bool,
 }
 
 impl ParseOptions {
@@ -68,6 +71,7 @@ impl ParseOptions {
             compound_assignment: false,
             unary_plus: false,
             empty_for_condition: false,
+            old_date: false,
         }
     }
 
@@ -78,6 +82,7 @@ impl ParseOptions {
             compound_assignment: true,
             unary_plus: true,
             empty_for_condition: true,
+            old_date: false,
         }
     }
 }
@@ -110,7 +115,13 @@ pub fn parse_program_with(
 /// Parse a program, recovering from errors at statement boundaries.
 #[must_use]
 pub fn parse_program_recovering(src: impl AsRef<[u8]>) -> ParseOutput {
-    run_program(src.as_ref(), ParseOptions::stata(), true)
+    parse_program_recovering_with(src, ParseOptions::stata())
+}
+
+/// [`parse_program_recovering`] with explicit [`ParseOptions`].
+#[must_use]
+pub fn parse_program_recovering_with(src: impl AsRef<[u8]>, options: ParseOptions) -> ParseOutput {
+    run_program(src.as_ref(), options, true)
 }
 
 /// Parse a single expression (the whole input, which may end with newlines or `;`).
@@ -757,10 +768,15 @@ impl<'src> Parser<'src> {
             self.bump();
             simple
         } else if self.eat_keyword(Keyword::Pointer) {
-            let target = if self.at(&TokenKind::LParen) {
-                Some(Box::new(self.pointer_target()?))
-            } else {
+            // Black-box Stata 19.5: `pointer()` is the same type as `pointer`.
+            let target = if !self.at(&TokenKind::LParen) {
                 None
+            } else if *self.nth_kind(1) == TokenKind::RParen {
+                self.bump();
+                self.bump();
+                None
+            } else {
+                Some(Box::new(self.pointer_target()?))
             };
             Some(ElType::Pointer(target))
         } else if self.eat_keyword(Keyword::Struct) {
@@ -1868,7 +1884,13 @@ impl<'src> Parser<'src> {
         self.to_lvalue(expr)
     }
 
-    fn call(&mut self, callee: Expr) -> PResult<Expr> {
+    fn call(&mut self, mut callee: Expr) -> PResult<Expr> {
+        if self.options.old_date
+            && let ExprKind::Ident(name) = &mut callee.kind
+            && name == "date"
+        {
+            *name = "date below version 10".to_string();
+        }
         let open = self.bump();
         let args = self.with_no_comma(true, |p| {
             let mut args = Vec::new();

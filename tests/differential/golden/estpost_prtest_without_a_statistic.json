@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "case_id": "estpost_prtest_without_a_statistic",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": null,
+    "stdout": "estpost prtest none, by(g): 450\n   \nestpost prtest all, by(g): 450\n   \nestpost prtest b none, by(g): 450\n   \nestpost prtest b m, by(g): 450\n   \nestpost prtest m, by(g): 2000\n   \nestpost prtest b if 0, by(g): 2000\n   \nestpost prtest b, by(g3): 450\n   \nestpost prtest b in 1/2, by(g): 2001\n   \nestpost prtest some, by(group): 450\n   \nquietly estpost prtest b b2, by(g): 0\n   \nestpost ttest nosuch, by(g): 111\n   \nestpost summarize nosuch: 111\n   \n",
+    "output_files": {},
+    "completed": true
+  }
+}

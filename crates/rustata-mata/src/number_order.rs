@@ -2,7 +2,13 @@
 //!
 //! A loop tests its condition at the end of a pass here, together with the count of its variable,
 //! and not after a jump back to its start. Before the first pass of an innermost loop there is a
-//! step that makes many passes at once, if [`crate::number_blocks`] can read them.
+//! step that makes many passes at once, if [`crate::number_blocks`] can read them. So is there for a
+//! loop with [`inner_loops`] that are short.
+
+mod inner_loops;
+
+#[cfg(any(test, debug_assertions))]
+pub(crate) mod checks;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
@@ -10,6 +16,8 @@ use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use crate::number_blocks::{BLOCK, BlockEnd, Blocks, Memory, Met};
 use crate::number_loops::{Call, Compare, Do, Holds, PASSES_PER_LOOK, Place, Stop, Surroundings};
 use crate::value::MataReal;
+use inner_loops::Known;
+pub(crate) use inner_loops::Now;
 
 /// The most steps of a condition that are written a second time, for the end of a pass.
 const MOST_STEPS_OF_TEST: usize = 6;
@@ -17,7 +25,8 @@ const MOST_STEPS_OF_TEST: usize = 6;
 /// A block with fewer steps than this in all of its passes is not worth its start.
 const FEWEST_STEPS: f64 = 100.0;
 
-/// The fewest passes of a block, however many steps they have.
+/// The fewest passes of a block, however many steps they have. A loop that counts its passes needs
+/// more to start with one, see [`Blocks::fewest_passes`].
 const FEWEST_PASSES: f64 = 8.0;
 
 /// The fewest passes that a block tries to make. Fewer passes between writing a cell and reading it
@@ -42,7 +51,7 @@ const LONGEST_WAY: u64 = 1024;
 /// A loop whose blocks have stopped early this often starts with [`LONGEST_PAUSE`].
 const MOST_FAILURES: u8 = 8;
 
-/// An innermost loop that can make passes in blocks.
+/// A loop that can make passes in blocks.
 #[derive(Debug)]
 pub(crate) struct BlockLoop {
     pub(crate) blocks: Blocks,
@@ -53,8 +62,14 @@ pub(crate) struct BlockLoop {
     /// Where the loop stops for the Break key.
     pub(crate) exit: u16,
     count: Option<Count>,
-    /// Fewer passes are not worth the start of a block.
+    /// Blocks start if at least so many passes are left.
     fewest: f64,
+    /// A block that had to stop after fewer passes was not worth it.
+    enough: f64,
+    /// The passes of inner loops in each pass, if there are such loops.
+    pub(crate) copies: Option<u32>,
+    /// What decides how many these are.
+    known: Vec<Known>,
     /// How often in a row a block made too few passes.
     failures: AtomicU8,
     /// The [`Pace`] for the next run, if a block can end early.
@@ -67,11 +82,13 @@ struct Count {
     place: Place,
     limit: Place,
     by: f64,
+    /// One if there is a pass for the limit itself.
+    last: f64,
 }
 
 impl Count {
     fn passes_left(&self, variable: MataReal, limit: MataReal) -> f64 {
-        (limit.to_stata_double() - variable.to_stata_double()) / self.by
+        (limit.to_stata_double() - variable.to_stata_double()) / self.by + self.last
     }
 }
 
@@ -184,6 +201,8 @@ impl Pace {
 /// What [`BlockLoop::run`] has done.
 pub(crate) enum Made {
     Nothing,
+    /// The inner loops make more passes or fewer than were written out.
+    OtherInnerPasses,
     Passes,
     /// Somebody pressed the Break key.
     UntilBreak,
@@ -199,17 +218,25 @@ impl BlockLoop {
             0
         };
         Wait {
-            until: passes.into(),
+            until: self.with_copies(passes),
             ..Wait::default()
         }
     }
 
+    /// So many passes, together with those of inner loops.
+    fn with_copies(&self, passes: u32) -> u64 {
+        u64::from(passes) * u64::from(self.copies.unwrap_or(0) + 1)
+    }
+
     #[inline]
     pub(crate) fn is_worth_it(&self, numbers: &[MataReal]) -> bool {
-        self.count.is_none_or(|count| {
-            let at = |place: Place| numbers[place as usize];
-            count.passes_left(at(count.place), at(count.limit)) >= self.fewest
-        })
+        (self.passes_left(numbers)).is_none_or(|left| left >= self.fewest)
+    }
+
+    #[inline]
+    fn passes_left(&self, numbers: &[MataReal]) -> Option<f64> {
+        let at = |place: Place| numbers[place as usize];
+        (self.count).map(|count| count.passes_left(at(count.place), at(count.limit)))
     }
 
     /// Make as many passes as possible in blocks. They start where the condition of the loop is
@@ -224,7 +251,16 @@ impl BlockLoop {
         stop: &mut Stop,
         is_interrupted: &dyn Fn() -> bool,
     ) -> Made {
-        let before = stop.passes;
+        let now = Now { numbers, around };
+        if !self.known.iter().all(|known| known.is_the_same(now)) {
+            // That may be so until the loop ends. Each of its passes counts at least once.
+            let left = self.passes_left(numbers).unwrap_or(LONGEST_PAUSE.into());
+            wait.until = stop.passes.saturating_add(left as u64);
+            #[cfg(test)]
+            tests::OTHER_INNER_PASSES.set(tests::OTHER_INNER_PASSES.get() + 1);
+            return Made::OtherInnerPasses;
+        }
+        let mut made = 0;
         let keeps_pace = self.blocks.can_stop || self.blocks.can_meet();
         let old_pace = self.pace.load(Ordering::Relaxed);
         let mut pace = if keeps_pace {
@@ -236,20 +272,24 @@ impl BlockLoop {
             let most = pace.passes as usize;
             let end = self.blocks.run(most, numbers, around, memory, stop);
             let looks = stop.passes / PASSES_PER_LOOK;
-            stop.passes += end.count as u64;
+            made += end.count as u64;
+            stop.passes += (end.count + end.inner) as u64;
             wait.made += end.count as u64;
             wait.for_nothing += end.calls.saturating_sub(end.count) as u64;
             #[cfg(test)]
             {
-                tests::PASSES_IN_BLOCKS.set(tests::PASSES_IN_BLOCKS.get() + end.count as u64);
+                let passes = (end.count + end.inner) as u64;
+                tests::PASSES_IN_BLOCKS.set(tests::PASSES_IN_BLOCKS.get() + passes);
                 tests::PASSES_TRIED.set(tests::PASSES_TRIED.get() + most as u64);
                 tests::CALLS.set(tests::CALLS.get() + end.calls as u64);
             }
             if stop.passes / PASSES_PER_LOOK > looks && is_interrupted() {
+                #[cfg(test)]
+                tests::BREAKS_IN_BLOCKS.set(tests::BREAKS_IN_BLOCKS.get() + 1);
                 return Made::UntilBreak;
             }
             match end.met {
-                None if end.count == most => pace.has_made_all(stop.passes - before),
+                None if end.count == most => pace.has_made_all(made),
                 Some(met)
                     if end.count >= FEWEST_TO_TRY
                         && (met == Met::Always || wait.has_little_for_nothing()) =>
@@ -259,7 +299,6 @@ impl BlockLoop {
                 _ => break end,
             }
         };
-        let made = stop.passes - before;
         if end.met.is_some() {
             pace = Pace {
                 way: pace.way,
@@ -286,7 +325,7 @@ impl BlockLoop {
     fn has_made(&self, passes: u64, end: BlockEnd, wait: &mut Wait) {
         let is_enough = match end.met {
             Some(_) => passes >= FEWEST_BETWEEN_PAUSES,
-            None => passes as f64 >= self.fewest,
+            None => passes as f64 >= self.enough,
         };
         if is_enough && wait.has_little_for_nothing() {
             // The steps make the pass that ended the block.
@@ -305,7 +344,7 @@ impl BlockLoop {
             wait.pause = (2 * wait.pause).clamp(FIRST_PAUSE, LONGEST_PAUSE);
             self.failures.load(Ordering::Relaxed).saturating_add(1)
         };
-        wait.until = wait.pause.into();
+        wait.until = self.with_copies(wait.pause);
         self.failures.store(failures, Ordering::Relaxed);
     }
 }
@@ -324,9 +363,24 @@ struct Loop {
 #[derive(Debug, Default)]
 pub(crate) struct Ordered {
     pub(crate) steps: Vec<Do>,
+    /// The same steps, but no pass of the outermost loop comes to its [`Do::Blocks`]: for the rest of
+    /// a run after [`Made::OtherInnerPasses`]. Empty if no pass but the first comes there anyway.
+    pub(crate) past_blocks: Vec<Do>,
     pub(crate) blocks: Vec<BlockLoop>,
-    /// The end of a loop without another one in it.
     end: Option<Count>,
+    /// Whether there is another loop in the loop.
+    pub(crate) has_inner: bool,
+    /// For one more loop it is worth it to write out the inner loops after so many passes.
+    pub(crate) to_write_out: Option<Enough>,
+}
+
+/// When it is worth it to write out the inner loops of a loop.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Enough {
+    /// See [`inner_loops::Inner::enough`].
+    pub(crate) passes: u64,
+    /// The outermost loop has so many passes left: see [`inner_loops::Inner::fewest_passes`].
+    pub(crate) around: f64,
 }
 
 impl Ordered {
@@ -344,8 +398,8 @@ impl Ordered {
         self.blocks.iter().position(|lp| lp.exit == exit)
     }
 
-    /// About how many passes there are until the loop ends, if it does not stop before. The loop is
-    /// at the start of a pass. `None` if nobody knows.
+    /// About how many passes there are until the loop ends, if it does not stop before. Passes of
+    /// loops in it do not count. `None` if nobody knows.
     pub(crate) fn passes_left(
         &self,
         numbers: &[MataReal],
@@ -354,7 +408,7 @@ impl Ordered {
     ) -> Option<f64> {
         let end = self.end?;
         let limit = match holds[end.limit as usize] {
-            Holds::Local(_) | Holds::Constant(_) => numbers[end.limit as usize],
+            Holds::Local(_) | Holds::Constant(_) | Holds::One => numbers[end.limit as usize],
             // A step at the start of the loop says how large a matrix is.
             Holds::Temporary | Holds::Column => self.steps.iter().find_map(|step| match *step {
                 Do::Size { dst, which, .. } if dst == end.limit => size(which),
@@ -366,9 +420,9 @@ impl Ordered {
 }
 
 /// Put the steps of `code` in order. To find out how passes can be made in blocks takes longer than
-/// all the rest, so it is only done if it `has_blocks`.
+/// all the rest, so it is only done with the numbers of now, for loops that make about so many passes.
 pub(crate) fn order(
-    has_blocks: bool,
+    now: Option<(Now<'_>, u64)>,
     code: &[Do],
     numbers: &[Holds],
     calls: &[Call],
@@ -387,15 +441,18 @@ pub(crate) fn order(
         }
     }
     let mut writer = Writer {
-        has_blocks,
+        now,
         code,
         numbers,
+        calls,
+        sizes,
         is_entry,
         steps: Vec::with_capacity(code.len() + 8),
         new: vec![0; code.len()],
         old_targets: Vec::new(),
         bodies: BTreeMap::new(),
         blocks: Vec::new(),
+        to_write_out: None,
     };
     let loops: BTreeMap<usize, Loop> = (lasts.iter())
         .map(|(&first, &last)| {
@@ -420,13 +477,13 @@ pub(crate) fn order(
         if let Some(&lp) = loops.get(&at) {
             open.push(lp);
             if lp.test.is_none() {
-                writer.start_body(lp, &loops, calls, sizes);
+                writer.start_body(lp, &loops);
             }
         }
         writer.copy(at, &loops);
         if let Some(&lp) = open.last() {
             if lp.test == Some(at) {
-                writer.start_body(lp, &loops, calls, sizes);
+                writer.start_body(lp, &loops);
             }
             if lp.last == at {
                 open.pop();
@@ -441,11 +498,55 @@ pub(crate) fn order(
     for lp in &mut writer.blocks {
         lp.start = writer.new[lp.start as usize];
     }
-    let only = loops.values().next().filter(|_| loops.len() == 1);
-    let end = only.and_then(|&lp| writer.count_of(lp));
+    let outermost = (loops.values().next())
+        .filter(|outermost| loops.values().all(|lp| lp.last <= outermost.last));
+    let end = outermost.and_then(|&lp| writer.count_of(lp));
     let (steps, mut blocks) = (writer.steps, writer.blocks);
+    #[cfg(any(test, debug_assertions))]
+    let (single, starts) = (
+        steps.clone(),
+        blocks.iter().map(|lp| lp.start).collect::<Vec<_>>(),
+    );
     let steps = joined(&steps, &mut blocks);
-    Ordered { steps, blocks, end }
+    #[cfg(any(test, debug_assertions))]
+    checks::check_joined(
+        &single,
+        &steps,
+        starts.into_iter().zip(blocks.iter().map(|lp| lp.start)),
+    );
+    let past_blocks = match (outermost, blocks.first()) {
+        // No pass of this loop changes what decides about its inner loops.
+        (Some(outermost), Some(lp))
+            if lp.copies.is_some()
+                && lp.blocks.can_end_early()
+                && matches!(code[outermost.last], Do::Back { exit, .. } if exit == lp.exit) =>
+        {
+            past_blocks(&steps, 0)
+        }
+        _ => Vec::new(),
+    };
+    Ordered {
+        steps,
+        past_blocks,
+        blocks,
+        end,
+        has_inner: loops.len() > 1,
+        to_write_out: writer.to_write_out,
+    }
+}
+
+/// The steps with every way to [`Do::Blocks`] of this loop leading to the step behind it.
+fn past_blocks(steps: &[Do], which: u16) -> Vec<Do> {
+    let mut steps = steps.to_vec();
+    let blocks = (steps.iter()).position(|step| *step == Do::Blocks { which });
+    for step in &mut steps {
+        if let Some(to) = step.target()
+            && Some(*to as usize) == blocks
+        {
+            *to += 1;
+        }
+    }
+    steps
 }
 
 /// Write one step for two neighbors where there is one that does both.
@@ -668,9 +769,11 @@ impl Do {
 }
 
 struct Writer<'a> {
-    has_blocks: bool,
+    now: Option<(Now<'a>, u64)>,
     code: &'a [Do],
     numbers: &'a [Holds],
+    calls: &'a [Call],
+    sizes: &'a [(u16, bool, u16)],
     is_entry: Vec<bool>,
     steps: Vec<Do>,
     /// The new number of each old step.
@@ -680,6 +783,7 @@ struct Writer<'a> {
     /// Where the passes of a loop start after the first test, by the first step of the loop.
     bodies: BTreeMap<usize, u32>,
     blocks: Vec<BlockLoop>,
+    to_write_out: Option<Enough>,
 }
 
 impl Writer<'_> {
@@ -707,62 +811,102 @@ impl Writer<'_> {
     }
 
     /// The passes of a loop start here.
-    fn start_body(
-        &mut self,
-        lp: Loop,
-        loops: &BTreeMap<usize, Loop>,
-        calls: &[Call],
-        sizes: &[(u16, bool, u16)],
-    ) {
+    fn start_body(&mut self, lp: Loop, loops: &BTreeMap<usize, Loop>) {
+        let (calls, sizes) = (self.calls, self.sizes);
         let is_innermost = loops.range(lp.first + 1..=lp.last).next().is_none();
-        let blocks = (is_innermost && self.has_blocks && !lp.is_entered)
-            .then(|| Blocks::of(self.code, self.numbers, calls, sizes, (lp.first, lp.last)))
-            .flatten();
+        let mut steps = lp.last - lp.first;
+        let (mut copies, mut known) = (None, Vec::new());
+        let mut fewest_around = 0.0;
+        let now = self.now.filter(|_| !lp.is_entered);
+        let blocks = now.and_then(|(now, passes)| {
+            if is_innermost {
+                return Blocks::of(self.code, self.numbers, calls, sizes, (lp.first, lp.last));
+            }
+            let inner = self.inner_loops(lp, loops, now)?;
+            let enough = inner.enough(lp)?;
+            fewest_around = inner.fewest_passes();
+            if passes < enough {
+                let is_outermost = loops.keys().next() == Some(&lp.first);
+                let around = if is_outermost { fewest_around } else { 0.0 };
+                let others = self.to_write_out;
+                self.to_write_out = Some(Enough {
+                    passes: others.map_or(enough, |others| others.passes.min(enough)),
+                    around: others.map_or(around, |others| others.around.min(around)),
+                });
+                return None;
+            }
+            let pass = self.written_out(lp, inner)?;
+            steps = pass.code.len() - 1;
+            (copies, known) = (Some(pass.copies as u32), pass.known);
+            Blocks::of(&pass.code, &pass.numbers, calls, sizes, (0, steps))
+        });
         let mut body = self.steps.len() as u32;
         if let Some(blocks) = blocks
             && let Do::Back { exit, .. } = self.code[lp.last]
         {
+            let enough = (FEWEST_STEPS / steps as f64).max(FEWEST_PASSES);
+            let fewest = match is_innermost {
+                true => enough.max(blocks.fewest_passes()),
+                false => enough.max(fewest_around),
+            };
             let blocks = BlockLoop {
                 blocks,
                 start: lp.first as u32,
                 has_test: lp.test.is_some(),
                 exit,
                 count: self.count_of(lp),
-                fewest: (FEWEST_STEPS / (lp.last - lp.first) as f64).max(FEWEST_PASSES),
+                fewest,
+                enough,
+                copies,
+                known,
                 failures: AtomicU8::new(0),
                 pace: AtomicU64::new(Pace::of(FEWEST_TO_TRY).pack()),
             };
             self.steps.push(Do::Blocks {
                 which: self.blocks.len() as u16,
             });
-            // The next pass does not come to this step: see [`Ordered::blocks_at`].
-            body += 1;
+            // The next pass does not come to this step: see [`Ordered::blocks_at`]. With inner loops
+            // it does if a block can end before the loop does, as these count passes as well.
+            body += u32::from(is_innermost || !blocks.blocks.can_end_early());
             self.blocks.push(blocks);
         }
         self.bodies.insert(lp.first, body);
     }
 
+    /// A loop that counts away from its limit, such as `for (i = 1; i > 0; i++)`, ends somewhere
+    /// else: its comparison says nothing about its passes.
     fn count_of(&self, lp: Loop) -> Option<Count> {
         let Do::UnlessCompare { how, a, b, .. } = self.code[lp.test?] else {
             return None;
         };
-        if matches!(how, Compare::Equal | Compare::Unequal) {
-            return None;
-        }
+        let (a_goes_up, last) = match how {
+            Compare::Less => (true, 0.0),
+            Compare::LessEqual => (true, 1.0),
+            Compare::Greater => (false, 0.0),
+            Compare::GreaterEqual => (false, 1.0),
+            Compare::Equal | Compare::Unequal => return None,
+        };
         let steps = &self.code[lp.first..=lp.last];
         let changes = |place| {
             steps
                 .iter()
                 .filter(move |step| step.changes() == Some(place))
         };
-        [(a, b), (b, a)].into_iter().find_map(|(place, limit)| {
+        let sides = [(a, b, a_goes_up), (b, a, !a_goes_up)];
+        sides.into_iter().find_map(|(place, limit, goes_up)| {
             let mut all = changes(place);
             let by = match all.next()? {
-                Do::AddOne { .. } => 1.0,
-                Do::SubtractOne { .. } => -1.0,
+                Do::AddOne { .. } if goes_up => 1.0,
+                Do::SubtractOne { .. } if !goes_up => -1.0,
                 _ => return None,
             };
-            all.next().is_none().then_some(Count { place, limit, by })
+            let is_only = all.next().is_none();
+            is_only.then_some(Count {
+                place,
+                limit,
+                by,
+                last,
+            })
         })
     }
 
@@ -856,5 +1000,11 @@ pub(crate) mod tests {
         pub(crate) static PASSES_TRIED: Cell<u64> = const { Cell::new(0) };
         /// See [`super::BlockEnd::calls`].
         pub(crate) static CALLS: Cell<u64> = const { Cell::new(0) };
+        /// How many loops got a pass with their inner loops written out.
+        pub(crate) static WRITTEN_OUT: Cell<u64> = const { Cell::new(0) };
+        /// How often an inner loop made more or fewer passes than were written out.
+        pub(crate) static OTHER_INNER_PASSES: Cell<u64> = const { Cell::new(0) };
+        /// How often the Break key ended a run between two blocks.
+        pub(crate) static BREAKS_IN_BLOCKS: Cell<u64> = const { Cell::new(0) };
     }
 }

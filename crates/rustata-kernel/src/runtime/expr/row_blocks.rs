@@ -62,7 +62,7 @@ impl<'a> RowBlock<'a> {
 
     /// Calls `put` for the cells of the block with their values, and whether the row belongs to
     /// it: if not, the cell has to stay. The first of the `cells` belongs to the row `base`.
-    #[inline]
+    #[inline(always)]
     pub(crate) fn zip_cells<T>(
         &self,
         cells: &mut [T],
@@ -93,7 +93,7 @@ impl<'a> RowBlock<'a> {
     }
 
     /// How many rows of the block have a value that is `counted`.
-    #[inline]
+    #[inline(always)]
     pub(crate) fn count(&self, values: &[f64], counted: impl Fn(f64) -> bool) -> usize {
         let all = values.iter().map(|&value| usize::from(counted(value)));
         match self {

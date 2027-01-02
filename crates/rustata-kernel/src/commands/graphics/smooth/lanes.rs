@@ -6,7 +6,10 @@
 //! as long as the sums are finite: the other points are made again by the function for one point.
 //! Blocks of points are independent of each other, so that they run on all processors.
 
-use super::{Kernel, invsym_stata, lpoly_at_weighted, lpoly_se_at_weighted, mat_mul};
+use super::{
+    Kernel, LocalPoint, counted, invsym_stata, lpoly_at_weighted, lpoly_sandwich,
+    lpoly_se_at_weighted, mat_mul, pilot_variance,
+};
 use crate::parallel;
 use faer::traits::pulp::{Arch, Simd, WithSimd};
 use rustata_mata::vmath;
@@ -471,6 +474,35 @@ impl LocalPolynomials<'_> {
         (estimate, error)
     }
 
+    /// The local fit at one point from the rows that count, with a known `variance` of `y` if there
+    /// is one. Black-box Stata 19.5: the window of the pilot fit needs two rows all the same; only
+    /// `rectangle` needs a width for it.
+    pub(super) fn of_counted(&self, x0: f64, variance: Option<f64>) -> Local {
+        let (h, degree, kernel) = (self.h, self.degree, self.kernel);
+        let rows = counted(self.sample, x0, h, kernel);
+        let estimate = lpoly_at_weighted(&rows, x0, h, degree, kernel);
+        let Some(pilot) = self.pilot.filter(|_| estimate.is_some()) else {
+            return (estimate, None);
+        };
+        let variance = if is_width(pilot) {
+            let near = counted(self.sample, x0, pilot, kernel);
+            match variance {
+                Some(_) => variance.filter(|_| near.len() > 1),
+                None => pilot_variance(&near, x0, pilot, degree, kernel),
+            }
+        } else {
+            variance.filter(|_| kernel != Kernel::Rectangle)
+        };
+        // Without a bandwidth the estimate is 0, and so is its error.
+        let sandwich = if is_width(h) {
+            lpoly_sandwich(&rows, x0, h, degree, kernel)
+        } else {
+            Some(0.0)
+        };
+        let error = variance.zip(sandwich).map(|(v, s)| (v * s).sqrt());
+        (estimate, error.filter(|e| e.is_finite()))
+    }
+
     /// The local fits at all of `xs`.
     pub(super) fn all(&self, xs: &[f64], threads: usize) -> Vec<Local> {
         let (points, place) = different_points(xs);
@@ -499,6 +531,22 @@ impl LocalPolynomials<'_> {
             });
         }
         place.into_iter().map(|i| fits[i]).collect()
+    }
+
+    /// The local fits at `points`, each with its own bandwidth in place of [`Self::h`].
+    pub(super) fn all_with_widths(&self, points: &[LocalPoint], threads: usize) -> Vec<Local> {
+        let mut fits: Vec<Local> = vec![(None, None); points.len()];
+        let pairs = points.len().saturating_mul(self.sample.len());
+        in_blocks(threads, pairs, LANES, &mut fits, |first, out| {
+            for (fit, point) in out.iter_mut().zip(&points[first..]) {
+                *fit = Self {
+                    h: point.h,
+                    ..*self
+                }
+                .of_counted(point.x, point.variance);
+            }
+        });
+        fits
     }
 }
 

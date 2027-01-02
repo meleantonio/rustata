@@ -1,0 +1,1668 @@
+{
+  "schema_version": 1,
+  "case_id": "empty_lists_in_options",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 408,
+      "variables": [
+        {
+          "name": "line",
+          "storage_type": {
+            "kind": "str",
+            "width": 500
+          },
+          "label": null,
+          "display_format": "%500s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "needs varlist 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist numeric 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist numeric 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist numeric 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist numeric 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist numeric 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist numeric 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist numeric 109 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist numeric 109 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist numeric 109 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist numeric 109 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist numeric 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist numeric 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist numeric 109 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist numeric 109 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist numeric 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist numeric 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist numeric 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist numeric 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist numeric 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist numeric 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist numeric 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist numeric 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist numeric 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist numeric 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist string 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist string 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist string 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist string 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist string 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist string 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist string 109 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist string 109 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist string 109 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist string 109 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist string 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist string 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist string 109 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist string 109 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist string 109 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist string 109 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist string 109 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist string 109 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist string 109 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist string 109 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist string 109 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist string 109 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist string 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist string 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist fv 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist fv 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist fv 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist fv 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist fv 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist fv 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist fv 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist fv 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist fv 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist fv 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist fv 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist fv 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist fv 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist fv 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist fv 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist fv 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist fv 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist fv 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist fv 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist fv 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist fv 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist fv 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist fv 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist fv 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist ts fv 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist ts fv 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist ts fv 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist ts fv 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist ts fv 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist ts fv 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist ts fv 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist ts fv 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist ts fv 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist ts fv 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist ts fv 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist ts fv 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist ts fv 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist ts fv 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist ts fv 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist ts fv 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist ts fv 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist ts fv 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist ts fv 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist ts fv 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist ts fv 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist ts fv 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist ts fv 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist ts fv 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist min=2 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist min=2 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist min=2 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist min=2 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist min=2 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist min=2 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist min=2 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist min=2 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist min=2 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist min=2 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist min=2 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist min=2 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist min=2 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist min=2 0 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist min=2 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist min=2 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist min=2 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist min=2 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist min=2 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist min=2 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist min=2 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist min=2 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist min=2 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist min=2 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist max=1 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist max=1 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist max=1 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist max=1 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist max=1 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist max=1 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist max=1 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist max=1 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist max=1 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist max=1 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist max=1 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist max=1 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist max=1 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist max=1 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist max=1 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist max=1 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist max=1 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist max=1 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist max=1 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist max=1 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist max=1 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist max=1 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varlist max=1 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varlist max=1 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname ts 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname ts 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname ts 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname ts 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname ts 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname ts 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname ts 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname ts 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname ts 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname ts 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname ts 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname ts 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname ts 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname ts 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname ts 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname ts 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname ts 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname ts 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname ts 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname ts 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname ts 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname ts 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs varname ts 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes varname ts 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist 122 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist 122 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist 122 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist 122 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist 122 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist 122 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist 121 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist 121 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist 121 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist 121 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist 121 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist 121 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist 121 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist 121 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist 0 [1 2]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist 0 [1 2]"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist min=2 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist min=2 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist min=2 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist min=2 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist min=2 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist min=2 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist min=2 122 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist min=2 122 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist min=2 122 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist min=2 122 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist min=2 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist min=2 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist min=2 122 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist min=2 122 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist min=2 121 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist min=2 121 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist min=2 121 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist min=2 121 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist min=2 121 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist min=2 121 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist min=2 121 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist min=2 121 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs numlist min=2 0 [1 2]"
+            },
+            {
+              "kind": "str",
+              "value": "takes numlist min=2 0 [1 2]"
+            },
+            {
+              "kind": "str",
+              "value": "needs name 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes name 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs name 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes name 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs name 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes name 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs name 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes name 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs name 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes name 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs name 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes name 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs name 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes name 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs name 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "takes name 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "needs name 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes name 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs name 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes name 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs name 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes name 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs name 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes name 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist 0 [x   y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist 0 [x   y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist min=2 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist min=2 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist min=2 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist min=2 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist min=2 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist min=2 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist min=2 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist min=2 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist min=2 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist min=2 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist min=2 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist min=2 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist min=2 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist min=2 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist min=2 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist min=2 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist min=2 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist min=2 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist min=2 0 [x   y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist min=2 0 [x   y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist min=2 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist min=2 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist min=2 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist min=2 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist max=1 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist max=1 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist max=1 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist max=1 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist max=1 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist max=1 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist max=1 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist max=1 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist max=1 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist max=1 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist max=1 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist max=1 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist max=1 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist max=1 102 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist max=1 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist max=1 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist max=1 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist max=1 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist max=1 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist max=1 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist max=1 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist max=1 103 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs namelist max=1 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes namelist max=1 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "needs string 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs string 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs string 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs string 0 [ ]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string 0 [ ]"
+            },
+            {
+              "kind": "str",
+              "value": "needs string 0 [   ]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string 0 [   ]"
+            },
+            {
+              "kind": "str",
+              "value": "needs string 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs string 0 [ ]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string 0 [ ]"
+            },
+            {
+              "kind": "str",
+              "value": "needs string 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string 0 [x]"
+            },
+            {
+              "kind": "str",
+              "value": "needs string 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs string 0 [x   y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string 0 [x   y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs string 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string 0 [x y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs string 0 [ 1  2 ]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string 0 [ 1  2 ]"
+            },
+            {
+              "kind": "str",
+              "value": "needs string asis 198 [none]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string asis 0 []"
+            },
+            {
+              "kind": "str",
+              "value": "needs string asis 0 [ ]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string asis 0 [ ]"
+            },
+            {
+              "kind": "str",
+              "value": "needs string asis 0 [\"\"]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string asis 0 [\"\"]"
+            },
+            {
+              "kind": "str",
+              "value": "needs string asis 0 [\" \"]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string asis 0 [\" \"]"
+            },
+            {
+              "kind": "str",
+              "value": "needs string asis 0 [\"   \"]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string asis 0 [\"   \"]"
+            },
+            {
+              "kind": "str",
+              "value": "needs string asis 0 [`\"\"']"
+            },
+            {
+              "kind": "str",
+              "value": "takes string asis 0 [`\"\"']"
+            },
+            {
+              "kind": "str",
+              "value": "needs string asis 0 [\"\" \"\"]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string asis 0 [\"\" \"\"]"
+            },
+            {
+              "kind": "str",
+              "value": "needs string asis 0 [\"x\"]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string asis 0 [\"x\"]"
+            },
+            {
+              "kind": "str",
+              "value": "needs string asis 0 [\"x\" \"y\"]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string asis 0 [\"x\" \"y\"]"
+            },
+            {
+              "kind": "str",
+              "value": "needs string asis 0 [\"x   y\"]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string asis 0 [\"x   y\"]"
+            },
+            {
+              "kind": "str",
+              "value": "needs string asis 0 [x   y]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string asis 0 [x   y]"
+            },
+            {
+              "kind": "str",
+              "value": "needs string asis 0 [\" 1  2 \"]"
+            },
+            {
+              "kind": "str",
+              "value": "takes string asis 0 [\" 1  2 \"]"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 16.\n",
+    "output_files": {},
+    "completed": true
+  }
+}

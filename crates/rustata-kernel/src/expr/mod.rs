@@ -205,7 +205,7 @@ fn eval_pack(
             Some(if x >= 0.0 {
                 1.0 / (1.0 + (-x).exp())
             } else {
-                let e = x.exp();
+                let e = rustata_mata::stdlib::elementary::exp(x);
                 e / (1.0 + e)
             })
         }),
@@ -771,11 +771,9 @@ pub(crate) fn ln_abs_gamma(x: f64) -> Option<f64> {
 // ===========================================================================
 
 fn raw_draw(session: &StataSession) -> Result<u64, SessionError> {
-    session.rng_raw_u64().ok_or_else(|| {
-        SessionError::not_implemented(
-            "random-number draws from the mt64s stream generator or a foreign rngstate",
-        )
-    })
+    session
+        .rng_raw_u64()
+        .ok_or_else(|| SessionError::not_implemented(random::NO_DRAWS))
 }
 
 fn uniform(session: &StataSession) -> Result<f64, SessionError> {

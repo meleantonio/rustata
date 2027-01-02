@@ -80,6 +80,18 @@ pub(crate) fn sweep_by_rows(m: &mut [f64], n: usize, k: usize) {
     pivot[k] = -1.0 / d;
 }
 
+/// [`sweep_by_rows`] for one pivot after the other. `next` picks them by the diagonal after the sweeps
+/// so far.
+pub fn sweep_all_by_rows(m: &mut [f64], n: usize, next: &mut dyn FnMut(&[f64]) -> Option<usize>) {
+    let mut diagonal: Vec<f64> = m.iter().step_by(n + 1).copied().collect();
+    while let Some(k) = next(&diagonal) {
+        sweep_by_rows(m, n, k);
+        for (d, cell) in diagonal.iter_mut().zip(m.iter().step_by(n + 1)) {
+            *d = *cell;
+        }
+    }
+}
+
 /// Sweeps the rows and columns of a symmetric matrix of `n` rows, of which `m` has the lower
 /// triangle, and leaves the lower triangle of the result in `m`. `next` picks the pivots, each of them
 /// once at most, by the diagonal after the sweeps so far.

@@ -1,0 +1,1276 @@
+{
+  "schema_version": 1,
+  "case_id": "conditions_are_checked_without_observations",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 310,
+      "variables": [
+        {
+          "name": "v1",
+          "storage_type": {
+            "kind": "str",
+            "width": 62
+          },
+          "label": null,
+          "display_format": "%62s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "three rows"
+            },
+            {
+              "kind": "str",
+              "value": "count if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x == 1: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if __000009 == 2: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count in 1: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if nosuch == 1 in 1/2: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x == 1 in 1/2: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if s == \"a\": 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "count if s: 109"
+            },
+            {
+              "kind": "str",
+              "value": "count if x == \"a\": 109"
+            },
+            {
+              "kind": "str",
+              "value": "count if x & s: 109"
+            },
+            {
+              "kind": "str",
+              "value": "count if (x == 1) + (nosuch == 1): 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x == 1 | nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x == 1 & nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if nosuch[1] == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x[nosuch] == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if L.x == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if L.nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if sum(x) > 1: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if sum(nosuch) > 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if runiform() > .5: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if e(sample): 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if e(sample) & nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if inlist(s, \"a\", \"b\"): 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if inlist(s, 1, 2): 109"
+            },
+            {
+              "kind": "str",
+              "value": "count if missing(x, s): 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if missing(nosuch): 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if regexm(s, \"a\"): 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if regexm(x, \"a\"): 109"
+            },
+            {
+              "kind": "str",
+              "value": "count if strlen(x) > 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "count if 1/0: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if .: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if mynumber == 7: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if nomatrix[1, 1] == 7: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x == \"label\":lab: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if 2 > \"a\": 109"
+            },
+            {
+              "kind": "str",
+              "value": "count if \"a\" == \"a\": 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if \"a\": 109"
+            },
+            {
+              "kind": "str",
+              "value": "count if xl == 1: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if x1 == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "summarize x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "summarize x if x == \"a\": 109"
+            },
+            {
+              "kind": "str",
+              "value": "generate a1 = 1 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "generate a1 = nosuch if nosuch2: 111"
+            },
+            {
+              "kind": "str",
+              "value": "generate a1 = \"a\" if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = 1 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = 1 if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "replace s = \"a\" if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "replace s = 1 if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "drop if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "drop if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "keep if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "keep if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "list x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "list x if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "egen a2 = mean(x) if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "egen a2 = mean(nosuch): 111"
+            },
+            {
+              "kind": "str",
+              "value": "egen a2 = mean(x) if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "egen a2 = group(nosuch): 111"
+            },
+            {
+              "kind": "str",
+              "value": "tabulate x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "tabulate x if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "regress x xlong if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "regress x nosuch: 111"
+            },
+            {
+              "kind": "str",
+              "value": "regress x xlong if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "regress x xlong: 0"
+            },
+            {
+              "kind": "str",
+              "value": "logit x xlong if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "correlate x xlong if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "correlate x nosuch: 111"
+            },
+            {
+              "kind": "str",
+              "value": "mean x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "tabstat x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "tabstat nosuch: 111"
+            },
+            {
+              "kind": "str",
+              "value": "preserve: 0"
+            },
+            {
+              "kind": "str",
+              "value": "collapse x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "collapse nosuch: 111"
+            },
+            {
+              "kind": "str",
+              "value": "collapse x if x == 1: 0"
+            },
+            {
+              "kind": "str",
+              "value": "by g: count if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "by g: count if g == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "by g, sort: count if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "by g, sort: generate a3 = 1 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "by g: summarize x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "assert x == 1 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "assert x == 1 if s == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "sort x: 0"
+            },
+            {
+              "kind": "str",
+              "value": "levelsof x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "recode x (1 = 2) if nosuch == 1, generate(a4): 111"
+            },
+            {
+              "kind": "str",
+              "value": "tab1 x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "histogram x if nosuch == 1, nodraw: 111"
+            },
+            {
+              "kind": "str",
+              "value": "contract x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "outfile x using none.txt if nosuch == 1, replace: 111"
+            },
+            {
+              "kind": "str",
+              "value": "export delimited x using none.csv if nosuch == 1, replace: 111"
+            },
+            {
+              "kind": "str",
+              "value": "inspect x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "codebook x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "duplicates report x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "egen a5 = rowtotal(x xlong) if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "xtile a6 = x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "mark a7 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "ttest x == 1 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "sample 10 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "expand 2 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "tabulate x s if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "pwcorr x xlong if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "centile x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "no rows"
+            },
+            {
+              "kind": "str",
+              "value": "count if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x == 1: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if __000009 == 2: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count in 1: 198"
+            },
+            {
+              "kind": "str",
+              "value": "count if nosuch == 1 in 1/2: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x == 1 in 1/2: 198"
+            },
+            {
+              "kind": "str",
+              "value": "count if s == \"a\": 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "count if s: 109"
+            },
+            {
+              "kind": "str",
+              "value": "count if x == \"a\": 109"
+            },
+            {
+              "kind": "str",
+              "value": "count if x & s: 109"
+            },
+            {
+              "kind": "str",
+              "value": "count if (x == 1) + (nosuch == 1): 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x == 1 | nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x == 1 & nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if nosuch[1] == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x[nosuch] == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if L.x == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if L.nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if sum(x) > 1: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if sum(nosuch) > 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if runiform() > .5: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if e(sample): 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if e(sample) & nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if inlist(s, \"a\", \"b\"): 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if inlist(s, 1, 2): 109"
+            },
+            {
+              "kind": "str",
+              "value": "count if missing(x, s): 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if missing(nosuch): 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if regexm(s, \"a\"): 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if regexm(x, \"a\"): 109"
+            },
+            {
+              "kind": "str",
+              "value": "count if strlen(x) > 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "count if 1/0: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if .: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if mynumber == 7: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if nomatrix[1, 1] == 7: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x == \"label\":lab: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if 2 > \"a\": 109"
+            },
+            {
+              "kind": "str",
+              "value": "count if \"a\" == \"a\": 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if \"a\": 109"
+            },
+            {
+              "kind": "str",
+              "value": "count if xl == 1: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if x1 == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "summarize x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "summarize x if x == \"a\": 109"
+            },
+            {
+              "kind": "str",
+              "value": "generate a1 = 1 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "generate a1 = nosuch if nosuch2: 111"
+            },
+            {
+              "kind": "str",
+              "value": "generate a1 = \"a\" if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = 1 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = 1 if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "replace s = \"a\" if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "replace s = 1 if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "drop if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "drop if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "keep if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "keep if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "list x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "list x if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "egen a2 = mean(x) if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "egen a2 = mean(nosuch): 111"
+            },
+            {
+              "kind": "str",
+              "value": "egen a2 = mean(x) if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "egen a2 = group(nosuch): 111"
+            },
+            {
+              "kind": "str",
+              "value": "tabulate x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "tabulate x if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "regress x xlong if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "regress x nosuch: 111"
+            },
+            {
+              "kind": "str",
+              "value": "regress x xlong if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "regress x xlong: 2000"
+            },
+            {
+              "kind": "str",
+              "value": "logit x xlong if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "correlate x xlong if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "correlate x nosuch: 111"
+            },
+            {
+              "kind": "str",
+              "value": "mean x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "tabstat x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "tabstat nosuch: 111"
+            },
+            {
+              "kind": "str",
+              "value": "preserve: 0"
+            },
+            {
+              "kind": "str",
+              "value": "collapse x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "collapse nosuch: 111"
+            },
+            {
+              "kind": "str",
+              "value": "collapse x if x == 1: 2000"
+            },
+            {
+              "kind": "str",
+              "value": "by g: count if nosuch == 1: 0"
+            },
+            {
+              "kind": "str",
+              "value": "by g: count if g == 1: 0"
+            },
+            {
+              "kind": "str",
+              "value": "by g, sort: count if nosuch == 1: 0"
+            },
+            {
+              "kind": "str",
+              "value": "by g, sort: generate a3 = 1 if nosuch == 1: 0"
+            },
+            {
+              "kind": "str",
+              "value": "by g: summarize x if nosuch == 1: 0"
+            },
+            {
+              "kind": "str",
+              "value": "assert x == 1 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "assert x == 1 if s == 1: 109"
+            },
+            {
+              "kind": "str",
+              "value": "sort x: 0"
+            },
+            {
+              "kind": "str",
+              "value": "levelsof x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "recode x (1 = 2) if nosuch == 1, generate(a4): 111"
+            },
+            {
+              "kind": "str",
+              "value": "tab1 x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "histogram x if nosuch == 1, nodraw: 111"
+            },
+            {
+              "kind": "str",
+              "value": "contract x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "outfile x using none.txt if nosuch == 1, replace: 111"
+            },
+            {
+              "kind": "str",
+              "value": "export delimited x using none.csv if nosuch == 1, replace: 111"
+            },
+            {
+              "kind": "str",
+              "value": "inspect x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "codebook x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "duplicates report x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "egen a5 = rowtotal(x xlong) if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "xtile a6 = x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "mark a7 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "ttest x == 1 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "sample 10 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "expand 2 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "tabulate x s if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "pwcorr x xlong if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "centile x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "state 1"
+            },
+            {
+              "kind": "str",
+              "value": "no variables"
+            },
+            {
+              "kind": "str",
+              "value": "count if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if __000009 == 2: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count in 1: 198"
+            },
+            {
+              "kind": "str",
+              "value": "count if nosuch == 1 in 1/2: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x == 1 in 1/2: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if s == \"a\": 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if s == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if s: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x == \"a\": 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x & s: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if (x == 1) + (nosuch == 1): 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x == 1 | nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x == 1 & nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if nosuch[1] == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x[nosuch] == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if L.x == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if L.nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if sum(x) > 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if sum(nosuch) > 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if runiform() > .5: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if e(sample): 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if e(sample) & nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if inlist(s, \"a\", \"b\"): 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if inlist(s, 1, 2): 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if missing(x, s): 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if missing(nosuch): 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if regexm(s, \"a\"): 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if regexm(x, \"a\"): 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if strlen(x) > 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if 1/0: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if .: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if mynumber == 7: 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if nomatrix[1, 1] == 7: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x == \"label\":lab: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if 2 > \"a\": 109"
+            },
+            {
+              "kind": "str",
+              "value": "count if \"a\" == \"a\": 0"
+            },
+            {
+              "kind": "str",
+              "value": "count if \"a\": 109"
+            },
+            {
+              "kind": "str",
+              "value": "count if xl == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "count if x1 == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "summarize x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "summarize x if x == \"a\": 111"
+            },
+            {
+              "kind": "str",
+              "value": "generate a1 = 1 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "generate a1 = nosuch if nosuch2: 111"
+            },
+            {
+              "kind": "str",
+              "value": "generate a1 = \"a\" if s == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = 1 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "replace x = 1 if s == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "replace s = \"a\" if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "replace s = 1 if s == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "drop if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "drop if s == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "keep if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "keep if s == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "list x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "list x if s == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "egen a2 = mean(x) if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "egen a2 = mean(nosuch): 111"
+            },
+            {
+              "kind": "str",
+              "value": "egen a2 = mean(x) if s == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "egen a2 = group(nosuch): 111"
+            },
+            {
+              "kind": "str",
+              "value": "tabulate x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "tabulate x if s == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "regress x xlong if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "regress x nosuch: 111"
+            },
+            {
+              "kind": "str",
+              "value": "regress x xlong if s == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "regress x xlong: 111"
+            },
+            {
+              "kind": "str",
+              "value": "logit x xlong if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "correlate x xlong if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "correlate x nosuch: 111"
+            },
+            {
+              "kind": "str",
+              "value": "mean x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "tabstat x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "tabstat nosuch: 111"
+            },
+            {
+              "kind": "str",
+              "value": "preserve: 0"
+            },
+            {
+              "kind": "str",
+              "value": "collapse x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "collapse nosuch: 111"
+            },
+            {
+              "kind": "str",
+              "value": "collapse x if x == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "by g: count if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "by g: count if g == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "by g, sort: count if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "by g, sort: generate a3 = 1 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "by g: summarize x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "assert x == 1 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "assert x == 1 if s == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "sort x: 111"
+            },
+            {
+              "kind": "str",
+              "value": "levelsof x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "recode x (1 = 2) if nosuch == 1, generate(a4): 111"
+            },
+            {
+              "kind": "str",
+              "value": "tab1 x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "histogram x if nosuch == 1, nodraw: 111"
+            },
+            {
+              "kind": "str",
+              "value": "contract x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "outfile x using none.txt if nosuch == 1, replace: 111"
+            },
+            {
+              "kind": "str",
+              "value": "export delimited x using none.csv if nosuch == 1, replace: 111"
+            },
+            {
+              "kind": "str",
+              "value": "inspect x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "codebook x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "duplicates report x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "egen a5 = rowtotal(x xlong) if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "xtile a6 = x if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "mark a7 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "ttest x == 1 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "sample 10 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "expand 2 if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "tabulate x s if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "pwcorr x xlong if nosuch == 1: 111"
+            },
+            {
+              "kind": "str",
+              "value": "centile x if nosuch == 1: 111"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "(file out.txt not found)\n100. try codebook x if nosuch == 1\n101. try duplicates report x if nosuch == 1\n102. try egen a5 = rowtotal(x xlong) if nosuch == 1\n103. capture drop a5\n104. try xtile a6 = x if nosuch == 1\n105. capture drop a6\n106. try mark a7 if nosuch == 1\n107. capture drop a7\n108. try ttest x == 1 if nosuch == 1\n109. try sample 10 if nosuch == 1\n110. try expand 2 if nosuch == 1\n111. try tabulate x s if nosuch == 1\n112. try pwcorr x xlong if nosuch == 1\n113. try centile x if nosuch == 1\n114. end\nNumber of observations (_N) was 0, now 3.\nNumber of observations (_N) was 0, now 3.\n(3 observations deleted)\nNumber of observations (_N) was 0, now 3.\n(encoding automatically selected: ISO-8859-1)\n(1 var, 310 obs)\n",
+    "output_files": {},
+    "completed": true
+  }
+}

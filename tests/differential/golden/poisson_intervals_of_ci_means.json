@@ -1,0 +1,304 @@
+{
+  "schema_version": 1,
+  "case_id": "poisson_intervals_of_ci_means",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 32,
+      "variables": [
+        {
+          "name": "command",
+          "storage_type": {
+            "kind": "str",
+            "width": 50
+          },
+          "label": null,
+          "display_format": "%50s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "ci means c, poisson"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c, p level(90)"
+            },
+            {
+              "kind": "str",
+              "value": "ci means x, poisson"
+            },
+            {
+              "kind": "str",
+              "value": "ci means half, poisson"
+            },
+            {
+              "kind": "str",
+              "value": "ci means low, poisson"
+            },
+            {
+              "kind": "str",
+              "value": "ci means neg, poisson"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c neg, poisson"
+            },
+            {
+              "kind": "str",
+              "value": "ci means neg c, poisson"
+            },
+            {
+              "kind": "str",
+              "value": "ci means allm, poisson"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c s, poisson"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c, poisson exposure(e)"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c, e(e)"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c, poisson exposure(em)"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c, poisson exposure(e0)"
+            },
+            {
+              "kind": "str",
+              "value": "ci means allm, poisson exposure(e0)"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c if e0 > 0, poisson exposure(e0)"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c, poisson exposure(allm)"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c, poisson exposure(s)"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c, poisson exposure(nosuch)"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c, poisson exposure(e em)"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c [fw=fw], poisson"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c [fw=fw] if gr, poisson exposure(em)"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c [aw=e], poisson"
+            },
+            {
+              "kind": "str",
+              "value": "ci means b, exposure(e) exact"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c, poisson p"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c, e(e) e(em)"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c, poisson e"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c, poisson(1)"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c, poisson t"
+            },
+            {
+              "kind": "str",
+              "value": "ci means c, t"
+            },
+            {
+              "kind": "str",
+              "value": "ci means x, level(90) level(80)"
+            },
+            {
+              "kind": "str",
+              "value": "ci means b, wilson wilson"
+            }
+          ]
+        },
+        {
+          "name": "line",
+          "storage_type": {
+            "kind": "str",
+            "width": 1000
+          },
+          "label": null,
+          "display_format": "%1000s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "14.1: 0 poisson  N 12 lb 2.3813822 level 95 mean 3.3333333 se .52704628 ub 4.5390539; 19: 0 poisson  N 12 lb 2.3813822 level 95 mean 3.3333333 se .52704628 ub 4.5390539; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 0 poisson  N 12 lb 2.5163116 level 90 mean 3.3333333 se .52704628 ub 4.3391141; 19: 0 poisson  N 12 lb 2.5163116 level 90 mean 3.3333333 se .52704628 ub 4.3391141; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 0 poisson  N 12 lb 1.3482235 level 95 mean 2.0833333 se .41666667 ub 3.075411; 19: 0 poisson  N 12 lb 1.3482235 level 95 mean 2.0833333 se .41666667 ub 3.075411; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 0 poisson  N 12 lb .00210982 level 95 mean .08333333 se .08333333 ub .46430362; 19: 0 poisson  N 12 lb .00210982 level 95 mean .08333333 se .08333333 ub .46430362; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 0 poisson  N 12 lb 0 level 95 mean 0 se 0 ub .30740662; 19: 0 poisson  N 12 lb 0 level 95 mean 0 se 0 ub .30740662; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 0 poisson  N . lb . level 95 mean . se . ub .; 19: 0 poisson  N . lb . level 95 mean . se . ub .; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 0 poisson  N 12 lb 2.3813822 level 95 mean 3.3333333 se .52704628 ub 4.5390539; 19: 0 poisson  N 12 lb 2.3813822 level 95 mean 3.3333333 se .52704628 ub 4.5390539; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 0 poisson  N 12 lb 2.3813822 level 95 mean 3.3333333 se .52704628 ub 4.5390539; 19: 0 poisson  N 12 lb 2.3813822 level 95 mean 3.3333333 se .52704628 ub 4.5390539; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 0 poisson  N . lb . level 95 mean . se . ub .; 19: 0 poisson  N . lb . level 95 mean . se . ub .; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 0 poisson  N 12 lb 2.3813822 level 95 mean 3.3333333 se .52704628 ub 4.5390539; 19: 0 poisson  N 12 lb 2.3813822 level 95 mean 3.3333333 se .52704628 ub 4.5390539; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 0 poisson e N 21 lb 1.3607898 level 95 mean 1.9047619 se .3011693 ub 2.5937451; 19: 0 poisson e N 21 lb 1.3607898 level 95 mean 1.9047619 se .3011693 ub 2.5937451; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 0 poisson e N 21 lb 1.3607898 level 95 mean 1.9047619 se .3011693 ub 2.5937451; 19: 0 poisson e N 21 lb 1.3607898 level 95 mean 1.9047619 se .3011693 ub 2.5937451; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 0 poisson em N 14 lb 1.4457767 level 95 mean 2.1428571 se .3912304 ub 3.0590618; 19: 0 poisson em N 14 lb 1.4457767 level 95 mean 2.1428571 se .3912304 ub 3.0590618; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 402  ; 19: 402  ; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 402  ; 19: 402  ; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 0 poisson e0 N 18 lb .89881566 level 95 mean 1.3888889 se .27777778 ub 2.050274; 19: 0 poisson e0 N 18 lb .89881566 level 95 mean 1.3888889 se .27777778 ub 2.050274; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 0 poisson allm N . lb . level 95 mean . se . ub .; 19: 0 poisson allm N . lb . level 95 mean . se . ub .; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 402  ; 19: 402  ; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 111  ; 19: 111  ; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 103  ; 19: 103  ; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 0 poisson  N 12 lb 2.9492842 level 95 mean 4 se .57735027 ub 5.3034197; 19: 0 poisson  N 12 lb 2.9492842 level 95 mean 4 se .57735027 ub 5.3034197; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 0 poisson em N 12 lb 1.3482235 level 95 mean 2.0833333 se .41666667 ub 3.075411; 19: 0 poisson em N 12 lb 1.3482235 level 95 mean 2.0833333 se .41666667 ub 3.075411; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 101  ; 19: 101  ; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 198  ; 19: 198  ; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 198  ; 19: 198  ; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 198  ; 19: 198  ; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 198  ; 19: 198  ; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 198  ; 19: 198  ; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 198  ; 19: 198  ; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 198  ; 19: 198  ; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 198  ; 19: 198  ; "
+            },
+            {
+              "kind": "str",
+              "value": "14.1: 198  ; 19: 198  ; "
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 12.\n(12 missing values generated)\n(6 missing values generated)\n(6 missing values generated)\n(4 missing values generated)\n  2.     local line \"\"\n  3.     foreach v in 14.1 19 {\n  4.         return clear\n  5.         capture version `v': `command'\n  6.         local line \"`line'`v': `=_rc' `r(citype)' `r(exposure)'\"\n  7.         local names : r(scalars)\n  8.         local names : list sort names\n  9.         foreach name of local names {\n 10.             local line \"`line' `name' `=string(r(`name'), \"%10.0g\")'\"\n 11.         }\n 12.         local line \"`line'; \"\n 13.     }\n 14.     post `all' (\"`command'\") (\"`line'\")\n 15. }\n",
+    "output_files": {},
+    "completed": true
+  }
+}

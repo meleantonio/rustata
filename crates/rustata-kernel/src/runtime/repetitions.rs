@@ -26,6 +26,8 @@
 
 mod plain;
 
+pub(super) use plain::{are_options_by_name, in_two};
+
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -245,6 +247,10 @@ mod threads {
     /// heap, than the threads save.
     const SHORT: Duration = Duration::from_millis(2);
 
+    /// How long the threads may be slower than one of them alone.
+    const SHORTEST_LOOK: Duration = Duration::from_millis(10);
+    const LONGEST_LOOK: Duration = Duration::from_millis(200);
+
     /// What all copies of the session may take together beside the size of the data, in bytes.
     const MEMORY: usize = 256 << 20;
 
@@ -274,8 +280,7 @@ mod threads {
         let data = session.dataset_unwatched().variables().iter();
         let data = data.fold(0usize, |all, column| all.saturating_add(column.bytes()));
         let limit = data.saturating_add(MEMORY);
-        let free = kilobytes("/proc/meminfo", "MemAvailable:");
-        free.map_or(limit, |free| limit.min(free / 4))
+        crate::heap::free_memory().map_or(limit, |free| limit.min(free / 4))
     }
 
     /// Says that something is over, also if it ends with a panic.
@@ -451,6 +456,8 @@ mod threads {
     struct Pace {
         alone: Duration,
         workers: usize,
+        /// How long to look before it counts as slow.
+        least: Duration,
         /// A time after every thread has got going, and the number of the repetition that began then.
         start: Option<(Instant, usize)>,
         is_slow: bool,
@@ -464,7 +471,7 @@ mod threads {
                 return;
             };
             let (runs, took) = (i - first, time.elapsed());
-            if runs >= 2 * self.workers && took >= Duration::from_millis(10) {
+            if runs >= 2 * self.workers && took >= self.least {
                 let runs = u32::try_from(runs).unwrap_or(u32::MAX);
                 // Less than a tenth is saved.
                 self.is_slow =
@@ -529,8 +536,14 @@ mod threads {
             }
         }
         job.alone = job.alone.min(job.first.took);
-        if cfg!(test) {
-            job.alone = Duration::MAX;
+        #[cfg(test)]
+        {
+            let is_slow = super::tests::SLOW_THREADS.get();
+            job.alone = if is_slow {
+                Duration::ZERO
+            } else {
+                Duration::MAX
+            };
         }
         // The first runs also read the program.
         for _ in 0..2 {
@@ -548,9 +561,10 @@ mod threads {
         if super::tests::SLOW_START.get() {
             room = Room::new(known, known, most, Some(usize::MAX));
         }
+        let mut at_most = usize::MAX;
         loop {
             let left = count - found.len();
-            let workers = job.workers(session, left);
+            let workers = job.workers(session, left).min(at_most);
             let has_room = room.is_trial || room.workers > 1;
             let pool = cached_pool(session.processors()).filter(|_| workers > 1 && has_room);
             let Some(pool) = pool else {
@@ -560,8 +574,12 @@ mod threads {
             let (mut good, is_slow) = job.run_on(&pool, (workers, &mut room), session, runs)?;
             let enough = good.len() >= 2 * workers;
             found.append(&mut good);
-            if is_slow || !enough || found.len() == count {
+            if !enough || found.len() == count {
                 return Ok(());
+            }
+            if is_slow {
+                // Other programs use the processors, too: fewer threads may get enough of them.
+                at_most = if workers > 2 { (workers / 4).max(2) } else { 1 };
             }
             // One that needs its order now and then does not matter.
             job.prepare(session)?;
@@ -569,13 +587,15 @@ mod threads {
         }
     }
 
+    fn times(time: Duration, n: usize) -> Duration {
+        time.saturating_mul(u32::try_from(n).unwrap_or(u32::MAX))
+    }
+
     impl<F> Job<'_, F> {
         /// How many of `count` repetitions may run at the same time.
         fn workers(&self, session: &StataSession, count: usize) -> usize {
             let room = Room::most(limit(session), self.memory(session, &self.first.trace));
             let workers = session.processors().min(count).min(room);
-            let times =
-                |time: Duration, n| time.saturating_mul(u32::try_from(n).unwrap_or(u32::MAX));
             let work = times(self.alone, count);
             // Two copies for each thread, then a comparison after each repetition.
             let extra = times(self.first.extra, 2 * workers + count / workers.max(1));
@@ -654,6 +674,13 @@ mod threads {
                 pace: Pace {
                     alone: self.alone,
                     workers,
+                    // A part of the work, so that little is lost. Other programs can take the
+                    // processors away for a moment.
+                    least: if cfg!(test) {
+                        Duration::ZERO
+                    } else {
+                        (times(self.alone, count) / 20).clamp(SHORTEST_LOOK, LONGEST_LOOK)
+                    },
                     start: None,
                     is_slow: false,
                 },
@@ -827,6 +854,8 @@ mod tests {
         pub(super) static MISSED: Cell<bool> = const { Cell::new(false) };
         /// Whether to begin as with large data, which then turn out to need no memory.
         pub(super) static SLOW_START: Cell<bool> = const { Cell::new(false) };
+        /// Whether one thread alone seems to be faster than all others together.
+        pub(super) static SLOW_THREADS: Cell<bool> = const { Cell::new(false) };
         /// Whether to run also what `plain` does not know.
         pub(super) static ALL_COMMANDS: Cell<bool> = const { Cell::new(false) };
     }
@@ -977,6 +1006,37 @@ mod tests {
         }
     }
 
+    /// What people do with a model or with the data before they look at one number.
+    #[test]
+    fn programs_with_more_commands_run_on_all_threads() {
+        for body in [
+            "logit d x i.g\nmargins, dydx(x)\nmatrix M = r(b)\nreturn scalar b = M[1, 1]",
+            "probit d x i.g\nmargins g, at(x = (0 1)) post\nlincom 1._at#1.g - 2._at#1.g\n\
+             return scalar b = r(estimate)",
+            "regress y x z\nnlcom _b[x] / _b[z]\nmatrix M = r(b)\nreturn scalar b = M[1, 1]",
+            "capture drop m sums\negen m = mean(y), by(g)\negen double sums = total(x)\n\
+             summarize m\nreturn scalar b = r(Var) + sums[1]",
+            "capture drop q\nxtile q = x, nq(4)\nsummarize y if q == 4\nscalar m = r(mean)\n_pctile y, p(10 90)\n\
+             return scalar b = m - r(r1) / r(r2)",
+            "preserve\ncollapse (mean) y x, by(g)\nregress y x\nreturn scalar b = _b[x]\nrestore",
+            "levelsof g, local(all)\nscalar m = 0\nforeach k of local all {\nregress y x if g == `k'\n\
+             scalar m = m + _b[x]\n}\nreturn scalar b = m",
+            "tabulate d g, matcell(M)\nreturn scalar b = M[1, 1] / r(N)",
+            "gsort g -y\nassert _N > 0\nconfirm variable y\ndisplay y[1]\n\
+             local all : display %21x y[1]\nreturn scalar b = y[1]",
+            "preserve\nkeep y x\ngenerate long k = _n\nrename (y x) (v1 v2)\n\
+             reshape long v, i(k) j(which)\nregress v which\nreturn scalar b = _b[which]\nrestore",
+            "ivreg2 y (x = z), robust\nscalar m = _b[x]\nheckman y x, select(d = x z) twostep\n\
+             return scalar b = m + _b[x]",
+        ] {
+            let command = "bootstrap b = r(b), reps(30) nodrop: mc";
+            let expected = all_that_is_left("", body, command, 1);
+            assert!(expected.starts_with("Ok"), "{body}: {expected}");
+            assert_eq!(all_that_is_left("", body, command, 4), expected, "{body}");
+            assert!(COUNTED.get() >= 26, "{} of 30: {body}", COUNTED.get());
+        }
+    }
+
     #[test]
     fn samples_and_their_parts_run_on_all_threads() {
         let body = "syntax [if] [in]\nmarksample touse\ntempvar e\n\
@@ -1111,6 +1171,30 @@ mod tests {
             ],
         );
         SLOW_START.set(false);
+    }
+
+    #[test]
+    fn slow_threads_give_way_to_fewer() {
+        SLOW_THREADS.set(true);
+        for (command, body) in [
+            (SIMULATED, format!("{MADE}{FITTED}")),
+            (PERMUTED, FITTED.to_string()),
+        ] {
+            let command = &command.replace(", reps(30)", ", reps(60)");
+            assert!(command.contains("reps(60)"), "{command}");
+            let expected = all_that_is_left("", &body, command, 1);
+            // All threads for four of them each, then two for at least eight, and the rest alone.
+            for (threads, least) in [(8, 40), (4, 24)] {
+                let found = all_that_is_left("", &body, command, threads);
+                assert_eq!(found, expected, "{threads} {command}");
+                let counted = COUNTED.get();
+                assert!(
+                    (least..59).contains(&counted),
+                    "{counted} {threads} {command}\n{body}"
+                );
+            }
+        }
+        SLOW_THREADS.set(false);
     }
 
     /// Compares one thread with four, with the list of commands in `plain` and without it. The
@@ -1257,6 +1341,8 @@ mod tests {
                 "outsheet y in 1/2 using out.txt, replace",
                 "export delimited y in 1/2 using out.csv, replace",
                 "label define new `=ceil(y[1])' \"n\"\nlabel save new using out.do, replace",
+                "regress y x\nmargins\n_marg_save, saving(out, replace)",
+                "display _newline \"`total'\" _continue\nnoisily tabulate g",
                 "regress y x\nmargins, dydx(x) saving(out, replace)",
                 "regress y x\nestimates save out, replace",
                 "capture mkdir sub`=ceil(runiform() * 99)'",
@@ -1519,7 +1605,27 @@ mod tests {
         tobit y x, ll(0)@clogit d x, group(g)@stcox x@ppmlhdfe c x, absorb(g)@mixed y x || id:@\
         correlate y x@\
         ttest y == 0@ttest y, by(d)@regress y x\ntest x@regress y x\nlincom x@\
-        capture drop k\nregress y x\npredict k, residuals@capture drop k\nlogit d x\npredict k@tempname M\nmatrix `M' = I(3)";
+        capture drop k\nregress y x\npredict k, residuals@capture drop k\nlogit d x\npredict k@tempname M\nmatrix `M' = I(3)@\
+        logit d x i.g\nmargins@logit d x i.g\nmargins g, dydx(x) at(z = (0 1)) post@\
+        regress y x z\nnlcom _b[x] / _b[z], post@regress y x z\ntestparm x z, equal@\
+        egen k = mean(y), by(g)@egen k = group(g d)@xtile k = y, nq(4)@_pctile y, p(10 90)@\
+        centile y, centile(90)@tabulate g, generate(k)@tabulate g d, matcell(M) chi2@\
+        levelsof g, local(k)@gsort g -y@collapse (mean) y (sd) x, by(g)@contract g d, freq(k)@\
+        keep id t y\nreshape wide y, i(id) j(t)@keep id t y\nreshape wide y, i(id) j(t)\nreshape long@\
+        rename y k@order y, last@recode g (1 2 = 0), generate(k)@duplicates drop g, force@\
+        duplicates tag g, generate(k)@assert y < 99@confirm variable y@display y[1]@\
+        local k : display %9.2f y[1]@local k : type y@local k : variable label y@\
+        local k : value label g@local k : label g 1@local k : format y@\
+        esize twosample y, by(d)@drawnorm u v, n(60) clear@\
+        ranksum y, by(d)@signrank y = x@prtest d = .5@generate k = x > 0\nprtest d, by(k)@sdtest y, by(d)@\
+        pwcorr y x, obs@spearman y x@tabstat y x, statistics(mean sd) by(g) save@\
+        ivreg2 y (x = z), robust@ivreghdfe y (x = z), absorb(g)@xtset id t\nxtivreg y (x = z), fe@\
+        xtset id t\nxtlogit d x, fe@xtset id t\nxtpoisson c x, fe@\
+        generate k = _n\ntsset k\nnewey y x, lag(2)@sureg (y x) (z x)@\
+        heckman y x, select(d = x z) twostep@heckman y x, select(d = x z)@ivprobit d (x = z)@\
+        generate k = z > 0\nbiprobit (d = x) (k = x)@truncreg w x, ll(0)@\
+        generate k = y + 1\nintreg y k x@generate k = d / 2\nfracreg logit k x@\
+        zip c x, inflate(z)@zinb c x, inflate(z)";
 
     /// They do nothing that a repetition may not: neither one of them nor what the engine does to
     /// run them uses a part of the session that is not for repetitions.

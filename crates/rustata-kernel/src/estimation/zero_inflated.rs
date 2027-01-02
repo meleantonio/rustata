@@ -2786,8 +2786,8 @@ impl<'a> Command<'a> {
     ) -> Result<Option<Self>, SessionError> {
         let (main, options) = split_options(typed);
         let replay = main.trim().is_empty();
-        let last = session.active_estimation().map(|est| est.cmd.as_str());
-        if replay && last != Some(name) {
+        let last = || session.active_estimation().map(|est| est.cmd.as_str());
+        if replay && last() != Some(name) {
             return Err(SessionError::runtime(301, "last estimates not found"));
         }
         let (body, weight) = extract_weight_clause_with_default(main, WeightKind::Frequency)?;

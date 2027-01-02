@@ -27,6 +27,12 @@ const TASK_PRODUCTS: usize = 1_048_576;
 /// Columns that are not worth taking several products at a time.
 const NARROW: usize = 6;
 
+/// Products of whole rows that take the time of one product that picks its cell.
+const PICKED: f64 = 16.0;
+
+/// Vectors that tell whether it is worth looking for the zeros of all.
+const LOOKED_AT: usize = 64;
+
 /// Numbers that the panels of a share keep until they are added up.
 const SHARE_NUMBERS: usize = 32_768;
 
@@ -282,6 +288,9 @@ impl<'a> Outers<'a> {
             return;
         }
         let (k, stride, cells) = (self.k, self.stride, self.cells);
+        if let Some(terms) = NonzeroTerms::of(&self.terms, k, cells) {
+            return terms.add(h, stride, self.threads);
+        }
         let costs: Vec<usize> = (0..k)
             .map(|a| if cells == Cells::All { k } else { k - a })
             .collect();
@@ -301,6 +310,119 @@ impl<'a> Outers<'a> {
             });
         }
         for_each_task(self.threads, tasks, OuterRows::add);
+    }
+}
+
+/// The terms of [`Outers`] without the zeros of their vectors.
+///
+/// A cell adds the same products in the same order, and a sum that starts at zero does not change by
+/// adding zero. Zero times a number that is not finite is not zero: such a vector keeps its zeros.
+struct NonzeroTerms {
+    cells: Cells,
+    /// The factors, and where the numbers of each vector start.
+    f: Vec<f64>,
+    starts: Vec<usize>,
+    columns: Vec<u32>,
+    values: Vec<f64>,
+    /// The products in each row of the matrix.
+    costs: Vec<f64>,
+}
+
+impl NonzeroTerms {
+    /// `None` if the products of whole rows take less time.
+    fn of(terms: &[Outer<'_>], k: usize, cells: Cells) -> Option<Self> {
+        let most = |terms: usize| terms as f64 * (k as f64).powi(2) / PICKED;
+        let some = terms.iter().step_by(terms.len().div_ceil(LOOKED_AT));
+        let (looked_at, products) = some.fold((0, 0.0), |(looked_at, products), term| {
+            let found = term.v[..k].iter().filter(|v| **v != 0.0).count();
+            (looked_at + 1, products + (found as f64).powi(2))
+        });
+        if products > most(looked_at) {
+            return None;
+        }
+        let mut all = Self {
+            cells,
+            f: Vec::with_capacity(terms.len()),
+            starts: Vec::with_capacity(terms.len() + 1),
+            columns: Vec::new(),
+            values: Vec::new(),
+            costs: vec![0.0; k],
+        };
+        let mut products = 0.0;
+        for term in terms {
+            let v = &term.v[..k];
+            let first = all.columns.len();
+            let mut largest = 0.0_f64;
+            for (at, some) in (0..).step_by(8).zip(v.chunks(8)) {
+                if !some.iter().fold(false, |any, v| any | (*v != 0.0)) {
+                    continue;
+                }
+                for (c, v) in (at..).zip(some).filter(|(_, v)| **v != 0.0) {
+                    all.columns.push(c);
+                    all.values.push(*v);
+                    largest = largest.max(if v.is_nan() { f64::INFINITY } else { v.abs() });
+                }
+            }
+            if !(term.f * largest).is_finite() {
+                all.columns.truncate(first);
+                all.columns.extend(0..k as u32);
+                all.values.truncate(first);
+                all.values.extend(v);
+            }
+            let found = all.columns.len() - first;
+            products += (found as f64).powi(2);
+            if products > most(terms.len()) {
+                return None;
+            }
+            for (at, a) in all.columns[first..].iter().enumerate() {
+                let left_out = if cells == Cells::All { 0 } else { at };
+                all.costs[*a as usize] += (found - left_out) as f64;
+            }
+            all.f.push(term.f);
+            all.starts.push(first);
+        }
+        all.starts.push(all.columns.len());
+        Some(all)
+    }
+
+    fn add(&self, h: &mut [f64], stride: usize, threads: usize) {
+        let products: f64 = self.costs.iter().sum();
+        let parts = (products * PICKED / TASK_PRODUCTS as f64).clamp(1.0, threads as f64);
+        // In millionths, because the number of products may be too large for a `usize`.
+        let cost = |n: &f64| 1 + (1e6 * n / products) as usize;
+        let costs: Vec<usize> = self.costs.iter().map(cost).collect();
+        let mut left = h;
+        let mut tasks = Vec::new();
+        for a in balanced_ranges(&costs, parts as usize) {
+            let h;
+            (h, left) = left.split_at_mut((a.len() * stride).min(left.len()));
+            tasks.push((a, h));
+        }
+        for_each_task(threads, tasks, |(a, h)| self.add_rows(a, h, stride));
+    }
+
+    /// The rows `a` of the matrix, which `h` starts at.
+    fn add_rows(&self, a: Range<usize>, h: &mut [f64], stride: usize) {
+        for (f, at) in self.f.iter().zip(self.starts.windows(2)) {
+            let (columns, values) = (&self.columns[at[0]..at[1]], &self.values[at[0]..at[1]]);
+            let first = columns.partition_point(|c| (*c as usize) < a.start);
+            for (at, (row, v)) in columns.iter().zip(values).enumerate().skip(first) {
+                let row = *row as usize;
+                if row >= a.end {
+                    break;
+                }
+                let from = match self.cells {
+                    Cells::Upper if *v == 0.0 => continue,
+                    Cells::Upper => at,
+                    Cells::All => 0,
+                };
+                let f = f * v;
+                let out = &mut h[(row - a.start) * stride..];
+                for (c, v) in columns[from..].iter().zip(&values[from..]) {
+                    out[*c as usize] += f * v;
+                }
+            }
+        }
     }
 }
 
@@ -408,6 +530,78 @@ mod tests {
             add_rows_by_node(&mut out, stride + 2, &factors, (&x, stride), &rows);
             assert_eq!(bits(&out), bits(&plain));
         }
+    }
+
+    #[test]
+    fn sums_without_zeros_have_the_bits_of_the_plain_loops() {
+        // Sums of whole rows and of picked cells.
+        let mut found = [0, 0];
+        for (n, k, stride) in [
+            (1, 9, 9),
+            (60, 6, 7),
+            (70, 30, 33),
+            (3_000, 90, 91),
+            // Enough for several threads.
+            (30_000, 30, 31),
+        ] {
+            // Dummies between two dense columns and a sum of several. Every fourth vector has no dummy.
+            let (f, dense) = (uneven(n, 3), uneven(n * 2, 7));
+            let mut x = vec![0.0; n * stride];
+            for (i, row) in x.chunks_exact_mut(stride).enumerate() {
+                row[0] = dense[i];
+                row[k - 1] = dense[n + i];
+                // Not a number of the vector if the rows are longer.
+                row[stride - 1] = dense[n + i];
+                if i % 4 > 0 {
+                    row[1 + i * i % (k - 1)] = if i % 3 == 0 { -0.7 } else { 1.0 };
+                }
+                row[1 + i % (k - 1)] = if i % 5 == 0 {
+                    -0.0
+                } else {
+                    row[1 + i % (k - 1)]
+                };
+            }
+            for (kind, odd) in [0.0, f64::INFINITY, f64::NAN, 1e200, 0.0]
+                .into_iter()
+                .enumerate()
+            {
+                let (mut f, mut x) = (f.clone(), x.clone());
+                match kind {
+                    1 | 2 => f[n / 2] = odd,
+                    3 => (f[n / 3], x[n / 3 * stride]) = (odd, odd),
+                    // Too few zeros, but not in the vectors that are looked at first.
+                    4 => (x.chunks_exact_mut(stride).enumerate())
+                        .filter(|(i, _)| !i.is_multiple_of(n.div_ceil(LOOKED_AT)))
+                        .for_each(|(_, row)| row.fill(0.3)),
+                    _ => {}
+                }
+                let terms: Vec<Outer<'_>> = (f.iter().zip(x.chunks_exact(stride)))
+                    .map(|(f, v)| Outer { f: *f, v })
+                    .collect();
+                for cells in [Cells::Upper, Cells::All] {
+                    let mut plain = vec![0.0; k * stride];
+                    for Outer { f, v } in &terms {
+                        for a in (0..k).filter(|&a| cells == Cells::All || v[a] != 0.0) {
+                            for c in if cells == Cells::All { 0 } else { a }..k {
+                                plain[a * stride + c] += f * v[a] * v[c];
+                            }
+                        }
+                    }
+                    found[usize::from(NonzeroTerms::of(&terms, k, cells).is_some())] += 1;
+                    for threads in [1, 2, 5] {
+                        let mut h = vec![0.0; k * stride];
+                        let mut sum = Outers::new(threads, k, stride, cells);
+                        (terms.iter()).for_each(|term| sum.push(&mut h, term.f, term.v));
+                        sum.finish(&mut h);
+                        let same = (h.iter().zip(&plain)).all(|(h, plain)| {
+                            h.to_bits() == plain.to_bits() || h.is_nan() && plain.is_nan()
+                        });
+                        assert!(same, "{n} terms, {k} columns, {kind}, {threads} threads");
+                    }
+                }
+            }
+        }
+        assert_eq!(found, [22, 28]);
     }
 
     #[test]

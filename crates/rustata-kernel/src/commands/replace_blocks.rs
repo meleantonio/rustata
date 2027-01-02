@@ -2,18 +2,17 @@
 //! computed, then written. Many rows are shared out to several threads, with the same result.
 
 use super::RowSelection;
-use super::data::{
-    for_each_selection_chunk, replace_numeric_cell_in_place,
-    required_numeric_type_for_int_promotion,
-};
+use super::data::{for_each_selection_chunk, replace_numeric_cell_in_place};
 use crate::dataset::{
-    ColumnData, PackedByte, PackedDouble, PackedFloat, PackedInt, PackedLong, PackedNum, StataNum,
-    StataStorageType, StataVariable,
+    ColumnData, LiveSample, MAX_STATA_BYTE, MAX_STATA_INT, MAX_STATA_LONG, MIN_STATA_BYTE,
+    MIN_STATA_INT, MIN_STATA_LONG, PackedByte, PackedDouble, PackedFloat, PackedInt, PackedLong,
+    PackedNum, StataNum, StataVariable,
 };
 use crate::runtime::expr::{
     BoundEvalCtx, BoundNumExpr, ByGroupContext, ColumnView, FLAT_BLOCK_LEN, FlatChunk,
     PreparedCols, RowBlock,
 };
+use rustata_mata::wide::wide;
 
 /// From this number of rows on, several threads write a constant faster than one.
 const FILL_IN_PARALLEL: usize = 1 << 21;
@@ -25,7 +24,7 @@ pub(super) struct Beside<'a> {
     pub(super) right: &'a [StataVariable],
     pub(super) n_obs: usize,
     pub(super) by_ctx: Option<&'a ByGroupContext>,
-    pub(super) e_sample: Option<&'a [bool]>,
+    pub(super) e_sample: LiveSample<'a>,
 }
 
 impl Beside<'_> {
@@ -80,25 +79,38 @@ impl Changes {
 
 /// A type of cells that `replace` writes.
 trait Cell: PackedNum {
+    /// The least and the greatest number of a type for whole numbers. `float` and `double`, which
+    /// never change their type for a number, have `None`.
+    const WHOLE: Option<(f64, f64)>;
+
     fn cells(column: &mut ColumnData) -> &mut [Self];
 
-    /// `float` and `double` never change their type for a number.
-    const FLOATING: bool;
-
-    fn from_packed(value: f64) -> Self;
+    fn from_packed(value: PackedDouble) -> Self;
 
     /// Whether the column can keep its type when it gets this number.
-    fn holds(value: StataNum) -> bool;
-}
+    fn holds_number(value: StataNum) -> bool {
+        match (value, Self::WHOLE) {
+            (StataNum::Finite(x), Some((least, most))) => {
+                x.fract() == 0.0 && x >= least && x <= most
+            }
+            _ => true,
+        }
+    }
 
-fn unpacked(value: f64) -> StataNum {
-    PackedDouble::from_raw(value).to_stata_num()
+    /// The same of a packed number.
+    #[inline(always)]
+    fn holds(value: PackedDouble) -> bool {
+        match Self::WHOLE {
+            Some((least, most)) => value.is_whole_within(least, most),
+            None => true,
+        }
+    }
 }
 
 macro_rules! cell {
-    ($packed:ident, $column:ident, $floating:literal, $from_packed:expr) => {
+    ($packed:ident, $column:ident, $from_packed:path, $whole:expr) => {
         impl Cell for $packed {
-            const FLOATING: bool = $floating;
+            const WHOLE: Option<(f64, f64)> = $whole;
 
             fn cells(column: &mut ColumnData) -> &mut [Self] {
                 match column {
@@ -107,37 +119,33 @@ macro_rules! cell {
                 }
             }
 
-            #[inline]
-            fn from_packed(value: f64) -> Self {
+            #[inline(always)]
+            fn from_packed(value: PackedDouble) -> Self {
                 $from_packed(value)
-            }
-
-            #[inline]
-            fn holds(value: StataNum) -> bool {
-                match value {
-                    StataNum::Finite(x) if !Self::FLOATING => {
-                        required_numeric_type_for_int_promotion(StataStorageType::$column, x)
-                            .is_none()
-                    }
-                    _ => true,
-                }
             }
         }
     };
 }
-cell!(PackedDouble, Double, true, PackedDouble::from_raw);
-cell!(PackedFloat, Float, true, |value| {
-    PackedDouble::from_raw(value).to_packed_float()
-});
-cell!(PackedLong, Long, false, |value| {
-    PackedDouble::from_raw(value).to_packed_long()
-});
-cell!(PackedInt, Int, false, |value| {
-    PackedDouble::from_raw(value).to_packed_int()
-});
-cell!(PackedByte, Byte, false, |value| {
-    PackedDouble::from_raw(value).to_packed_byte()
-});
+cell!(PackedDouble, Double, std::convert::identity, None);
+cell!(PackedFloat, Float, PackedDouble::to_packed_float, None);
+cell!(
+    PackedLong,
+    Long,
+    PackedDouble::to_packed_long,
+    Some((MIN_STATA_LONG as f64, MAX_STATA_LONG as f64))
+);
+cell!(
+    PackedInt,
+    Int,
+    PackedDouble::to_packed_int,
+    Some((MIN_STATA_INT as f64, MAX_STATA_INT as f64))
+);
+cell!(
+    PackedByte,
+    Byte,
+    PackedDouble::to_packed_byte,
+    Some((MIN_STATA_BYTE as f64, MAX_STATA_BYTE as f64))
+);
 
 /// `replace` of one column.
 pub(super) struct Replacement<'a> {
@@ -237,9 +245,9 @@ impl Replacement<'_> {
         changes: &mut Changes,
     ) {
         let holds = match target {
-            ColumnData::Byte(_) => PackedByte::holds(number),
-            ColumnData::Int(_) => PackedInt::holds(number),
-            ColumnData::Long(_) => PackedLong::holds(number),
+            ColumnData::Byte(_) => PackedByte::holds_number(number),
+            ColumnData::Int(_) => PackedInt::holds_number(number),
+            ColumnData::Long(_) => PackedLong::holds_number(number),
             _ => true,
         };
         if self.promote && !holds {
@@ -327,15 +335,26 @@ impl Replacement<'_> {
         rows: &RowBlock<'_>,
         values: &'v mut [f64; FLAT_BLOCK_LEN],
     ) -> Option<&'v [f64]> {
-        let any_fits = P::FLOATING || !self.promote;
+        let any_fits = P::WHOLE.is_none() || !self.promote;
         if any_fits || self.expr.packed_is_exact() {
             let values = (self.expr).eval_row_block(source.prep, source.ctx, None, rows, values);
-            let fits = any_fits || rows.count(values, |value| !P::holds(unpacked(value))) == 0;
-            return fits.then_some(values);
+            let too_wide = || {
+                wide(
+                    #[inline(always)]
+                    || {
+                        rows.count(
+                            values,
+                            #[inline(always)]
+                            |value| !P::holds(PackedDouble::from_raw(value)),
+                        )
+                    },
+                )
+            };
+            return (any_fits || too_wide() == 0).then_some(values);
         }
         for (place, value) in values.iter_mut().enumerate().take(rows.len()) {
             let number = (self.expr).eval_pure(source.ctx, rows.places().row_at(place));
-            if !P::holds(number) {
+            if !P::holds_number(number) {
                 return None;
             }
             *value = number.to_packed_double().raw();
@@ -353,11 +372,23 @@ fn write_values<P: Cell>(
     values: &[f64],
     changes: &mut Changes,
 ) {
-    let mut counted = Changes::default();
-    rows.zip_cells(cells, base, values, |cell, value, on| {
-        let new = P::from_packed(value);
-        counted.write(cell, if on { new } else { *cell });
-    });
+    let counted = wide(
+        #[inline(always)]
+        || {
+            let mut counted = Changes::default();
+            rows.zip_cells(
+                cells,
+                base,
+                values,
+                #[inline(always)]
+                |cell, value, on| {
+                    let new = P::from_packed(PackedDouble::from_raw(value));
+                    counted.write(cell, if on { new } else { *cell });
+                },
+            );
+            counted
+        },
+    );
     changes.all += counted.all;
     changes.to_missing += counted.to_missing;
 }
@@ -370,7 +401,8 @@ fn fill_cells<P: Cell>(
     rows: &RowBlock<'_>,
     changes: &mut Changes,
 ) {
-    let (cells, new) = (P::cells(target), P::from_packed(number));
+    let new = P::from_packed(PackedDouble::from_raw(number));
+    let cells = P::cells(target);
     let mut counted = Changes::default();
     let values = [0.0; FLAT_BLOCK_LEN];
     rows.zip_cells(cells, 0, &values[..rows.len()], |cell, _, on| {
@@ -466,9 +498,9 @@ mod parallel {
             changes: &mut Changes,
         ) -> Option<Done> {
             // An integer that does not fit must stop everything behind it.
-            let any_fits = P::FLOATING || !self.promote;
+            let any_fits = P::WHOLE.is_none() || !self.promote;
             let reads_target = self.expr.references_col(self.beside.target_idx);
-            if reads_target && P::FLOATING && self.expr.is_light() {
+            if reads_target && P::WHOLE.is_none() && self.expr.is_light() {
                 return None;
             }
             let (counted, done) = if any_fits && !reads_target {
@@ -597,6 +629,56 @@ mod parallel {
                         write_values(new, base, &block, values, &mut unused);
                     }
                 });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Cell, PackedByte, PackedDouble, PackedInt, PackedLong, StataNum};
+    use crate::commands::data::required_numeric_type_for_int_promotion;
+    use crate::dataset::StataStorageType::{self, Byte, Int, Long};
+
+    /// The rule for a packed number, that for a number, and the one that chooses the wider type say the same.
+    #[test]
+    fn a_column_keeps_its_type_for_the_numbers_it_holds() {
+        fn check<P: Cell>(now: StataStorageType, bits: u64) {
+            let packed = PackedDouble::from_raw(f64::from_bits(bits));
+            let number = packed.to_stata_num();
+            let stays = match number {
+                StataNum::Finite(x) => required_numeric_type_for_int_promotion(now, x).is_none(),
+                StataNum::Missing(_) => true,
+            };
+            assert_eq!(P::holds(packed), stays, "{now:?} {bits:x}");
+            assert_eq!(P::holds_number(number), stays, "{now:?} {bits:x}");
+        }
+        let limits = [
+            -127.0,
+            100.0,
+            -32_767.0,
+            32_740.0,
+            -2_147_483_647.0,
+            2_147_483_620.0,
+            0.0,
+            -0.0,
+            1e300,
+            5e-324,
+            f64::INFINITY,
+            f64::NAN,
+        ];
+        let near = [-1.0, -0.5, 0.0, 0.25, 1.0];
+        let numbers = (limits
+            .iter()
+            .flat_map(|limit| near.map(|step| limit + step)))
+        .flat_map(|x| [x.next_down(), x, x.next_up()].map(f64::to_bits));
+        // The codes of missing values, and what lies between them.
+        let dot = PackedDouble::MISSING_DOT.raw().to_bits();
+        let codes =
+            (0..120).flat_map(|i| [dot + (i << 38), dot - 1 - i, (dot + (i << 38)) | 1 << 63]);
+        for bits in numbers.chain(codes) {
+            check::<PackedByte>(Byte, bits);
+            check::<PackedInt>(Int, bits);
+            check::<PackedLong>(Long, bits);
         }
     }
 }

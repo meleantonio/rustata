@@ -1,0 +1,356 @@
+{
+  "schema_version": 1,
+  "case_id": "rngstream_and_the_generator_in_use",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 80,
+      "variables": [
+        {
+          "name": "told",
+          "storage_type": {
+            "kind": "str",
+            "width": 80
+          },
+          "label": null,
+          "display_format": "%80s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "0 gives 198: default mt64 1"
+            },
+            {
+              "kind": "str",
+              "value": "1 gives 0: mt64s mt64s 1"
+            },
+            {
+              "kind": "str",
+              "value": "2 gives 0: mt64s mt64s 2"
+            },
+            {
+              "kind": "str",
+              "value": "3000 gives 0: mt64s mt64s 3000"
+            },
+            {
+              "kind": "str",
+              "value": "32769 gives 198: default mt64 3000"
+            },
+            {
+              "kind": "str",
+              "value": "1.5 gives 198: default mt64 3000"
+            },
+            {
+              "kind": "str",
+              "value": "abc gives 198: default mt64 3000"
+            },
+            {
+              "kind": "str",
+              "value": "-1 gives 198: default mt64 3000"
+            },
+            {
+              "kind": "str",
+              "value": "+3 gives 0: mt64s mt64s 3"
+            },
+            {
+              "kind": "str",
+              "value": "02 gives 0: mt64s mt64s 2"
+            },
+            {
+              "kind": "str",
+              "value": "1e2 gives 198: default mt64 2"
+            },
+            {
+              "kind": "str",
+              "value": "1+1 gives 198: default mt64 2"
+            },
+            {
+              "kind": "str",
+              "value": "2, permanently gives 198: default mt64 2"
+            },
+            {
+              "kind": "str",
+              "value": "2 3 gives 198: default mt64 2"
+            },
+            {
+              "kind": "str",
+              "value": "default: default mt64 2"
+            },
+            {
+              "kind": "str",
+              "value": "default and a stream: mt64s mt64s 5"
+            },
+            {
+              "kind": "str",
+              "value": "default after a stream: default mt64 5"
+            },
+            {
+              "kind": "str",
+              "value": "mt64: mt64 mt64 5"
+            },
+            {
+              "kind": "str",
+              "value": "mt64 and a stream: mt64s mt64s 5"
+            },
+            {
+              "kind": "str",
+              "value": "mt64 after a stream: mt64 mt64 5"
+            },
+            {
+              "kind": "str",
+              "value": "kiss32: kiss32 kiss32 5"
+            },
+            {
+              "kind": "str",
+              "value": "kiss32 and a stream: mt64s mt64s 5"
+            },
+            {
+              "kind": "str",
+              "value": "kiss32 after a stream: kiss32 kiss32 5"
+            },
+            {
+              "kind": "str",
+              "value": "mt64s: mt64s mt64s 5"
+            },
+            {
+              "kind": "str",
+              "value": "mt64s and a stream: mt64s mt64s 5"
+            },
+            {
+              "kind": "str",
+              "value": "mt64s after a stream: mt64s mt64s 5"
+            },
+            {
+              "kind": "str",
+              "value": "seed: mt64s mt64s 6"
+            },
+            {
+              "kind": "str",
+              "value": "own state gives 0: mt64s mt64s 6"
+            },
+            {
+              "kind": "str",
+              "value": "state of a stream gives 198: default mt64 6"
+            },
+            {
+              "kind": "str",
+              "value": "state of mt64 gives 198: mt64s mt64s 7"
+            },
+            {
+              "kind": "str",
+              "value": "set by version 13: mt64s mt64s 8"
+            },
+            {
+              "kind": "str",
+              "value": "set by version 15: mt64s mt64s 9"
+            },
+            {
+              "kind": "str",
+              "value": "version 13: mt64s mt64s 9"
+            },
+            {
+              "kind": "str",
+              "value": "version 13 and the default: default kiss32 9"
+            },
+            {
+              "kind": "str",
+              "value": "version 13 and a stream: mt64s mt64s 10"
+            },
+            {
+              "kind": "str",
+              "value": "version 19: mt64s mt64s 10"
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "(80 missing values generated)\nrng set to mt64s\nrng set to mt64s\nrng set to mt64s\nrng set to mt64s\nrng set to mt64s\nrng set to mt64s\nrng set to mt64s\n",
+    "output_files": {},
+    "completed": true
+  }
+}

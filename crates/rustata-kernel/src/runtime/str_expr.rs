@@ -16,7 +16,9 @@ use super::expr::{
     BinaryOp, BoundEvalCtx, BoundNumExpr, Expr, FLAT_BLOCK_LEN, abbreviated_variable_idx,
     col_str_bytes, eval_expr,
 };
-use super::expr_ext::{DisplayFormat, parse_display_format, parse_stata_real, write_parsed};
+use super::expr_ext::{
+    DisplayFormat, NewMask, date_mask, parse_display_format, parse_stata_real, write_parsed,
+};
 use crate::byte_text::{bytes_to_text, text_to_bytes};
 use crate::commands::RowSelection;
 use crate::commands::inspect::{abbreviated_name, fit_cell};
@@ -1014,7 +1016,7 @@ type ReadDate = fn(&DateMask, &[u8], Option<f64>) -> Option<i64>;
 pub(crate) enum Mask {
     /// The same in every row; `None` if no text fits it.
     Known(Option<DateMask>),
-    Each(BoundStrExpr),
+    Each(BoundStrExpr, NewMask),
 }
 
 /// Pre-bound, infallible number that is computed from strings.
@@ -1089,6 +1091,10 @@ impl BoundStrNum {
             }
             ("regexm" | "ustrregexm", args) => matches::held_flags(args),
             ("date" | "daily" | "clock", [s, mask, rest @ ..]) if rest.len() <= 1 => {
+                let new_mask = match lower {
+                    "clock" => DateMask::new,
+                    _ => date_mask(session),
+                };
                 Some(Self::Date {
                     parse: match lower {
                         "clock" => DateMask::clock,
@@ -1096,8 +1102,8 @@ impl BoundStrNum {
                     },
                     text: text(s)?,
                     mask: match text(mask)? {
-                        BoundStrExpr::Const(mask) => Mask::Known(DateMask::new(&mask)),
-                        mask => Mask::Each(mask),
+                        BoundStrExpr::Const(mask) => Mask::Known(new_mask(&mask)),
+                        mask => Mask::Each(mask, new_mask),
                     },
                     top_year: match rest {
                         [year] => Some(number(year, session, forbid)?),
@@ -1202,9 +1208,9 @@ impl BoundStrNum {
                 let of_row;
                 let mask = match mask {
                     Mask::Known(mask) => mask,
-                    Mask::Each(mask) => {
+                    Mask::Each(mask, new_mask) => {
                         let mask = mask.eval(ctx, row, stack);
-                        of_row = DateMask::new(mask.bytes(stack));
+                        of_row = new_mask(mask.bytes(stack));
                         &of_row
                     }
                 };
@@ -1247,7 +1253,7 @@ impl BoundStrNum {
                 ..
             } => {
                 text.for_each_col(found);
-                if let Mask::Each(mask) = mask {
+                if let Mask::Each(mask, _) = mask {
                     mask.for_each_col(found);
                 }
                 if let Some(top_year) = top_year {

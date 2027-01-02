@@ -57,7 +57,8 @@ fn is_turned_off() -> bool {
     *OFF.get_or_init(|| says_no(std::env::var_os("RUSTATA_KEEP_FILES").as_deref()))
 }
 
-fn says_no(value: Option<&OsStr>) -> bool {
+/// Whether the value of a variable of the environment turns something off.
+pub(super) fn says_no(value: Option<&OsStr>) -> bool {
     let no = ["0", "off", "no", "false"];
     value.is_some_and(|value| no.iter().any(|no| value.eq_ignore_ascii_case(no)))
 }
@@ -77,7 +78,7 @@ pub(crate) fn is_large_enough(bytes: u64) -> bool {
 }
 
 /// How many bytes of columns the store may hold itself: an eighth of the memory, at most 1 GB.
-fn most_held_bytes() -> u64 {
+pub(super) fn most_held_bytes() -> u64 {
     static LIMIT: OnceLock<u64> = OnceLock::new();
     *LIMIT.get_or_init(|| {
         const MB: u64 = 1024 * 1024;

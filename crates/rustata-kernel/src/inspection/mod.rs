@@ -1,4 +1,6 @@
-use crate::stata_parser::{SourceContext, parse_command_shape};
+mod datasets;
+
+use self::datasets::{NamedFiles, inner_path};
 use serde::{Deserialize, Serialize};
 use std::error::Error;
 use std::fmt::{Display, Formatter};
@@ -153,6 +155,7 @@ impl ProjectInventory {
             ));
         }
 
+        let (mut files, mut read) = (NamedFiles::default(), Vec::new());
         for entry in &self.entries {
             if entry.kind != ProjectAssetKind::DoFile {
                 if looks_restricted_path(&entry.relative_path) {
@@ -218,33 +221,30 @@ impl ProjectInventory {
                 ));
             }
 
-            let parsed = parse_command_shape(
-                SourceContext {
-                    source_path: Some(do_path.clone()),
-                    source_name: entry.relative_path.display().to_string(),
-                },
-                &contents,
-            );
+            let first = files.read.len();
+            files.add(&contents, false);
+            for name in &files.read[first..] {
+                read.push((
+                    resolve_reference_path(&entry.relative_path, name),
+                    name.clone(),
+                ));
+            }
+        }
 
-            for command in parsed.commands {
-                if !matches!(command.command_id.as_str(), "use" | "import_delimited") {
-                    continue;
-                }
-
-                let Some(path_arg) = command.arguments.first() else {
-                    continue;
-                };
-
-                let referenced = resolve_reference_path(&entry.relative_path, &path_arg.text);
-                let absolute = self.project_root.join(&referenced);
-                if !absolute.exists() {
-                    findings.push(finding(
-                        FindingKind::MissingFile,
-                        "inspection.path.missing_dataset",
-                        "project references a data input path that does not exist under the project root",
-                        Some(referenced.display().to_string()),
-                    ));
-                }
+        for (path, name) in read {
+            // A do-file may run from another folder: a file counts wherever its path fits.
+            let inner = inner_path(Path::new(&name));
+            let in_project = |entry: &ProjectInventoryEntry| entry.relative_path.ends_with(inner);
+            if !self.project_root.join(&path).exists()
+                && !self.entries.iter().any(in_project)
+                && !files.writes(&name)
+            {
+                findings.push(finding(
+                    FindingKind::MissingFile,
+                    "inspection.path.missing_dataset",
+                    "project references a data input path that does not exist under the project root",
+                    Some(path.display().to_string()),
+                ));
             }
         }
 
@@ -413,8 +413,7 @@ fn score_entrypoint(relative_path: &Path) -> u8 {
 }
 
 fn resolve_reference_path(do_relative_path: &Path, argument_text: &str) -> PathBuf {
-    let unquoted = argument_text.trim_matches('"').trim_matches('\'');
-    let argument = PathBuf::from(unquoted);
+    let argument = PathBuf::from(argument_text);
     if argument.is_absolute() {
         return argument;
     }

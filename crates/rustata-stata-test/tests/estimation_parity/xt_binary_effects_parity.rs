@@ -49,20 +49,41 @@ fn robust_variance_with_far_outcomes() {
     compare(case);
 }
 
+/// Large effects have a robust variance as long as no likelihood of a panel at a node underflows,
+/// however long the panels are and however many points there are.
+#[test]
+fn robust_variance_of_large_effects() {
+    let case = DiffCase::new("xt_binary_effects_robust_large", LARGE)
+        .require_matrices(["FITS", "V"])
+        .tolerances(1e-7, 1e-5);
+    compare(case);
+}
+
+/// An index of less than -18 in the direction of the outcome counts as -18 in these variances.
+#[test]
+fn robust_variance_with_hardly_possible_outcomes() {
+    let case = DiffCase::new("xt_binary_effects_robust_unlikely", UNLIKELY)
+        .require_matrices(["V"])
+        .tolerances(1e-7, 1e-5);
+    compare(case);
+}
+
 /// With large effects the nodes of a panel can have more than one place to rest, and the bread need
-/// not be positive definite, above all in long panels. The variance of Stata is not known then. The
-/// fit itself is.
+/// not be positive definite. In long panels, the likelihood underflows at the outermost nodes, and
+/// Stata's variance is rounding noise. It is not known then. The fit itself is.
 #[test]
 fn robust_variance_that_is_not_known() {
     let mut session = StataSession::new(std::env::temp_dir());
     session.run_script(SWITCHERS).expect("the fit");
-    let few = ROBUST.replace("intmethod(ghermite)", "intpoints(29)");
-    let usual = ROBUST.replace("intmethod(ghermite)", "");
+    let few = LARGE.replace("3.6 18 12 robust", "6.4 40 29 robust");
+    let usual = LARGE.replace("3.6 18 12 robust", "6.5 120 12 robust");
     for fit in [
         "xtlogit y x z, vce(robust)",
         "xtlogit y x z, vce(cluster id)",
         &few,
         &usual,
+        TINY,
+        HIDDEN,
     ] {
         let error = session.run_script(fit).expect_err("no robust variance");
         assert_eq!(error.rc(), 498, "{error}");
@@ -157,6 +178,96 @@ foreach fit in "4 xtlogit intmethod(ghermite)" "4 xtlogit intpoints(30)" "0 xtlo
     assert (b[1, 4] > 2) == (`size' > 0)
     matrix S = e(V)
     matrix V = V \ (S[1, 1], S[2, 2], S[3, 3], cond(S[4, 4] < 1, S[4, 4], 0), e(chi2))
+}
+"#;
+
+/// The likelihood of some panels is below `exp(-708)` at the outer nodes. So Stata's variance of the
+/// constant is 25 times too large, and that of the effect a quarter of what it should be.
+const TINY: &str = r"
+clear
+set seed 805
+quietly set obs 50
+generate id = _n
+generate double u = 6 * rnormal()
+quietly expand 9
+generate double x = rnormal()
+generate double z = runiform() < .5
+generate byte y = .2 + .7 * x - .4 * z + u + rnormal() > 0
+quietly xtset id
+xtprobit y x z, vce(robust)
+";
+
+const UNLIKELY: &str = r#"
+matrix V = J(1, 6, .)
+foreach fit in "7402 4.5 5 0 robust" "7402 4.5 5 0 cluster area" "7406 4.5 5 0 robust" "3108 5 0 55 robust" ///
+    "3108 5 0 65 cluster area" "7402 1.5 5 0 robust" {
+    tokenize "`fit'"
+    args seed size spread shift vce id
+    foreach method in mvaghermite ghermite {
+        clear
+        set seed `seed'
+        quietly set obs 50
+        generate id = _n
+        generate area = ceil(id / 5)
+        generate double u = rnormal() * `size'
+        quietly expand 25
+        generate double x = rnormal() + cond(id == 1, `shift', 0)
+        generate double z = runiform() < .5
+        generate double off = rnormal() * `spread'
+        generate byte y = .2 + .7 * x - .4 * z + off + u + rlogistic() > 0
+        quietly replace y = 1 - y if runiform() < .005
+        if `shift' quietly replace y = 0 if id == 1 & _n <= 5
+        quietly xtset id
+        quietly xtlogit y x z, offset(off) vce(`vce' `id') intmethod(`method')
+        matrix S = e(V)
+        matrix V = V \ (S[1, 1], S[2, 2], S[3, 3], S[4, 4], S[1, 4], S[3, 4])
+    }
+}
+"#;
+
+const HIDDEN: &str = r"
+clear
+set seed 3307
+quietly set obs 50
+generate id = _n
+generate double u = rnormal() * 4.5
+quietly expand 100
+generate double x = rnormal()
+generate double z = runiform() < .5
+generate double off = cond(id == 1, 25, 0)
+generate byte y = .2 + .7 * x - .4 * z + off + u + rlogistic() > 0
+quietly replace y = 0 if id == 1 & _n <= 5
+quietly xtset id
+xtlogit y x z, offset(off) vce(robust)
+";
+
+const LARGE: &str = r#"
+matrix FITS = J(1, 2, .)
+matrix V = J(1, 5, .)
+foreach fit in "3.6 18 12 robust" "4 9 29 cluster area" "4.5 25 20 cluster id" "3 60 12 robust" ///
+    "6 12 24 robust" "4 18 12 robust probit" {
+    tokenize "`fit'"
+    args size rows points vce id command
+    if "`vce'" == "robust" local command `id'
+    if "`vce'" == "robust" local id
+    clear
+    set seed 81
+    quietly set obs 70
+    generate id = _n
+    generate area = ceil(id / 3)
+    generate double u = rnormal() * `size'
+    quietly expand `rows'
+    generate double x = rnormal()
+    generate double z = runiform() < .5
+    generate double e = cond("`command'" == "", rlogistic(), rnormal())
+    generate byte y = .2 + .7 * x - .4 * z + u + e > 0
+    quietly xtset id
+    quietly xt`=cond("`command'" == "", "logit", "probit")' y x z, vce(`vce' `id') intpoints(`points')
+    matrix b = e(b)
+    assert inrange(b[1, 4], 2, 4)
+    matrix FITS = FITS \ (e(ll), b[1, 4])
+    matrix S = e(V)
+    matrix V = V \ (S[1, 1], S[2, 2], S[3, 3], S[4, 4], S[1, 4])
 }
 "#;
 

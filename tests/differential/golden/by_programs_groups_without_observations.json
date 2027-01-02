@@ -1,0 +1,244 @@
+{
+  "schema_version": 1,
+  "case_id": "by_programs_groups_without_observations",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 52,
+      "variables": [
+        {
+          "name": "line",
+          "storage_type": {
+            "kind": "str",
+            "width": 500
+          },
+          "label": null,
+          "display_format": "%500s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "recall 1: 1 seen  1 2 here 2 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "once 1: 1 seen  o here 9 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "outside 1: 1 seen  [ 1 end 2 here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "sorts 1: 1 seen  1 2 here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "recall 1, rc0: 1 seen  1 2 here 2 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "once 1, rc0: 1 seen  o here 9 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "outside 1, rc0: 1 seen  [ 1 end 2 here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "sorts 1, rc0: 1 seen  1 2 here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "recall 198: 198 seen  1 2 here 2 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "once 198: 198 seen  o here 9 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "outside 198: 198 seen  [ 1 end 2 here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "sorts 198: 198 seen  1 2 here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "recall 198, rc0: 0 seen  1 2 3 4 here 4 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "once 198, rc0: 198 seen  o here 9 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "outside 198, rc0: 198 seen  [ 1 end 2 here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "sorts 198, rc0: 0 seen  1 2 3 4 here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "recall 1999: 1999 seen  1 2 here 2 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "once 1999: 1999 seen  o here 9 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "outside 1999: 1999 seen  [ 1 end 2 here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "sorts 1999: 1999 seen  1 2 here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "recall 1999, rc0: 0 seen  1 2 3 4 here 4 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "once 1999, rc0: 1999 seen  o here 9 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "outside 1999, rc0: 1999 seen  [ 1 end 2 here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "sorts 1999, rc0: 0 seen  1 2 3 4 here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "recall 2000: 0 seen  1 2 3 4 here 4 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "once 2000: 0 seen  o here 9 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "outside 2000: 0 seen  [ 1 end 2 3 end 4 end ] here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "sorts 2000: 0 seen  1 2 3 4 here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "recall 2000, rc0: 0 seen  1 2 3 4 here 4 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "once 2000, rc0: 0 seen  o here 9 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "outside 2000, rc0: 0 seen  [ 1 end 2 3 end 4 end ] here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "sorts 2000, rc0: 0 seen  1 2 3 4 here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "recall 2001: 0 seen  1 2 3 4 here 4 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "once 2001: 0 seen  o here 9 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "outside 2001: 0 seen  [ 1 end 2 3 end 4 end ] here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "sorts 2001: 0 seen  1 2 3 4 here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "recall 2001, rc0: 0 seen  1 2 3 4 here 4 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "once 2001, rc0: 0 seen  o here 9 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "outside 2001, rc0: 0 seen  [ 1 end 2 3 end 4 end ] here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "sorts 2001, rc0: 0 seen  1 2 3 4 here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "recall 2002: 2002 seen  1 2 here 2 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "once 2002: 2002 seen  o here 9 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "outside 2002: 2002 seen  [ 1 end 2 here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "sorts 2002: 2002 seen  1 2 here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "recall 2002, rc0: 0 seen  1 2 3 4 here 4 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "once 2002, rc0: 2002 seen  o here 9 sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "outside 2002, rc0: 2002 seen  [ 1 end 2 here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "sorts 2002, rc0: 0 seen  1 2 3 4 here  sorted g"
+            },
+            {
+              "kind": "str",
+              "value": "fits 0 seen  1 2 3 4 N 4 in regress"
+            },
+            {
+              "kind": "str",
+              "value": "sample 4"
+            },
+            {
+              "kind": "str",
+              "value": "drops 111 seen  1 2 N 4"
+            },
+            {
+              "kind": "str",
+              "value": "drops, rc0 111 seen  1 2 N 4"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 16.\n(4 missing values generated)\n(3 real changes made, 3 to missing)\n  4\nNumber of observations (_N) was 0, now 16.\nNumber of observations (_N) was 0, now 16.\n",
+    "output_files": {},
+    "completed": true
+  }
+}

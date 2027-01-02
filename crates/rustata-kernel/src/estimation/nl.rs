@@ -5,6 +5,7 @@
 //! were read off StataNow/SE 19.5 runs of synthetic data. What is not implemented stops with r(199).
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use rustata_mata::opt_core::{EvalOutput, OptConfig, OptEvaluator, optimize_derivative};
 use rustata_mata::opt_numderiv::single;
@@ -18,9 +19,10 @@ use crate::estimation::estimates::matrix_cell_f64;
 use crate::estimation::factor::ParsedTermList;
 use crate::estimation::fixreg_bridge::with_interrupt_rollback;
 use crate::estimation::gmm::{
-    Group, Layout, Names, Piece, hac_lags, matrix, read_list, replace, values_at,
+    Group, Layout, Names, Piece, hac_lags, matrix, read_list, replace, values_at, with_values,
 };
 use crate::estimation::ivregress::{hac_meat, ts_layout_for};
+use crate::estimation::ml::rows::{BLOCK, Numbers, SampleRows, TASK, are_many};
 use crate::estimation::ml_common::{
     abbrev, cluster_groups, cross, embed, matmul, put, put_macros, put_weight_macros,
     sym_invsym_pivoted,
@@ -38,8 +40,9 @@ use crate::estimation::sample::{
     extract_weight_clause_with_default,
 };
 use crate::estimation::zero_inflated::typed_number;
+use crate::parallel::for_each_task;
 use crate::runtime::ado_loader::{OptionToken, split_option_tokens};
-use crate::runtime::expr::{Expr, eval_expr, parse_expr};
+use crate::runtime::expr::{BoundEvalCtx, Expr, eval_expr, parse_expr};
 use crate::session::{SessionError, StataScalar, StataSession};
 
 fn error(rc: i32, text: impl Into<String>) -> SessionError {
@@ -435,7 +438,7 @@ impl Command {
         if bare && (main.contains(['@', ':']) || !main.contains(['=', '{'])) {
             return Err(refused("with a program or a built-in function"));
         }
-        let settings = &session.data_glue_state().settings;
+        let settings = session.set_options();
         let limit = settings.get("maxiter").and_then(|s| s.trim().parse().ok());
         // Black-box: the usual limit was another one up to Stata 16; the old command takes a step.
         let usual = [300, 16_000][usize::from(session.user_version_num() < 16.1)];
@@ -467,10 +470,18 @@ impl Command {
     }
 }
 
+/// The derivative of the function in a row, from its values a step below and a step above.
+///
+/// Black-box: from the residuals, whose rounding may hide the constant.
+fn central(y: f64, below: f64, above: f64, step: f64) -> f64 {
+    ((y - below) - (y - above)) / (2.0 * step)
+}
+
 /// The function over the sample.
 struct Model {
     old: bool,
     sample: SampleIndexMap,
+    rows: SampleRows,
     y: Vec<f64>,
     f: Expr,
     /// The weights. Analytic and sampling weights sum to the rows.
@@ -498,7 +509,7 @@ impl Model {
         if session.cancel_token().is_cancelled() {
             return Err(SessionError::interrupted());
         }
-        values_at(session, &self.f, b, &self.sample)
+        values_at(session, &self.f, b, &self.rows)
     }
 
     fn residuals(&self, session: &StataSession, b: &[f64]) -> Result<Vec<f64>, SessionError> {
@@ -521,28 +532,109 @@ impl Model {
         delta: f64,
     ) -> Result<Vec<f64>, SessionError> {
         let (n, k) = (self.y.len(), self.free.len());
-        let here = self.values(session, b)?;
+        let here = if self.old {
+            self.values(session, b)?
+        } else {
+            Vec::new()
+        };
         let mut out = vec![0.0; n * k];
-        let mut b = b.to_vec();
-        for (j, &at) in self.free.iter().enumerate() {
-            let own = b[at];
-            let step = delta * (own.abs() + delta);
+        let mut sides = Vec::with_capacity(k);
+        for &at in &self.free {
+            let step = delta * (b[at].abs() + delta);
+            let step = if self.old { step } else { single(step) };
+            let moved = |by: f64| {
+                let mut b = b.to_vec();
+                b[at] += by;
+                b
+            };
+            sides.push((step, moved(-step), moved(step)));
+        }
+        if self.slopes_in_blocks(session, &here, &sides, &mut out)? {
+            return Ok(out);
+        }
+        for (j, (step, below, above)) in sides.iter().enumerate() {
+            let above = self.values(session, above)?;
             if self.old {
-                b[at] = own + step;
-                let above = self.values(session, &b)?;
                 (0..n).for_each(|i| out[i * k + j] = (above[i] - here[i]) / step);
             } else {
-                // Black-box: from the residuals, whose rounding may hide the constant.
-                let step = single(step);
-                b[at] = own - step;
-                let below = self.residuals(session, &b)?;
-                b[at] = own + step;
-                let above = self.residuals(session, &b)?;
-                (0..n).for_each(|i| out[i * k + j] = (below[i] - above[i]) / (2.0 * step));
+                let below = self.values(session, below)?;
+                let slope = |i: usize| central(self.y[i], below[i], above[i], *step);
+                (0..n).for_each(|i| out[i * k + j] = slope(i));
             }
-            b[at] = own;
         }
         Ok(out)
+    }
+
+    /// Finds the derivatives in one pass over the rows: the function at all points of `sides` for a
+    /// block of rows, then for the next one. False if the function needs another way.
+    fn slopes_in_blocks(
+        &self,
+        session: &StataSession,
+        here: &[f64],
+        sides: &[(f64, Vec<f64>, Vec<f64>)],
+        out: &mut [f64],
+    ) -> Result<bool, SessionError> {
+        let k = sides.len();
+        if k == 0 {
+            return Ok(true);
+        }
+        #[cfg(test)]
+        if tests::ONE_BY_ONE.get() {
+            return Ok(false);
+        }
+        let numbers = |b: &Vec<f64>| Numbers::in_blocks(session, &with_values(&self.f, b));
+        let above: Option<Vec<Numbers>> = sides.iter().map(|(_, _, b)| numbers(b)).collect();
+        let below = sides
+            .iter()
+            .filter(|_| !self.old)
+            .map(|(_, b, _)| numbers(b));
+        let (Some(above), Some(below)) = (above, below.collect::<Option<Vec<Numbers>>>()) else {
+            return Ok(false);
+        };
+        #[cfg(test)]
+        tests::IN_BLOCKS.set(true);
+        let ctx = BoundEvalCtx::from_session(session);
+        let work: usize = above.iter().chain(&below).map(Numbers::work).sum();
+        let read = |own| Numbers::reader(own, &ctx, &self.rows);
+        let above: Vec<_> = above.iter().map(read).collect();
+        let below: Vec<_> = below.iter().map(read).collect();
+        let token = session.cancel_token();
+        let part = |(start, out): (usize, &mut [f64])| {
+            let (mut low, mut high) = ([0.0; BLOCK], [0.0; BLOCK]);
+            for (start, out) in (start..).step_by(BLOCK).zip(out.chunks_mut(BLOCK * k)) {
+                if token.is_cancelled() {
+                    return;
+                }
+                let n = out.len() / k;
+                let own = start..start + n;
+                for (j, (step, ..)) in sides.iter().enumerate() {
+                    above[j](start, &mut high[..n]);
+                    if self.old {
+                        let values = here[own.clone()].iter().zip(&high);
+                        for (row, (here, high)) in out.chunks_exact_mut(k).zip(values) {
+                            row[j] = (high - here) / step;
+                        }
+                    } else {
+                        below[j](start, &mut low[..n]);
+                        let values = self.y[own.clone()].iter().zip(low.iter().zip(&high));
+                        for (row, (y, (low, high))) in out.chunks_exact_mut(k).zip(values) {
+                            row[j] = central(*y, *low, *high, *step);
+                        }
+                    }
+                }
+            }
+        };
+        let threads = session.processors();
+        if are_many(threads, self.rows.len(), work) {
+            let tasks = (0..).step_by(TASK).zip(out.chunks_mut(TASK * k));
+            for_each_task(threads, tasks.collect(), part);
+        } else {
+            part((0, out));
+        }
+        if token.is_cancelled() {
+            return Err(SessionError::interrupted());
+        }
+        Ok(true)
     }
 
     /// The regression of residuals on derivatives: its coefficients, `(X'WX)^-1` and the rank.
@@ -777,7 +869,8 @@ fn prepare(
     let mut layout = Layout::new(session, groups, &lists, &sample, &w, true)?;
     layout.add_columns(session, sample.kept_rows())?;
     let f = layout.expression(session, &command.function.pieces)?;
-    let y = values_at(session, &Expr::Ident(depvar), &[], &sample)?;
+    let own = SampleRows::new(Arc::new(sample.kept_rows().to_vec()));
+    let y = values_at(session, &Expr::Ident(depvar), &[], &own)?;
     let mut start = vec![0.0; layout.design.columns.len()];
     if rows.len() < start.len().max(2) {
         // Black-box: a single row is not enough for one parameter, either.
@@ -834,6 +927,7 @@ fn prepare(
         rhs: rhs.join(" "),
         covariates: covariates.join(" "),
         sample,
+        rows: own,
     };
     Ok((model, start))
 }
@@ -1324,10 +1418,10 @@ pub(crate) fn predict_nl(
     };
     let layout = Layout::of(est.design.clone(), &command.function.groups);
     let kept = (0..mask.len()).filter(|&row| mask[row]).collect();
-    let rows = SampleIndexMap::from_kept_rows(mask.len(), kept);
+    let rows = SampleRows::new(Arc::new(kept));
     let values = with_ts_columns(session, false, |session| {
         let (columns, _) = read_names(session, &command)?;
-        layout.add_columns(session, rows.kept_rows())?;
+        layout.add_columns(session, rows.rows())?;
         let f = layout.expression(session, &command.function.pieces)?;
         let mut values = values_at(session, &f, &est.b, &rows)?;
         let mut names: Vec<String> = columns.into_iter().map(|own| own.0).collect();
@@ -1347,9 +1441,57 @@ pub(crate) fn predict_nl(
         Ok(values)
     })?;
     let mut out = vec![None; mask.len()];
-    for (&row, value) in rows.kept_rows().iter().zip(values) {
+    for (&row, value) in rows.rows().iter().zip(values) {
         out[row] = Some(value).filter(|value| value.is_finite());
     }
     let label = ["Fitted values", "Residuals"][usize::from(residuals)];
     add_prediction_variable(session, name, *storage, &out, label).map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use crate::runtime::execute_source;
+    use crate::session::StataSession;
+
+    thread_local! {
+        /// The derivatives are found one parameter after the other, not in blocks of rows.
+        pub(super) static ONE_BY_ONE: Cell<bool> = const { Cell::new(false) };
+        /// They were found in blocks of rows.
+        pub(super) static IN_BLOCKS: Cell<bool> = const { Cell::new(false) };
+    }
+
+    #[test]
+    fn blocks_of_rows_give_the_derivatives_of_one_parameter_after_the_other() {
+        let data = "set seed 3\nset obs 20001\ngenerate x = rnormal()\ngenerate z = runiform()\n\
+            generate g = mod(_n, 3)\ngenerate y = 1 + x / 2 + exp(z / 4) + rnormal()\n\
+            replace x = . in 9000/9002\nreplace y = . in 1";
+        for model in [
+            "nl (y = {a=1} + {b=.1} * x + {c=.5} * exp({e=.3} * z)) if !missing(x, y)",
+            "nl (y = exp({xb: x z}) + {c=1}) if g < 2 & !missing(x, y) [aweight = z], vce(robust)",
+            "nl (y = {a} + {b=1} * ln(x)) if x > 0 & !missing(x, y), vce(cluster g)",
+            "nl (y = {a} + {b=1} * L.x + {c} * z) if !missing(y, L.x)",
+        ] {
+            for old in ["", "version 18: "] {
+                let fit = |threads: usize, one_by_one: bool| {
+                    ONE_BY_ONE.set(one_by_one);
+                    IN_BLOCKS.set(false);
+                    let mut session = StataSession::new(".");
+                    session.set_processors(threads).unwrap();
+                    let source = format!(
+                        "{data}\ngenerate t = _n\ntsset t\n{old}{model}\npredict double f\n\
+                            matrix list e(b), format(%21x)\nmatrix list e(V), format(%21x)\n\
+                            display %21x e(rss) %21x f[50] e(ic)"
+                    );
+                    execute_source(&mut session, "test.do", &source, None).unwrap();
+                    assert_ne!(IN_BLOCKS.get(), one_by_one, "{old}{model}");
+                    session.output().to_string()
+                };
+                let expected = fit(1, true);
+                assert_eq!(fit(1, false), expected, "{old}{model}");
+                assert_eq!(fit(4, false), expected, "{old}{model}");
+            }
+        }
+    }
 }

@@ -1,0 +1,396 @@
+{
+  "schema_version": 1,
+  "case_id": "egen_reads_its_argument_without_observations",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 90,
+      "variables": [
+        {
+          "name": "v1",
+          "storage_type": {
+            "kind": "str",
+            "width": 52
+          },
+          "label": null,
+          "display_format": "%52s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "egen m = mean(x): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = mean(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = mean(x) if nosuch == 1: 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = mean(x) if s == 1: 109 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = mean(s): 109 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = mean(x + ): 198 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = total(x): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = total(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = sum(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = max(x): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = max(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = min(x): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = count(x): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = count(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = sd(x): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = sd(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = median(x): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = median(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = pctile(x), p(10): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = pctile(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = mode(x): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = mode(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = rank(x): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = rank(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = std(x): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = std(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = group(x): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = seq(): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = seq() if nosuch == 1: 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = rowtotal(x y): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = rowmean(x y): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = rowmax(x y): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = rownonmiss(x y): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = rowmiss(x y): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = anymatch(x), values(1): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = anyvalue(x), values(1): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = concat(x y): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = cut(x), at(1 2): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = fill(1 2): 198 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = mean(x), by(g): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = mean(nosuch), by(g): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = mean(x), by(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = total(x), by(g): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = nofcn(x): 133 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = mean(x): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = mean(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = mean(x) if nosuch == 1: 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = mean(x) if s == 1: 109 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = mean(s): 109 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = mean(x + ): 198 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = total(x): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = total(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = sum(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = max(x): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = max(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = min(x): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = count(x): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = count(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = sd(x): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = sd(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = median(x): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = median(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = pctile(x), p(10): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = pctile(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = mode(x): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = mode(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = rank(x): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = rank(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = std(x): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = std(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = group(x): 190 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = seq(): 0 [g x y s m]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = seq() if nosuch == 1: 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = rowtotal(x y): 190 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = rowmean(x y): 190 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = rowmax(x y): 190 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = rownonmiss(x y): 190 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = rowmiss(x y): 190 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = anymatch(x), values(1): 190 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = anyvalue(x), values(1): 190 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = concat(x y): 190 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = cut(x), at(1 2): 190 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = fill(1 2): 190 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "by g: egen m = nofcn(x): 133 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = group(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = rowtotal(x nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = rowmiss(nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = anymatch(nosuch), values(1): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = concat(x nosuch): 111 [g x y s]"
+            },
+            {
+              "kind": "str",
+              "value": "egen m = cut(nosuch), at(1 2): 111 [g x y s]"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "(file out.txt not found)\nnosuch not found\nnosuch not found\ntype mismatch\ntype mismatch\nx+ invalid name\nnosuch not found\nnosuch not found\nnosuch not found\nnosuch not found\nnosuch not found\nno observations\nnosuch not found\nno observations\nnosuch not found\nvariable nosuch not found\nnosuch not found\nnosuch not found\nnosuch not found\nobservation numbers out of range\nvariable __000001 not found\nnosuch not found\nvariable nosuch not found\n(error in option by())\nvariable __000001 not found\nunknown egen function nofcn()\nvariable __000001 not found\nnosuch not found\nnosuch not found\ntype mismatch\ntype mismatch\nx+ invalid name\nvariable __000001 not found\nnosuch not found\nnosuch not found\nvariable __000001 not found\nnosuch not found\nvariable __000001 not found\nvariable __000001 not found\nvariable __000001 not found\nvariable __000001 not found\nnosuch not found\nvariable __000001 not found\nnosuch not found\nvariable __000001 not found\nnosuch not found\nvariable nosuch not found\nvariable __000001 not found\nnosuch not found\nvariable __000001 not found\nnosuch not found\negen ... group() may not be combined with by\nnosuch not found\negen ... rowtotal() may not be combined with by\negen ... rowmean() may not be combined with by\negen ... rowmax() may not be combined with by\negen ... rownonmiss() may not be combined with by\negen ... rowmiss() may not be combined with by\negen ... anymatch() may not be combined with by\negen ... anyvalue() may not be combined with by\negen ... concat() may not be combined with by\negen ... cut() may not be combined with by\negen ... fill() may not be combined with by\nunknown egen function nofcn()\nvariable nosuch not found\nvariable nosuch not found\nvariable nosuch not found\nvariable nosuch not found\nvariable nosuch not found\nnosuch not found\n(encoding automatically selected: ISO-8859-1)\n(1 var, 90 obs)\n",
+    "output_files": {},
+    "completed": true
+  }
+}

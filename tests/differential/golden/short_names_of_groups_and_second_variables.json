@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "case_id": "short_names_of_groups_and_second_variables",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": null,
+    "stdout": "kwallis x, by(gro): 0\n    chi2=.39273 chi2_adj=.39512 df=1 p=.53087 p_adj=.52962\nkwallis x if x > 2, by(gro): 0\n    chi2=.52083 chi2_adj=.52711 df=1 p=.47049 p_adj=.46783\nkwallis x, by(g): 0\n    chi2=.14694 chi2_adj=.14791 df=1 p=.70148 p_adj=.70054\nkwallis x, by(nosuch): 111\n   \nkwallis x, by(ha): 111\n   \nmedian x, by(gro): 0\n    N=10 chi2=.4 chi2_cc=0 groups=2 p=.52709 p1_exact=.\n    p_cc=1 p_exact=.\nmedian x, by(gro) exact: 0\n    N=10 chi2=.4 chi2_cc=0 groups=2 p=.52709 p1_exact=.5\n    p_cc=1 p_exact=1\nmedian x if x > 2, by(gro) medianties(split): 0\n    N=8 chi2=0 chi2_cc=.5 groups=2 p=1 p1_exact=.\n    p_cc=.4795 p_exact=.\nmedian x, by(nosuch): 111\n   \nmedian x, by(ha): 111\n   \nprtest b, by(gro): 0\n    N1=5 N2=5 N_1=5 N_2=5 P1=.2 P2=.6\n    P_1=.2 P_2=.6 P_diff=-.4 lb1=-.15061 lb2=.17059 lb_diff=-.95436\n    level=95 p=.19671 p_l=.09835 p_u=.90165 se1=.17889 se2=.21909\n    se_diff=.28284 se_diff0=.30984 ub1=.55061 ub2=1.0294 ub_diff=.15436 z=-1.291\n   \nprtest b if x > 1, by(gro): 0\n    N1=5 N2=4 N_1=5 N_2=4 P1=.2 P2=.5\n    P_1=.2 P_2=.5 P_diff=-.3 lb1=-.15061 lb2=.01001 lb_diff=-.90251\n    level=95 p=.34278 p_l=.17139 p_u=.82861 se1=.17889 se2=.25\n    se_diff=.30741 se_diff0=.31623 ub1=.55061 ub2=.98999 ub_diff=.30251 z=-.94868\n   \nprtest b, by(nosuch): 111\n   \nprtest b, by(ha): 111\n   \nprtest b == som: 0\n    N1=14 N2=14 N_1=14 N_2=14 P1=.42857 P2=.71429\n    P_1=.42857 P_2=.71429 P_diff=-.28571 lb1=.16935 lb2=.47765 lb_diff=-.63671\n    level=95 p=.12663 p_l=.06332 p_u=.93668 se1=.13226 se2=.12074\n    se_diff=.17908 se_diff0=.18704 ub1=.6878 ub2=.95092 ub_diff=.06528 z=-1.5275\n   \nprtest b == som if x > 2: 0\n    N1=12 N2=12 N_1=12 N_2=12 P1=.33333 P2=.66667\n    P_1=.33333 P_2=.66667 P_diff=-.33333 lb1=.06662 lb2=.39995 lb_diff=-.71053\n    level=95 p=.10247 p_l=.05124 p_u=.94876 se1=.13608 se2=.13608\n    se_diff=.19245 se_diff0=.20412 ub1=.60005 ub2=.93338 ub_diff=.04386 z=-1.633\n   \nprtest b == som in 1/9: 0\n    N1=9 N2=9 N_1=9 N_2=9 P1=.44444 P2=.66667\n    P_1=.44444 P_2=.66667 P_diff=-.22222 lb1=.11981 lb2=.35869 lb_diff=-.6697\n    level=95 p=.34278 p_l=.17139 p_u=.82861 se1=.16563 se2=.15713\n    se_diff=.22831 se_diff0=.23424 ub1=.76908 ub2=.97465 ub_diff=.22526 z=-.94868\n   \nprtest b == ha: 111\n   \nnovarabbrev prtest b == som: 111\n   \nnovarabbrev prtest b, by(gro): 111\n   \nnovarabbrev median x, by(gro): 111\n   \nnovarabbrev kwallis x, by(gro): 111\n   \n",
+    "output_files": {},
+    "completed": true
+  }
+}

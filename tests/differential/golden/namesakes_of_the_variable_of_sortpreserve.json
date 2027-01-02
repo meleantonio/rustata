@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "case_id": "namesakes_of_the_variable_of_sortpreserve",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 15,
+      "variables": [
+        {
+          "name": "v1",
+          "storage_type": {
+            "kind": "str",
+            "width": 56
+          },
+          "label": null,
+          "display_format": "%56s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "uses rc 0 in other: default N 2 z __000000 | 1 sorted "
+            },
+            {
+              "kind": "str",
+              "value": "uses rc 0 in other: other N 2 a | 1 sorted "
+            },
+            {
+              "kind": "str",
+              "value": "uses rc 0 in other: hold N 2 z __000000 | 1 sorted "
+            },
+            {
+              "kind": "str",
+              "value": "swaps rc 0 in moved: default N 2 z __000000 | 1 sorted "
+            },
+            {
+              "kind": "str",
+              "value": "swaps rc 0 in moved: other N 2 a | 1 sorted "
+            },
+            {
+              "kind": "str",
+              "value": "swaps rc 0 in moved: moved N 4 x y | 4 sorted y"
+            },
+            {
+              "kind": "str",
+              "value": "swapsp rc 0 in moved: default N 2 z __000000 | 1 sorted "
+            },
+            {
+              "kind": "str",
+              "value": "swapsp rc 0 in moved: other N 2 a | 1 sorted "
+            },
+            {
+              "kind": "str",
+              "value": "swapsp rc 0 in moved: moved N 4 x y | 4 sorted y"
+            },
+            {
+              "kind": "str",
+              "value": "copies rc 0 in hold: default N 2 z __000000 | 1 sorted "
+            },
+            {
+              "kind": "str",
+              "value": "copies rc 0 in hold: other N 2 a | 1 sorted "
+            },
+            {
+              "kind": "str",
+              "value": "copies rc 0 in hold: hold N 2 z | 1 sorted "
+            },
+            {
+              "kind": "str",
+              "value": "stays rc 0 in moved: other N 2 a | 1 sorted "
+            },
+            {
+              "kind": "str",
+              "value": "stays rc 0 in moved: hold N 2 z __000000 | 1 sorted "
+            },
+            {
+              "kind": "str",
+              "value": "stays rc 0 in moved: moved N 4 x y | 4 sorted y"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "(file out.txt not found)\nNumber of observations (_N) was 0, now 2.\n(file has.dta not found)\nfile has.dta saved\n(encoding automatically selected: ISO-8859-1)\n(1 var, 15 obs)\n",
+    "output_files": {},
+    "completed": true
+  }
+}

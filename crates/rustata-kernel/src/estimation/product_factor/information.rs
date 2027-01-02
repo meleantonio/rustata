@@ -250,12 +250,11 @@ pub(crate) fn settle<T>(
         ..ALL_CELLS
     }));
     // An `if` or a weight can draw random numbers, or look for a text.
-    let (expressions, sort) = (ExpressionState::of(session), session.sort_stream());
+    let before = ExpressionState::of(session);
     let result = run(session);
     if is_in_doubt() && result.as_ref().is_err_and(|e| !e.is_interrupted()) {
         WAY.set(ALL_CELLS);
-        expressions.put_back(session);
-        session.set_sort_stream(sort);
+        before.put_back(session);
         #[cfg(test)]
         SECOND_RUNS.set(SECOND_RUNS.get() + 1);
         return run(session);

@@ -16,13 +16,11 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use statrs::distribution::{ContinuousCDF, Normal};
-
 use crate::commands::{InRange, extract_if_in, split_options};
 use crate::dataset::{StataNum, StataStorageType, StataValue};
 use crate::estimation::factor::FittedDesignSpec;
 use crate::estimation::heavy_math::{
-    invert_oim_psd, maximize_bfgs_then_newton, maximize_damped_spd, norm_cdf,
+    invert_oim_psd, maximize_bfgs_then_newton, maximize_damped_spd,
 };
 use crate::estimation::ml_common::{
     MlDerivs, MlProblem, VceSpec, abbrev, chi2_tail, cluster_groups, effective_n, matmul,
@@ -32,7 +30,8 @@ use crate::estimation::predict::{
     add_prediction_variable, parse_predict_targets, predict_head_and_mask,
 };
 use crate::estimation::result::{
-    DisplayOptions, EstimationResult, PredictionLink, parse_level_option,
+    DisplayOptions, EstimationResult, PredictionLink, normal_critical_value, parse_level_option,
+    two_sided_tail,
 };
 use crate::estimation::sample::{
     SampleRoleSpec, WeightKind, WeightSpec, build_estimation_sample, extract_weight_clause,
@@ -1217,7 +1216,7 @@ fn post_and_display_sem_table(
     };
 
     let k = b_mat.cols;
-    let z_crit = Normal::standard().inverse_cdf(1.0 - (1.0 - level / 100.0) / 2.0);
+    let z_crit = normal_critical_value(level);
     let mut vals = vec![MatrixCell::Missing(StataMissing::Dot); 9 * k];
     for c in 0..k {
         let coef = match b_mat.values.get(c) {
@@ -1249,7 +1248,7 @@ fn post_and_display_sem_table(
             }
         } else {
             let z = coef / se;
-            let pval = (2.0 * (1.0 - norm_cdf(z.abs()))).clamp(0.0, 1.0);
+            let pval = two_sided_tail(z, None);
             vals[2 * k + c] = MatrixCell::Finite(z);
             vals[3 * k + c] = MatrixCell::Finite(pval);
             vals[4 * k + c] = MatrixCell::Finite(coef - z_crit * se);

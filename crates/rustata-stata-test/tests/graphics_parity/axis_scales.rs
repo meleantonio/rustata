@@ -154,6 +154,11 @@ graph matrix t v, tline(2000m5)
 graph matrix t v, ttitle("my")
 graph matrix t v, tline(bogus)
 graph matrix v t, tline(2000m3)
+graph matrix v t, tline(2000m3, axis(2))
+graph matrix t v, tline(2000m3, axis(2))
+graph matrix t v, tline(2000m3, axis(3))
+graph matrix t v, ttitle("my", axis(2))
+graph matrix t v, ttitle("my", axis(3))
 graph matrix t v, maxes(tscale(log))
 graph matrix t v, maxes(tlabel(485))
 graph matrix v none, diagonal("n1" "n2") xlabel(1 "1st" 20 "2nd", axis(2)) ylabel(1 "3rd", axis(2))
@@ -549,6 +554,18 @@ fn axes_hold_values_without_points() {
         let svg = std::fs::read_to_string(dir.path().join("g.svg")).unwrap();
         assert!(svg.contains(&format!(">{label}</text>")), "{command}");
     }
+    // A label without a place on a log axis leaves the others where they are.
+    s.eval("graph matrix a none, yscale(log axis(2)) ylabel(0 \"1st\" 10 \"2nd\" 100 \"3rd\", axis(2))")
+        .unwrap();
+    s.eval("graph export g.svg, replace").unwrap();
+    let svg = std::fs::read_to_string(dir.path().join("g.svg")).unwrap();
+    let height = |label: &str| -> f64 {
+        let tag = svg.split(&format!(">{label}</text>")).next().unwrap();
+        let y = tag.rsplit(" y=\"").next().unwrap().split('"').next();
+        y.unwrap().parse().unwrap()
+    };
+    assert!(!svg.contains(">1st</text>"));
+    assert!(height("2nd") - height("3rd") > 50.0);
     s.eval("quietly regress a b, noconstant").unwrap();
     s.eval("coefplot, vertical noci yscale(log) ylabel(0.01 1)\ngraph export g.svg, replace")
         .unwrap();

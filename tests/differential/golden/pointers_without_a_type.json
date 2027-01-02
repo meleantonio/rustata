@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "case_id": "pointers_without_a_type",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 12,
+      "variables": [
+        {
+          "name": "line",
+          "storage_type": {
+            "kind": "str",
+            "width": 500
+          },
+          "label": null,
+          "display_format": "%500s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "pointer() : 0 pointer matrix 0 0; pointer() scalar: 0 pointer scalar 1 1; pointer() vector: 0 pointer rowvector 1 0; pointer() real: 3000 ; "
+            },
+            {
+              "kind": "str",
+              "value": "pointer( ) : 0 pointer matrix 0 0; pointer( ) scalar: 0 pointer scalar 1 1; pointer( ) vector: 0 pointer rowvector 1 0; pointer( ) real: 3000 ; "
+            },
+            {
+              "kind": "str",
+              "value": "pointer () : 0 pointer matrix 0 0; pointer () scalar: 0 pointer scalar 1 1; pointer () vector: 0 pointer rowvector 1 0; pointer () real: 3000 ; "
+            },
+            {
+              "kind": "str",
+              "value": "pointer(pointer()) : 0 pointer matrix 0 0; pointer(pointer()) scalar: 0 pointer scalar 1 1; pointer(pointer()) vector: 0 pointer rowvector 1 0; pointer(pointer()) real: 3000 ; "
+            },
+            {
+              "kind": "str",
+              "value": "pointer(pointer() vector) : 0 pointer matrix 0 0; pointer(pointer() vector) scalar: 0 pointer scalar 1 1; pointer(pointer() vector) vector: 0 pointer rowvector 1 0; pointer(pointer() vector) real: 3000 ; "
+            },
+            {
+              "kind": "str",
+              "value": "pointer : 0 pointer matrix 0 0; pointer scalar: 0 pointer scalar 1 1; pointer vector: 0 pointer rowvector 1 0; pointer real: 3000 ; "
+            },
+            {
+              "kind": "str",
+              "value": "pointer()() : 3000 ; pointer()() scalar: 3000 ; pointer()() vector: 3000 ; pointer()() real: 3000 ; "
+            },
+            {
+              "kind": "str",
+              "value": "pointer(()) : 3000 ; pointer(()) scalar: 3000 ; pointer(()) vector: 3000 ; pointer(()) real: 3000 ; "
+            },
+            {
+              "kind": "str",
+              "value": "pointer() argument &1: 0 pointer scalar; pointer() function &1: 0 pointer scalar; pointer() argument NULL: 0 pointer scalar; pointer() function NULL: 0 pointer scalar; pointer() argument (&1, &2): 0 pointer rowvector; pointer() function (&1, &2): 0 pointer rowvector; pointer() argument J(2, 2, NULL): 0 pointer matrix; pointer() function 5: 0 real scalar; "
+            },
+            {
+              "kind": "str",
+              "value": "pointer() scalar argument &1: 0 pointer scalar; pointer() scalar function &1: 0 pointer scalar; pointer() scalar argument NULL: 0 pointer scalar; pointer() scalar function NULL: 0 pointer scalar; pointer() scalar argument (&1, &2): 3204 ; pointer() scalar function (&1, &2): 3204 ; pointer() scalar argument J(2, 2, NULL): 3204 ; pointer() scalar function 5: 0 real scalar; "
+            },
+            {
+              "kind": "str",
+              "value": "pointer() vector argument &1: 0 pointer scalar; pointer() vector function &1: 0 pointer scalar; pointer() vector argument NULL: 0 pointer scalar; pointer() vector function NULL: 0 pointer scalar; pointer() vector argument (&1, &2): 0 pointer rowvector; pointer() vector function (&1, &2): 0 pointer rowvector; pointer() vector argument J(2, 2, NULL): 3201 ; pointer() vector function 5: 0 real scalar; "
+            },
+            {
+              "kind": "str",
+              "value": "pointer() rowvector argument &1: 0 pointer scalar; pointer() rowvector function &1: 0 pointer scalar; pointer() rowvector argument NULL: 0 pointer scalar; pointer() rowvector function NULL: 0 pointer scalar; pointer() rowvector argument (&1, &2): 0 pointer rowvector; pointer() rowvector function (&1, &2): 0 pointer rowvector; pointer() rowvector argument J(2, 2, NULL): 3202 ; pointer() rowvector function 5: 0 real scalar; "
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 12.\n(12 missing values generated)\n",
+    "output_files": {},
+    "completed": true
+  }
+}

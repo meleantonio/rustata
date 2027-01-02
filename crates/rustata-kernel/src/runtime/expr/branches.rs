@@ -363,7 +363,7 @@ mod tests {
                 cols: ColumnView::All(session.dataset().variables()),
                 n_obs: session.dataset().n_obs(),
                 by_ctx,
-                e_sample: None,
+                e_sample: None.into(),
             };
             let prep = steps.prepare_cols(&ctx);
             let row = |row: usize| steps.eval_prepared(&prep, &ctx, row).to_bits();

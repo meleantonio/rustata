@@ -1584,6 +1584,9 @@ fn exec_regress_from_parts(
 
     let n_rows = sample.n_kept();
     if n_rows == 0 || varlist_has_string {
+        if only.is_none() {
+            session.forget_other_samples();
+        }
         return Err(SessionError::runtime(2000, "no observations"));
     }
 

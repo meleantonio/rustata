@@ -604,6 +604,11 @@ pub trait MataHost {
         Err(MataError::NotImplemented("st_dropvar()".to_string()))
     }
 
+    /// `st_dropvar(.)`: drop everything except the value labels, also where there is no variable.
+    fn st_dropvar_all(&mut self) -> MataResult<()> {
+        Err(MataError::NotImplemented("st_dropvar(.)".to_string()))
+    }
+
     /// `st_keepvar(vars)`: keep only the named variables.
     fn st_keepvar(&mut self, names: &[String]) -> MataResult<()> {
         let _ = names;

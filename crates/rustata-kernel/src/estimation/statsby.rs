@@ -897,7 +897,7 @@ pub fn exec_statsby(
             for (qualifiers, with_in) in trials {
                 let trial = with_qualifiers(&qualifiers);
                 match run_on(session, &unsorted, &trial, &all, true, Some(&in_all)) {
-                    Err(error) if error.is_interrupted() => return Err(error),
+                    Err(error) if error.ends_repetitions() => return Err(error),
                     Err(_) => {}
                     Ok(()) => {
                         cut_groups = CutGroups::Marked;
@@ -1013,7 +1013,7 @@ pub fn exec_statsby(
                 result = run_rows(session, rows, sample);
                 on_all = sample != Sample::Group;
                 match &result {
-                    Err(error) if !error.is_interrupted() => {}
+                    Err(error) if !error.ends_repetitions() => {}
                     _ => break,
                 }
             }
@@ -1029,7 +1029,7 @@ pub fn exec_statsby(
                 break;
             }
             match run_rows(session, rows, sample) {
-                Err(error) if error.is_interrupted() => return Err(error),
+                Err(error) if error.ends_repetitions() => return Err(error),
                 Err(_) => {}
                 Ok(()) => {
                     stats = group_stats(session, &parsed_items, old_model, first_form);
@@ -1076,7 +1076,7 @@ pub fn exec_statsby(
                         .collect();
                     out_values.push(Some(vals));
                 }
-                Err(err) if err.is_interrupted() => return Err(err),
+                Err(err) if err.ends_repetitions() => return Err(err),
                 Err(_) => out_values.push(None),
             }
             Ok(())

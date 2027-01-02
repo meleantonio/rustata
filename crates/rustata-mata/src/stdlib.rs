@@ -31,7 +31,6 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use statrs::function::erf::erfc_inv;
 use statrs::function::gamma::{checked_gamma_lr, checked_gamma_ur, digamma, gamma, ln_gamma};
 
 use crate::error::{MataError, MataResult};
@@ -67,7 +66,7 @@ pub(crate) struct BuiltinEntry {
     pub(crate) func: Builtin,
     pub(crate) meta: crate::effects::BuiltinMeta,
     /// What `func` does with real scalars, for each of [`Arguments`], if nothing but this.
-    pub(crate) of_reals: &'static [Option<OfReals>; 3],
+    pub(crate) of_reals: &'static [Option<OfReals>; 4],
 }
 
 /// How a call gives real scalars to a function.
@@ -79,9 +78,11 @@ pub(crate) enum Arguments {
     Two,
     /// `f((x, y))` or `f((x \ y))`
     Joined,
+    /// `f()`
+    None,
 }
 
-/// A function of one or two real scalars.
+/// A function of one or two real scalars, or a constant, which gets a number and does not use it.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct OfReals {
     of_finite: OfFinite,
@@ -126,6 +127,7 @@ pub(crate) fn of_reals(name: &str, arguments: Arguments) -> Option<OfReals> {
     use Arguments as A;
     use OfFinite::{One, Two};
     let of_missing: fn(MataReal, MataReal) -> MataReal = match (name, arguments) {
+        ("pi", A::None) => |_, _| MataReal::new(std::f64::consts::PI),
         ("floor" | "ceil" | "trunc" | "round", A::One) => |x, _| x,
         ("round", A::Two) => |x, y| if y.is_missing() { MataReal::MISSING } else { x },
         ("reldif", A::Two) => reldif_cell,
@@ -141,24 +143,25 @@ pub(crate) fn of_reals(name: &str, arguments: Arguments) -> Option<OfReals> {
         _ => |_, _| MataReal::MISSING,
     };
     let of_finite = match (name, arguments) {
+        ("pi", A::None) => One(|_| std::f64::consts::PI),
         ("abs", A::One) => One(f64::abs),
         ("sqrt", A::One) => One(f64::sqrt),
-        ("exp", A::One) => One(f64::exp),
+        ("exp", A::One) => One(elementary::exp),
         ("ln" | "log", A::One) => One(f64::ln),
         ("ln1p", A::One) => One(f64::ln_1p),
-        ("log10", A::One) => One(f64::log10),
-        ("sin", A::One) => One(f64::sin),
-        ("cos", A::One) => One(f64::cos),
-        ("tan", A::One) => One(f64::tan),
-        ("asin", A::One) => One(f64::asin),
-        ("acos", A::One) => One(f64::acos),
+        ("log10", A::One) => One(elementary::log10),
+        ("sin", A::One) => One(elementary::sin),
+        ("cos", A::One) => One(elementary::cos),
+        ("tan", A::One) => One(elementary::tan),
+        ("asin", A::One) => One(elementary::asin),
+        ("acos", A::One) => One(elementary::acos),
         ("atan", A::One) => One(f64::atan),
-        ("sinh", A::One) => One(f64::sinh),
-        ("cosh", A::One) => One(f64::cosh),
-        ("tanh", A::One) => One(f64::tanh),
-        ("asinh", A::One) => One(f64::asinh),
-        ("acosh", A::One) => One(f64::acosh),
-        ("atanh", A::One) => One(f64::atanh),
+        ("sinh", A::One) => One(elementary::sinh),
+        ("cosh", A::One) => One(elementary::cosh),
+        ("tanh", A::One) => One(elementary::tanh),
+        ("asinh", A::One) => One(elementary::asinh),
+        ("acosh", A::One) => One(elementary::acosh),
+        ("atanh", A::One) => One(elementary::atanh),
         ("atan2", A::Two) => Two(|x, y| y.atan2(x)),
         ("floor", A::One) => One(f64::floor),
         ("ceil", A::One) => One(f64::ceil),
@@ -169,10 +172,10 @@ pub(crate) fn of_reals(name: &str, arguments: Arguments) -> Option<OfReals> {
         ("mod", A::Two) => Two(mod_real),
         ("reldif", A::Two) => Two(reldif_real),
         ("logit", A::One) => One(|p| (p / (1.0 - p)).ln()),
-        ("invlogit", A::One) => One(|x| 1.0 / (1.0 + (-x).exp())),
-        ("normal", A::One) => One(norm_cdf),
-        ("invnormal", A::One) => One(invnormal),
-        ("normalden", A::One) => One(norm_pdf),
+        ("invlogit", A::One) => One(elementary::inv_logit),
+        ("normal", A::One) => One(normal),
+        ("invnormal", A::One) => One(elementary::inv_normal),
+        ("normalden", A::One) => One(normal_den),
         ("missing" | "hasmissing", A::One) => One(|_| 0.0),
         ("nonmissing", A::One) => One(|_| 1.0),
         ("editmissing", A::Two) => Two(|x, _| x),
@@ -289,7 +292,7 @@ macro_rules! register_builtins {
                         name: $name,
                         func: f,
                         meta,
-                        of_reals: &[None; 3],
+                        of_reals: &[None; 4],
                     },
                 );
                 debug_assert!(earlier.is_none(), "{} is registered twice", $name);
@@ -303,12 +306,16 @@ pub(crate) mod complex;
 mod date;
 mod deriv;
 mod dist;
+pub mod elementary;
 pub use date::DateMask;
 pub(crate) use deriv::{TYPE_NAME as DERIV_HANDLE, refuse_handle_copy};
 use dist::ttail;
-pub use dist::{Numeric, count, ln_normal, normal, normals, numeric_function};
+pub use dist::{Numeric, count, numeric_function};
+use elementary::{normal, normal_den};
 mod ext;
 mod files;
+pub(crate) use files::others_ran;
+mod old_date;
 mod optimize;
 pub mod random;
 mod regex;
@@ -343,7 +350,9 @@ fn registry() -> &'static HashMap<&'static str, BuiltinEntry> {
         tokens::register(&mut map, &mut next_id);
         files::register(&mut map, &mut next_id);
         for (name, entry) in &mut map {
-            let functions = [Arguments::One, Arguments::Two, Arguments::Joined];
+            // In the order of their numbers.
+            use Arguments as A;
+            let functions = [A::One, A::Two, A::Joined, A::None];
             let functions = functions.map(|arguments| of_reals(name, arguments));
             if functions.iter().any(Option::is_some) {
                 entry.of_reals = Box::leak(Box::new(functions));
@@ -474,11 +483,9 @@ fn sv(s: impl Into<MataString>) -> MataValue {
     MataValue::string(s)
 }
 
-/// A draw from a generator state the host cannot reproduce bit-exactly (`set rng mt64s`).
+/// A draw from a generator state the host cannot reproduce bit-exactly (`set rngstream`).
 fn unsupported_rng_draw() -> MataError {
-    MataError::NotImplemented(
-        "random-number draws from the mt64s stream generator or a foreign rngstate".to_string(),
-    )
+    MataError::NotImplemented(random::NO_DRAWS.to_string())
 }
 
 fn range_error(what: &str) -> MataError {
@@ -1437,22 +1444,22 @@ fn register_core(map: &mut HashMap<&'static str, BuiltinEntry>, next_id: &mut u1
             }
             Ok(rv(m.try_map_owned(|x| unary_real(x, f64::sqrt))?))
         },
-        "exp" [M::PURE_READONLY] => |c| map_slices(c, vmath::exp, f64::exp),
+        "exp" [M::PURE_READONLY] => |c| map_slices(c, elementary::exps, elementary::exp),
         "ln" | "log" [M::PURE_READONLY] => |c| map_slices(c, vmath::ln, f64::ln),
         "ln1p" [M::PURE_READONLY] => |c| map_slices(c, vmath::ln_1p, f64::ln_1p),
-        "log10" [M::PURE_READONLY] => |c| map1(c, f64::log10),
-        "sin" [M::PURE_READONLY] => |c| map1(c, f64::sin),
-        "cos" [M::PURE_READONLY] => |c| map1(c, f64::cos),
-        "tan" [M::PURE_READONLY] => |c| map1(c, f64::tan),
-        "asin" [M::PURE_READONLY] => |c| map1(c, f64::asin),
-        "acos" [M::PURE_READONLY] => |c| map1(c, f64::acos),
+        "log10" [M::PURE_READONLY] => |c| map1(c, elementary::log10),
+        "sin" [M::PURE_READONLY] => |c| map1(c, elementary::sin),
+        "cos" [M::PURE_READONLY] => |c| map1(c, elementary::cos),
+        "tan" [M::PURE_READONLY] => |c| map1(c, elementary::tan),
+        "asin" [M::PURE_READONLY] => |c| map1(c, elementary::asin),
+        "acos" [M::PURE_READONLY] => |c| map1(c, elementary::acos),
         "atan" [M::PURE_READONLY] => |c| map1(c, f64::atan),
-        "sinh" [M::PURE_READONLY] => |c| map1(c, f64::sinh),
-        "cosh" [M::PURE_READONLY] => |c| map1(c, f64::cosh),
-        "tanh" [M::PURE_READONLY] => |c| map1(c, f64::tanh),
-        "asinh" [M::PURE_READONLY] => |c| map1(c, f64::asinh),
-        "acosh" [M::PURE_READONLY] => |c| map1(c, f64::acosh),
-        "atanh" [M::PURE_READONLY] => |c| map1(c, f64::atanh),
+        "sinh" [M::PURE_READONLY] => |c| map1(c, elementary::sinh),
+        "cosh" [M::PURE_READONLY] => |c| map1(c, elementary::cosh),
+        "tanh" [M::PURE_READONLY] => |c| map1(c, elementary::tanh),
+        "asinh" [M::PURE_READONLY] => |c| map1(c, elementary::asinh),
+        "acosh" [M::PURE_READONLY] => |c| map1(c, elementary::acosh),
+        "atanh" [M::PURE_READONLY] => |c| map1(c, elementary::atanh),
         "floor" [M::PURE_READONLY] => |c| map_whole(c, f64::floor),
         "ceil" [M::PURE_READONLY] => |c| map_whole(c, f64::ceil),
         "trunc" [M::PURE_READONLY] => |c| map_whole(c, f64::trunc),
@@ -1506,30 +1513,19 @@ fn register_core(map: &mut HashMap<&'static str, BuiltinEntry>, next_id: &mut u1
         | "dunnettprob" | "invdunnettprob" | "lnigammaden"
             [M::PURE_READONLY] => dist::call,
         "logit" [M::PURE_READONLY] => |c| map1(c, |p| (p / (1.0 - p)).ln()),
-        "invlogit" [M::PURE_READONLY] => |c| map1(c, |x| 1.0 / (1.0 + (-x).exp())),
+        "invlogit" [M::PURE_READONLY] => |c| map1(c, elementary::inv_logit),
         // ----- distributions -----
-        "normal" [M::PURE_READONLY] => |c| map_norm_cdf(c, |p| p),
-        "lnnormal" [M::PURE_READONLY] => |c| {
-            c.arity(1, 1)?;
-            let m = c.real(0)?;
-            let out = norm_cdf_cells(&m, f64::ln)?;
-            // `normal(z)` itself is zero from about -38 on, and one from about 8.3 on.
-            let far = |z: &MataReal| z.value().is_some_and(|z| !(-37.0..=1.0).contains(&z));
-            if !m.as_slice().iter().any(far) {
-                return Ok(rv(out));
-            }
-            let cell = |z: &MataReal, p: &MataReal| if far(z) { unary_real(*z, ln_normal_far) } else { *p };
-            Ok(rv(crate::vm::colon_map(&m, &out, cell)?))
-        },
-        "invnormal" [M::PURE_READONLY] => |c| map1(c, invnormal),
+        "normal" [M::PURE_READONLY] => |c| map_slices(c, elementary::normals, normal),
+        "lnnormal" [M::PURE_READONLY] => |c| map_slices(c, elementary::ln_normals, elementary::ln_normal),
+        "invnormal" [M::PURE_READONLY] => |c| map_slices(c, elementary::inv_normals, elementary::inv_normal),
         "normalden" [M::PURE_READONLY] => |c| {
             c.arity(1, 3)?;
             match c.n() {
-                1 => map1(c, norm_pdf),
+                1 => map1(c, normal_den),
                 2 => {
                     let density = |x: f64, s: f64| {
                         if s > 0.0 {
-                            norm_pdf(x / s) / s
+                            normal_den(x / s) / s
                         } else {
                             f64::NAN
                         }
@@ -1545,7 +1541,7 @@ fn register_core(map: &mut HashMap<&'static str, BuiltinEntry>, next_id: &mut u1
                 }
                 _ => map3(c, |x, m, s| {
                     if s > 0.0 {
-                        norm_pdf((x - m) / s) / s
+                        normal_den((x - m) / s) / s
                     } else {
                         f64::NAN
                     }
@@ -1554,19 +1550,18 @@ fn register_core(map: &mut HashMap<&'static str, BuiltinEntry>, next_id: &mut u1
         },
         "lnnormalden" [M::PURE_READONLY] => |c| {
             c.arity(1, 3)?;
-            let ln_pdf = |z: f64| -0.5 * z * z - 0.5 * (2.0 * std::f64::consts::PI).ln();
             match c.n() {
-                1 => map1(c, ln_pdf),
-                2 => map2(c, 0, 1, move |x, s| {
+                1 => map1(c, elementary::ln_normal_den),
+                2 => map2(c, 0, 1, |x, s| {
                     if s > 0.0 {
-                        ln_pdf(x / s) - s.ln()
+                        elementary::ln_normal_den(x / s) - s.ln()
                     } else {
                         f64::NAN
                     }
                 }),
-                _ => map3(c, move |x, m, s| {
+                _ => map3(c, |x, m, s| {
                     if s > 0.0 {
-                        ln_pdf((x - m) / s) - s.ln()
+                        elementary::ln_normal_den((x - m) / s) - s.ln()
                     } else {
                         f64::NAN
                     }
@@ -4975,184 +4970,6 @@ fn ln_beta(a: f64, b: f64) -> f64 {
     ln_gamma(a) + ln_gamma(b) - ln_gamma(a + b)
 }
 
-fn norm_cdf(z: f64) -> f64 {
-    if z.is_nan() {
-        return f64::NAN;
-    }
-    cdf_of_tail(z, two_sided_normal_tail(z.abs()))
-}
-
-fn cdf_of_tail(z: f64, tail: f64) -> f64 {
-    if z <= 0.0 {
-        0.5 * tail
-    } else {
-        1.0 - 0.5 * tail
-    }
-}
-
-fn map_norm_cdf(c: &mut Call<'_>, f: impl Fn(f64) -> f64) -> MataResult<MataValue> {
-    c.arity(1, 1)?;
-    Ok(rv(norm_cdf_cells(&*c.real(0)?, f)?))
-}
-
-/// `f(normal(z))` of every cell. Nearly all the time goes into the two series below, which run for
-/// several values at a time; each value gets the bits of [`norm_cdf`].
-fn norm_cdf_cells(m: &RealMatrix, f: impl Fn(f64) -> f64) -> MataResult<RealMatrix> {
-    use crate::simd_kernels::{NORMAL_SERIES_LANES as LANES, erf_series, mills_fraction};
-    /// Cells that wait for one of the two series, with its arguments.
-    struct Batch {
-        series: fn(&[f64], &mut [f64]),
-        tail: fn(f64, f64) -> f64,
-        args: [f64; LANES],
-        cells: [usize; LANES],
-        len: usize,
-    }
-    impl Batch {
-        fn new(series: fn(&[f64], &mut [f64]), tail: fn(f64, f64) -> f64) -> Self {
-            Self {
-                series,
-                tail,
-                args: [0.0; LANES],
-                cells: [0; LANES],
-                len: 0,
-            }
-        }
-        fn run(&mut self, set: &mut impl FnMut(usize, f64)) {
-            // Unused lanes repeat the first argument, so that none takes longer than the others.
-            let first = self.args[0];
-            self.args[self.len..].fill(first);
-            let mut results = [0.0; LANES];
-            (self.series)(&self.args, &mut results);
-            let used = self.cells.iter().zip(&self.args).zip(&results);
-            for ((&cell, &arg), &result) in used.take(self.len) {
-                set(cell, (self.tail)(arg, result));
-            }
-            self.len = 0;
-        }
-    }
-    if m.len() < LANES / 2 {
-        return m.try_map(|z| unary_real(*z, |z| f(norm_cdf(z))));
-    }
-    let mut out = crate::value::alloc_filled(m.rows(), m.cols(), MataReal::MISSING)?;
-    let mut set = |cell: usize, tail: f64| {
-        let z = m.as_slice()[cell].to_stata_double();
-        out[cell] = MataReal::new(f(cdf_of_tail(z, tail)));
-    };
-    let mut near = Batch::new(erf_series, tail_of_erf_series);
-    let mut far = Batch::new(mills_fraction, tail_of_fraction);
-    for (cell, z) in m.as_slice().iter().enumerate() {
-        let Some(a) = z.value().map(f64::abs) else {
-            continue;
-        };
-        if a > FAR {
-            set(cell, 0.0);
-            continue;
-        }
-        let (batch, arg) = if a < NEAR {
-            (&mut near, a / std::f64::consts::SQRT_2)
-        } else {
-            (&mut far, a)
-        };
-        batch.args[batch.len] = arg;
-        batch.cells[batch.len] = cell;
-        batch.len += 1;
-        if batch.len == LANES {
-            batch.run(&mut set);
-        }
-    }
-    for batch in [&mut near, &mut far] {
-        if batch.len >= LANES / 4 {
-            batch.run(&mut set);
-        }
-        // A batch takes about as long as four single cells.
-        for &cell in &batch.cells[..batch.len] {
-            let z = m.as_slice()[cell].to_stata_double();
-            set(cell, two_sided_normal_tail(z.abs()));
-        }
-    }
-    Matrix::from_vec(m.rows(), m.cols(), out)
-}
-
-/// Below this argument `two_sided_normal_tail` uses erf's series, above `FAR` it is zero.
-const NEAR: f64 = 1.5;
-const FAR: f64 = 40.0;
-
-/// `2 * normal(-a)` for `a >= 0` to full double precision (statrs' `erfc` is off by ~1e-12).
-/// Below 1.5 it is `1 - erf(a / sqrt(2))` from erf's all-positive series; above, the Mills
-/// ratio continued fraction (modified Lentz) with `exp(-a^2 / 2)` split so the exponent is
-/// exact.
-fn two_sided_normal_tail(a: f64) -> f64 {
-    if a > FAR {
-        return 0.0;
-    }
-    if a < NEAR {
-        let x = a / std::f64::consts::SQRT_2;
-        let x2 = x * x;
-        let (mut term, mut sum) = (x, x);
-        for n in 1..200 {
-            term *= 2.0 * x2 / f64::from(2 * n + 1);
-            sum += term;
-            if term <= sum * 1e-17 {
-                break;
-            }
-        }
-        return tail_of_erf_series(x, sum);
-    }
-    const TINY: f64 = 1e-300;
-    let (mut f, mut c, mut d) = (a, a, 0.0_f64);
-    for n in 1..1000 {
-        let n = f64::from(n);
-        d = a + n * d;
-        if d.abs() < TINY {
-            d = TINY;
-        }
-        c = a + n / c;
-        if c.abs() < TINY {
-            c = TINY;
-        }
-        d = 1.0 / d;
-        let delta = c * d;
-        f *= delta;
-        if (delta - 1.0).abs() < 1e-16 {
-            break;
-        }
-    }
-    tail_of_fraction(a, f)
-}
-
-fn tail_of_erf_series(x: f64, sum: f64) -> f64 {
-    1.0 - std::f64::consts::FRAC_2_SQRT_PI * (-(x * x)).exp() * sum
-}
-
-fn tail_of_fraction(a: f64, f: f64) -> f64 {
-    let hs = (a * 16.0).trunc() / 16.0;
-    let density = (-0.5 * hs * hs).exp() * (-0.5 * (a - hs) * (a + hs)).exp()
-        / (2.0 * std::f64::consts::PI).sqrt();
-    2.0 * density / f
-}
-
-/// `ln(normal(z))` above 1, or far below zero, from the asymptotic series.
-fn ln_normal_far(z: f64) -> f64 {
-    if z > 1.0 {
-        return (-norm_cdf(-z)).ln_1p();
-    }
-    let y = 1.0 / (z * z);
-    let series = -y * (1.0 - y * (3.0 - y * (15.0 - y * 105.0)));
-    -0.5 * z * z - 0.5 * (2.0 * std::f64::consts::PI).ln() - (-z).ln() + series.ln_1p()
-}
-
-fn norm_pdf(z: f64) -> f64 {
-    // The square root of `2 * pi`, which is a bit more than the root of the rounded product.
-    (-0.5 * z * z).exp() / 2.506_628_274_631_000_5
-}
-
-fn invnormal(p: f64) -> f64 {
-    if !(p > 0.0 && p < 1.0) {
-        return f64::NAN;
-    }
-    -std::f64::consts::SQRT_2 * erfc_inv(2.0 * p)
-}
-
 fn invttail(df: f64, p: f64) -> f64 {
     if !(df > 0.0 && p > 0.0 && p < 1.0) {
         return f64::NAN;
@@ -7637,7 +7454,8 @@ fn format_number(host: &dyn MataHost, x: MataReal, spec: &Spec) -> String {
     if let Some(tag) = x.missing_tag() {
         return tag.as_str().to_string();
     }
-    let v = x.to_stata_double();
+    // Without the sign of a zero.
+    let v = x.to_stata_double() + 0.0;
     let comma = if spec.comma { "c" } else { "" };
     let text = match (spec.conv, spec.precision) {
         ('f', Some(p)) if !spec.comma => format!("{v:.p$}"),
@@ -8532,7 +8350,8 @@ mod tests {
         let mut host = TestHost::default();
         let mut functions = 0;
         for entry in all_builtins() {
-            for arguments in [Arguments::One, Arguments::Two, Arguments::Joined] {
+            use Arguments as A;
+            for arguments in [A::One, A::Two, A::Joined, A::None] {
                 let Some(function) = entry.of_reals[arguments as usize] else {
                     continue;
                 };
@@ -8543,6 +8362,7 @@ mod tests {
                         let (args, y) = match arguments {
                             Arguments::One => (vec![scalar(x)], None),
                             Arguments::Two => (vec![scalar(x), scalar(y)], Some(y)),
+                            Arguments::None => (Vec::new(), None),
                             Arguments::Joined => {
                                 let both = RealMatrix::from_vec(1, 2, vec![x, y]).unwrap();
                                 (vec![Arg::Temp(rv(both))], Some(y))
@@ -8614,40 +8434,6 @@ mod tests {
         }
         let wide = RealMatrix::from_vec(1, 2, vec![MataReal::ONE; 2]).unwrap();
         assert_eq!(super::make_symmetric(&wide).unwrap_err().stata_rc(), 3205);
-    }
-
-    #[test]
-    fn normal_of_many_cells_has_the_bits_of_one_cell() {
-        use super::{norm_cdf, norm_cdf_cells};
-        use crate::value::{MataReal, Matrix};
-        use crate::vm::unary_real;
-        let mut cells: Vec<f64> = vec![0.0, -0.0, 1.5, -1.5, 40.0, -40.0, 8e307, -8e307, 5e-324];
-        for edge in [1.5f64, 40.0] {
-            cells.extend([edge.next_down(), edge.next_up(), -edge.next_down()]);
-        }
-        cells.extend((-300..300).map(|e| f64::from(e).exp2()));
-        // A linear congruential walk over -41..41, most of it below 4.
-        let mut state = 12_345u64;
-        for i in 0..30_000 {
-            state = state
-                .wrapping_mul(6_364_136_223_846_793_005)
-                .wrapping_add(1);
-            let u = (state >> 11) as f64 / (1u64 << 52) as f64 - 1.0;
-            cells.push(u * if i % 8 == 0 { 41.0 } else { 4.0 });
-        }
-        let mut cells: Vec<MataReal> = cells.into_iter().map(MataReal::new).collect();
-        cells.extend([MataReal::MISSING; 20]);
-        // Short vectors, and blocks that hold missing values and both series.
-        let sizes = [1, 7, 8, 15, 16, 17, 255, 256, 257, cells.len()];
-        for (offset, len) in sizes.iter().flat_map(|&n| [(0, n), (cells.len() - n, n)]) {
-            let part = cells[offset..offset + len].to_vec();
-            let got = norm_cdf_cells(&Matrix::col_vector(part.clone()), |p| p).unwrap();
-            assert_eq!(got.shape(), (len, 1));
-            for (z, p) in part.iter().zip(got.as_slice()) {
-                let expected = unary_real(*z, norm_cdf).to_stata_double();
-                assert_eq!(p.to_stata_double().to_bits(), expected.to_bits(), "{z:?}");
-            }
-        }
     }
 
     #[test]

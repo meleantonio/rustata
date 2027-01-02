@@ -29,6 +29,7 @@ use crate::estimation::bootstrap::{
     joint_level, leaves_out_the_same, left_out, name_expressions, parse_exp_list, posted_command,
     posted_stripes, quoted_list, resolve_stats, row_key, row_matrix, shows_ratios,
     split_bootstrap_command, split_top_tokens, split_weight, stat_var_label, take_condition,
+    version_of_command,
 };
 use crate::estimation::ml_common::{aggregate_jackknife, apply_jackknife_weight_adjustment};
 use crate::estimation::result::{DisplayOptions, is_level_option, parse_level_option};
@@ -614,6 +615,7 @@ pub fn exec_jackknife(
         command,
         run_options,
         posted,
+        version: version_of_command(&posted_at),
         cmdline,
         unit: session.allocate_tempvar(),
         weight,
@@ -668,6 +670,7 @@ struct Call {
     run_options: String,
     /// `e(command)` and `e(cmdline)`.
     posted: String,
+    version: Option<String>,
     cmdline: String,
     /// The variable with the number of the unit of each row, 0 for the rows of none.
     unit: String,
@@ -1208,7 +1211,7 @@ impl Call {
                 self.change_weights(session, higher)?;
             }
             match result {
-                Err(err) if err.is_interrupted() => return Err(err),
+                Err(err) if err.ends_repetitions() => return Err(err),
                 Err(_) => return Ok(None),
                 Ok(()) => {}
             }
@@ -1383,6 +1386,7 @@ impl Call {
             model_est,
             cmdname: self.name.clone(),
             command: self.posted.clone(),
+            version: self.version.clone(),
             vcetype: if mse { "Jknife *" } else { "Jackknife" },
             title: self.options.title.clone(),
             default_title: "Jackknife results",

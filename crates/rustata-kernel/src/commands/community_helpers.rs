@@ -1929,6 +1929,7 @@ fn exec_cem(session: &mut StataSession, rest: &str) -> Result<(), SessionError> 
                 let n_c = by_g[0].len();
                 let n_t = by_g[1].len();
                 let mut dist = Vec::with_capacity(n_t * n_c);
+                session.check_rng()?;
                 for _ in 0..(n_t * n_c) {
                     dist.push(session.rng_uniform());
                 }
@@ -2012,6 +2013,7 @@ fn exec_cem(session: &mut StataSession, rest: &str) -> Result<(), SessionError> 
                 let n_c = out_c.len();
                 let n_t = out_t.len();
                 let mut dist = Vec::with_capacity(n_t * n_c);
+                session.check_rng()?;
                 for _ in 0..(n_t * n_c) {
                     dist.push(session.rng_uniform());
                 }

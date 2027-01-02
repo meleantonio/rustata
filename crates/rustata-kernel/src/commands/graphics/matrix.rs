@@ -201,7 +201,8 @@ impl Layout {
                 _ => rule.and_then(|rule| serde_json::from_value(rule["ticks"].clone()).ok()),
             };
             let values = ticks.iter().flatten().map(|tick| tick.value);
-            values.fold(None, |ends, v| {
+            let scale = Scale::of(spec, axis);
+            values.filter(|&v| scale.has(v)).fold(None, |ends, v| {
                 let (lo, hi) = ends.unwrap_or((v, v));
                 Some((v.min(lo), v.max(hi)))
             })
@@ -363,11 +364,14 @@ pub(super) fn exec_graph_matrix(
             gopts.ignored.push(opt.name.clone());
         } else if let Some(arg) = opt.arg.as_deref().filter(|_| is_in("tti.tle tli.nes", l)) {
             // Stata draws them; here they are only read.
-            let var = session.dataset().variable(&vars[0]);
-            let format = var.map_or("", |var| var.display_format.as_str());
-            match is_in("tli.nes", l) {
-                true => drop(time_lines(arg, format)?),
-                false => drop(axis_of(Some(arg))?),
+            let is_line = is_in("tli.nes", l);
+            let Some(name) = vars.get(usize::from(axis_of(Some(arg))?) - 1) else {
+                let code = if is_line { 198 } else { 133 };
+                return Err(SessionError::runtime(code, "option axis() invalid"));
+            };
+            let var = session.dataset().variable(name);
+            if is_line {
+                time_lines(arg, var.map_or("", |var| var.display_format.as_str()))?;
             }
             gopts.ignored.push(opt.name.clone());
         } else if is_in("xti.tle yti.tle tti.tle xli.nes yli.nes tli.nes", l) {

@@ -131,6 +131,22 @@ impl SourceCursor {
         }))
     }
 
+    /// Read the rows behind `input` up to their `end`. r(612) when the file ends first.
+    pub(crate) fn skip_input_rows(&mut self) -> Result<(), SessionError> {
+        while let Some(row) = self.next_row()? {
+            if ends_rows(&row) {
+                return Ok(());
+            }
+        }
+        let message = "unexpected end of file: the rows of `input` need an `end`";
+        Err(SessionError::runtime(612, message))
+    }
+
+    /// Read the lines of a Python block up to its `end`; `false` when the file ends first.
+    pub(crate) fn skip_python_block(&mut self) -> bool {
+        std::iter::from_fn(|| self.next_physical_line()).any(|(_, line)| line.trim_end() == "end")
+    }
+
     fn next_physical_line(&mut self) -> Option<(usize, String)> {
         if let Some(pushed) = self.pushback_line.take() {
             return Some(pushed);
@@ -873,31 +889,6 @@ impl SourceCursor {
     }
 }
 
-fn is_input_block_header(trimmed: &str) -> bool {
-    let mut rest = trimmed;
-    loop {
-        let w_end = rest
-            .find(|c: char| c.is_whitespace() || c == ':')
-            .unwrap_or(rest.len());
-        let word = &rest[..w_end];
-        if crate::runtime::classify_prefix_word(word).is_some() {
-            rest = rest[w_end..]
-                .trim_start()
-                .trim_start_matches(':')
-                .trim_start();
-            continue;
-        }
-        let lower = word.to_ascii_lowercase();
-        if !matches!(lower.as_str(), "inp" | "inpu" | "input") {
-            return false;
-        }
-        let after = &rest[w_end..];
-        return after.is_empty()
-            || after.starts_with(char::is_whitespace)
-            || after.starts_with(',');
-    }
-}
-
 /// Split raw do-file / ado-file source into physical lines. Stata ends a line at `\n`, `\r\n`
 /// or a lone `\r` (classic Mac OS line endings): black-box verified against Stata 19.5, where
 /// a CR-only do-file runs statement by statement instead of as one (comment) line.
@@ -969,38 +960,6 @@ fn expand_tabs(line: &str) -> String {
         }
     }
     out
-}
-
-/// Eagerly parse all logical items (used by dry-run `validate`), `input` with its rows up to `end`.
-pub fn parse_source_items(
-    source_name: &str,
-    raw_source: &str,
-) -> Result<Vec<SourceItem>, SessionError> {
-    parse_source_items_with_delimit(source_name, raw_source, false)
-}
-
-pub fn parse_source_items_with_delimit(
-    source_name: &str,
-    raw_source: &str,
-    delimit_semicolon: bool,
-) -> Result<Vec<SourceItem>, SessionError> {
-    let mut cursor = SourceCursor::with_delimit(source_name, raw_source, delimit_semicolon);
-    let mut items = Vec::new();
-    while let Some(mut item) = cursor.next_item()? {
-        if let SourceItem::Statement { text, .. } = &mut item
-            && is_input_block_header(text)
-        {
-            while let Some(row) = cursor.next_row()? {
-                if ends_rows(&row) {
-                    break;
-                }
-                text.push('\n');
-                text.push_str(&row);
-            }
-        }
-        items.push(item);
-    }
-    Ok(items)
 }
 
 fn parse_delimit_directive(trimmed: &str) -> Result<Option<DelimiterMode>, SessionError> {
@@ -1671,6 +1630,11 @@ pub(crate) fn is_valid_stata_name(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse_source_items(name: &str, source: &str) -> Result<Vec<SourceItem>, SessionError> {
+        let mut cursor = SourceCursor::new(name, source);
+        std::iter::from_fn(|| cursor.next_item().transpose()).collect()
+    }
 
     /// `capture` / `quietly` / `noisily` `mata[:]` openers collect the whole block (through its
     /// `end`) as one statement, like a bare `mata:` opener.

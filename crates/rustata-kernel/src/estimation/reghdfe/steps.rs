@@ -14,7 +14,7 @@ use crate::estimation::factor::{
 };
 use crate::estimation::fixreg_bridge::extract_factor_values_borrowed;
 use crate::estimation::sample::SampleIndexMap;
-use crate::session::{LaterNumber, LaterWork, SessionError, StataMissing, StataScalar};
+use crate::session::{LaterNumber, LaterPlan, LaterWork, SessionError, StataMissing, StataScalar};
 
 /// The fit, without weights and slopes, as far as the number depends on it.
 pub(super) struct Fit<'a> {
@@ -30,11 +30,16 @@ pub(super) struct Fit<'a> {
     pub(super) threads: usize,
 }
 
-/// [`Fit`] with what it needs of the data.
+/// The work with what it needs of the data.
 struct Steps {
     /// The variables of the model. They share their cells with the data of the session until one of
     /// the two changes.
     data: StataDataset,
+    fit: Arc<OwnFit>,
+}
+
+/// A [`Fit`] that has all it needs but the variables.
+struct OwnFit {
     depvar: String,
     rhs: ParsedTermList,
     /// The variables of each fixed effect
@@ -50,11 +55,31 @@ struct Steps {
 
 /// The number for later. `None` if a variable is not in the data under its name.
 pub(super) fn later(data: &StataDataset, fit: Fit<'_>) -> Option<Arc<LaterNumber>> {
+    let has_all_rows = fit.sample.n_kept() == data.n_obs();
+    let fit = OwnFit {
+        depvar: fit.depvar.to_string(),
+        rhs: fit.rhs.clone(),
+        absorb: (fit.absorb.iter())
+            .map(|term| term.factor_vars.clone())
+            .collect(),
+        has_constant: fit.has_constant,
+        used: (!has_all_rows).then(|| fit.sample.kept_mask()),
+        singletons: fit.singletons,
+        tol: fit.tol,
+        maxiter: fit.maxiter,
+        threads: fit.threads,
+    };
+    let work = Arc::new(fit).work(data)?;
+    Some(LaterNumber::new(work))
+}
+
+/// The variables that `fit` needs of `data`. `None` if one is not there.
+fn variables(data: &StataDataset, fit: &OwnFit) -> Option<StataDataset> {
     let mut columns = StataDataset::with_obs(data.n_obs());
-    let factors = fit.absorb.iter().flat_map(|term| &term.factor_vars);
+    let factors = fit.absorb.iter().flatten();
     let names = fit.rhs.referenced_variables();
     let names = names.iter().chain(factors).map(String::as_str);
-    for name in std::iter::once(fit.depvar).chain(names) {
+    for name in std::iter::once(fit.depvar.as_str()).chain(names) {
         let source = data.variable(name)?;
         if columns.variable(name).is_none() {
             let variable = StataVariable::with_arc(name, source.data_arc());
@@ -68,27 +93,13 @@ pub(super) fn later(data: &StataDataset, fit: Fit<'_>) -> Option<Arc<LaterNumber
             }
         }
     }
-    let has_all_rows = fit.sample.n_kept() == data.n_obs();
-    Some(LaterNumber::new(Box::new(Steps {
-        data: columns,
-        depvar: fit.depvar.to_string(),
-        rhs: fit.rhs.clone(),
-        absorb: (fit.absorb.iter())
-            .map(|term| term.factor_vars.clone())
-            .collect(),
-        has_constant: fit.has_constant,
-        used: (!has_all_rows).then(|| fit.sample.kept_mask()),
-        singletons: fit.singletons,
-        tol: fit.tol,
-        maxiter: fit.maxiter,
-        threads: fit.threads,
-    })))
+    Some(columns)
 }
 
 impl Steps {
     fn count(&self) -> Result<usize, SessionError> {
         let n_obs = self.data.n_obs();
-        let used = match &self.used {
+        let used = match &self.fit.used {
             None => (0..n_obs).collect(),
             Some(used) => (0..n_obs).filter(|&row| used[row]).collect(),
         };
@@ -96,12 +107,17 @@ impl Steps {
         let rows = sample.kept_rows();
         let all_rows = rows.len() == n_obs;
 
-        let depvar = self.data.variable(&self.depvar);
+        let depvar = self.data.variable(&self.fit.depvar);
         let depvar = depvar.expect("the variable of the fit").data();
-        let y = borrow_finite_column(depvar, rows, all_rows, &self.depvar)?;
-        let design =
-            expand_design_matrix_borrowed(&self.data, &sample, &self.rhs, "", self.has_constant)?;
-        let constant = (self.has_constant).then(|| design.spec.n_cols() - 1);
+        let y = borrow_finite_column(depvar, rows, all_rows, &self.fit.depvar)?;
+        let design = expand_design_matrix_borrowed(
+            &self.data,
+            &sample,
+            &self.fit.rhs,
+            "",
+            self.fit.has_constant,
+        )?;
+        let constant = (self.fit.has_constant).then(|| design.spec.n_cols() - 1);
         let regressors = design.spec.active_col_indices().into_iter();
         let regressors = regressors
             .filter(|&column| Some(column) != constant)
@@ -112,8 +128,8 @@ impl Steps {
         let columns: Vec<&[f64]> = std::iter::once(&*y).chain(regressors).collect();
 
         let mut factors = Vec::new();
-        let mut places = Vec::with_capacity(self.absorb.len());
-        for term in &self.absorb {
+        let mut places = Vec::with_capacity(self.fit.absorb.len());
+        for term in &self.fit.absorb {
             places.push((factors.len()..factors.len() + term.len()).collect::<Vec<_>>());
             for name in term {
                 factors.push(extract_factor_values_borrowed(&self.data, name, rows)?);
@@ -121,15 +137,15 @@ impl Steps {
         }
 
         let mut is_kept = vec![true; rows.len()];
-        for &single in &self.singletons {
+        for &single in &self.fit.singletons {
             is_kept[single] = false;
         }
         let kept: Vec<usize> = (0..rows.len()).filter(|&at| is_kept[at]).collect();
-        let has_all = self.singletons.is_empty();
+        let has_all = self.fit.singletons.is_empty();
         let threads = self.threads();
         let groups = code_reghdfe_ic_groups(&places, &factors, &kept, has_all, threads);
         let count = |columns: &[&[f64]]| {
-            map_cg_iteration_count(&groups, columns, self.tol, self.maxiter, threads)
+            map_cg_iteration_count(&groups, columns, self.fit.tol, self.fit.maxiter, threads)
         };
         if has_all {
             return Ok(count(&columns));
@@ -148,7 +164,7 @@ impl Steps {
         if rayon::current_thread_index().is_some() {
             return 1;
         }
-        self.threads
+        self.fit.threads
     }
 }
 
@@ -163,6 +179,28 @@ impl LaterWork for Steps {
 
     fn data(&self) -> &StataDataset {
         &self.data
+    }
+
+    fn plan(&self, data: &StataDataset) -> Option<Arc<dyn LaterPlan>> {
+        // A column that the fit had made for itself, such as `L.x`, is not among them any more.
+        let is_there = |own: &StataVariable| {
+            let theirs = data.variable(&own.name).and_then(StataVariable::held_data);
+            (own.held_data().zip(theirs)).is_some_and(|(own, theirs)| Arc::ptr_eq(own, theirs))
+        };
+        let all = self.data.variables().iter().all(is_there);
+        all.then(|| Arc::clone(&self.fit) as Arc<dyn LaterPlan>)
+    }
+}
+
+impl LaterPlan for OwnFit {
+    fn work(self: Arc<Self>, data: &StataDataset) -> Option<Box<dyn LaterWork>> {
+        let data = variables(data, &self)?;
+        Some(Box::new(Steps { data, fit: self }))
+    }
+
+    fn bytes(&self) -> usize {
+        let rows = self.used.as_ref().map_or(0, Vec::len);
+        1000 + rows + size_of_val(self.singletons.as_slice())
     }
 }
 

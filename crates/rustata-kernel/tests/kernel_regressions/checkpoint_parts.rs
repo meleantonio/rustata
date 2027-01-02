@@ -76,7 +76,7 @@ fn state_and_results(session: &StataSession) -> (serde_json::Value, Vec<String>)
     let state = session.export_checkpoint();
     let parts = state.parts().into_iter();
     let mut state = serde_json::to_value(state).unwrap();
-    for field in ["dataset", "other_frames", "top_preserved"] {
+    for field in ["dataset", "other_frames", "preserved"] {
         forget_names(&mut state[field]);
     }
     (state, parts.filter(|name| is_result(name)).collect())

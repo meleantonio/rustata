@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "case_id": "random_numbers_on_both_sides_without_observations",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 22,
+      "variables": [
+        {
+          "name": "v1",
+          "storage_type": {
+            "kind": "str",
+            "width": 86
+          },
+          "label": null,
+          "display_format": "%86s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "0 109 generate z = runiform() if runiform() > s .6730649039714279 2"
+            },
+            {
+              "kind": "str",
+              "value": "0 111 generate z = s * runiform() if runiform() > nosuch .6730649039714279 2"
+            },
+            {
+              "kind": "str",
+              "value": "0 111 generate z = regexm(s, \"a\") if regexm(nosuch, \"a\") .6730649039714279 2"
+            },
+            {
+              "kind": "str",
+              "value": "0 0 generate z = runiform() if x < runiform() .6730649039714279 3"
+            },
+            {
+              "kind": "str",
+              "value": "0 111 generate z = runiform() if runiform() < nosuch[1] .6730649039714279 2"
+            },
+            {
+              "kind": "str",
+              "value": "0 0 generate double z = sum(x) + runiform() if sum(x) > runiform() .6730649039714279 3"
+            },
+            {
+              "kind": "str",
+              "value": "0 marksample in 1: 198 variable 111"
+            },
+            {
+              "kind": "str",
+              "value": "0 marksample in 1/2: 198 variable 111"
+            },
+            {
+              "kind": "str",
+              "value": "0 marksample in f/l: 198 variable 111"
+            },
+            {
+              "kind": "str",
+              "value": "0 marksample in 9: 198 variable 111"
+            },
+            {
+              "kind": "str",
+              "value": "0 marksample : 0 variable 0"
+            },
+            {
+              "kind": "str",
+              "value": "5 109 generate z = runiform() if runiform() > s .6730649039714279 2"
+            },
+            {
+              "kind": "str",
+              "value": "5 111 generate z = s * runiform() if runiform() > nosuch .6730649039714279 2"
+            },
+            {
+              "kind": "str",
+              "value": "5 111 generate z = regexm(s, \"a\") if regexm(nosuch, \"a\") .6730649039714279 2"
+            },
+            {
+              "kind": "str",
+              "value": "5 0 generate z = runiform() if x < runiform() .0963424289761471 3"
+            },
+            {
+              "kind": "str",
+              "value": "5 111 generate z = runiform() if runiform() < nosuch[1] .6730649039714279 2"
+            },
+            {
+              "kind": "str",
+              "value": "5 0 generate double z = sum(x) + runiform() if sum(x) > runiform() .0519668810718908 3"
+            },
+            {
+              "kind": "str",
+              "value": "5 marksample in 1: 0 variable 0"
+            },
+            {
+              "kind": "str",
+              "value": "5 marksample in 1/2: 0 variable 0"
+            },
+            {
+              "kind": "str",
+              "value": "5 marksample in f/l: 0 variable 0"
+            },
+            {
+              "kind": "str",
+              "value": "5 marksample in 9: 198 variable 111"
+            },
+            {
+              "kind": "str",
+              "value": "5 marksample : 0 variable 0"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "(file out.txt not found)\n(encoding automatically selected: ISO-8859-1)\n(1 var, 22 obs)\n",
+    "output_files": {},
+    "completed": true
+  }
+}

@@ -260,7 +260,7 @@ pub(crate) fn c_setting(session: &StataSession, name: &str) -> Option<StataValue
         text.parse::<f64>()
             .map_or_else(|_| missing(), |v| StataValue::Numeric(StataNum::Finite(v)))
     };
-    let stored = session.data_glue_state().settings.get(name).cloned();
+    let stored = session.set_options().get(name).cloned();
     Some(match name {
         "maxvar" => numeric(stored.as_deref().unwrap_or("5000")),
         "maxiter" => numeric(stored.as_deref().unwrap_or("300")),

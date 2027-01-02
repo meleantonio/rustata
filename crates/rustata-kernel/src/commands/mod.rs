@@ -27,6 +27,7 @@ pub mod stats;
 pub mod tabdisp;
 pub mod vars_egen;
 pub(crate) mod weak_instrument_values;
+pub(crate) mod webuse;
 pub mod wrangle;
 pub mod xi;
 
@@ -51,6 +52,7 @@ pub(crate) fn varabbrev_enabled() -> bool {
 }
 
 use crate::dataset::{RowList, StataDataset};
+use crate::runtime::by_groups::MarkedGroup;
 use crate::runtime::expr::{
     BoundEvalCtx, BoundNumExpr, DenseRows, DrawnExpr, Expr, FLAT_BLOCK_LEN, PreparedCols, RowBlock,
     count_on, draws, eval_expr, parse_expr,
@@ -917,7 +919,7 @@ pub(crate) fn eval_row_selection_from_ast(
     if_ast: Option<&Expr>,
     in_range: Option<&InRange>,
 ) -> Result<RowSelection, SessionError> {
-    eval_row_selection_with_extra_range(session, if_ast, in_range, None)
+    eval_row_selection_in_group(session, if_ast, in_range, None)
 }
 
 /// Evaluate a pure `BoundNumExpr` into `m_slice` in `FLAT_BLOCK_LEN` (64-row) packed blocks.
@@ -1013,18 +1015,33 @@ pub(crate) fn matching_rows(
     Ok(Some(RowSelection::Mask(rows)))
 }
 
-/// Evaluate `if` / `in` qualifiers intersected with both `session.row_restriction()` and an
-/// optional contiguous `extra_range` (used by `mark` / `marksample` inside `byable(recall)`).
+/// Evaluate `if` / `in` qualifiers inside `session.row_restriction()` and the rows of a `group`,
+/// if there is one (`mark` / `marksample` inside `byable(recall)`).
 ///
 /// Intersects contiguous ranges in O(1) and evaluates `if` only inside the effective window
-/// (`O(|group|)` instead of `O(N)` when restricted to a small `by:` range).
-pub(crate) fn eval_row_selection_with_extra_range(
+/// (`O(|group|)` instead of `O(N)` when restricted to a small `by:` range). Black-box Stata 19.5:
+/// `sum()` and random numbers in `if` step with the rows of the group only, also if these do not
+/// stand side by side.
+pub(crate) fn eval_row_selection_in_group(
     session: &StataSession,
     if_ast: Option<&Expr>,
     in_range: Option<&InRange>,
-    extra_range: Option<std::ops::Range<usize>>,
+    group: Option<MarkedGroup>,
 ) -> Result<RowSelection, SessionError> {
     let n_obs = session.dataset().n_obs();
+    let (extra_range, mut group_mask) = match group {
+        Some(MarkedGroup::Range(range)) => (Some(range), None),
+        Some(MarkedGroup::Mask(mask)) => (None, Some(mask)),
+        None => (None, None),
+    };
+    // Black-box Stata 19.5: an unknown name or text is an error in `if` also without observations,
+    // and one that comes before those of `in`.
+    if n_obs == 0
+        && let Some(condition) = if_ast
+    {
+        data::probe_expr_side_effect_free(session, condition, None)?.as_num()?;
+        crate::runtime::expr_ext::reset_running_sums();
+    }
     let (
         std::ops::Range {
             start: mut lo,
@@ -1035,6 +1052,10 @@ pub(crate) fn eval_row_selection_with_extra_range(
     if lo >= hi {
         return Ok(RowSelection::Range(0, 0));
     }
+    if let (Some(group), Some(rest)) = (&mut group_mask, mask_restriction) {
+        (group.iter_mut().zip(rest)).for_each(|(group, rest)| *group &= rest);
+    }
+    let mask_restriction = group_mask.as_deref().or(mask_restriction);
 
     let Some(ast) = if_ast else {
         if let Some(rest) = mask_restriction {

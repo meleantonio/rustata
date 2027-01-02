@@ -435,8 +435,91 @@ pub fn exec_lowess(session: &mut StataSession, rest: &str) -> Result<(), Session
 // lpoly
 // =============================================================================================
 
-/// `lpoly yvar xvar [if] [in] [weight] [, kernel() bwidth(#) degree(#) n(#) at(var)
-/// generate([newvar_x] newvar_s) se(newvar) pwidth(#) nograph noscatter ci level(#) ...]`.
+/// The options of `lpoly` of which only the first counts, besides `level()`.
+const LPOLY_ONCE: [(&str, usize); 9] = [
+    ("at", 2),
+    ("bwidth", 2),
+    ("degree", 3),
+    ("generate", 3),
+    ("kernel", 1),
+    ("n", 1),
+    ("pwidth", 2),
+    ("se", 2),
+    ("var", 1),
+];
+
+/// `bwidth()` and `var()` of `lpoly`: one number, or a variable with a number for each point.
+enum PointValues {
+    One(f64),
+    Variable(String),
+    Each(Vec<Option<f64>>),
+}
+
+impl PointValues {
+    /// The argument of `opt`; an empty one is as if the option was not there.
+    fn parse(opt: &ParsedOption) -> Result<Option<Self>, SessionError> {
+        let arg = unquote_stata_string(opt.arg.as_deref().unwrap_or("").trim())?;
+        if arg.is_empty() {
+            return Ok(None);
+        }
+        let arg = arg.trim();
+        if arg.is_empty() {
+            let text = format!("option {}() invalid", opt.name);
+            return Err(SessionError::runtime(102, text));
+        }
+        let is_name = |c: char| c.is_alphabetic() || c == '_';
+        if arg.starts_with(is_name) {
+            return Ok(Some(Self::Variable(arg.to_string())));
+        }
+        let number = ParsedOption {
+            arg: Some(arg.to_string()),
+            ..opt.clone()
+        };
+        parse_positive(&number).map(|v| Some(Self::One(v)))
+    }
+
+    /// Look up the variable. Black-box Stata 19.5: it needs `at()`, several are r(499), texts and
+    /// numbers without `at()` are r(198).
+    fn find(self, session: &StataSession, name: &str, has_at: bool) -> Result<Self, SessionError> {
+        let Self::Variable(names) = self else {
+            return Ok(self);
+        };
+        if names.contains(['.', '(']) {
+            let text = format!("option {name}() invalid");
+            return Err(SessionError::runtime(101, text));
+        }
+        if let Some(at) = names.find(['*', '?', '~', '-']) {
+            let text = format!("variable {} not found", &names[..=at]);
+            return Err(SessionError::runtime(111, text));
+        }
+        let vars = resolve_varlist(session.dataset(), &names, false)?;
+        match (vars.as_slice(), numeric_column(session, &vars[0])) {
+            ([_], Ok(values)) if has_at => Ok(Self::Each(values)),
+            ([_], _) => {
+                let text = format!("{name}() requires a number, or a numeric variable and at()");
+                Err(SessionError::runtime(198, text))
+            }
+            _ => Err(SessionError::runtime(499, format!("{name}() invalid"))),
+        }
+    }
+
+    /// The value at row `row`.
+    fn at(&self, row: usize) -> Option<f64> {
+        match self {
+            Self::One(v) => Some(*v),
+            Self::Variable(_) => None,
+            Self::Each(values) => values[row],
+        }
+    }
+}
+
+fn two_kernels() -> SessionError {
+    SessionError::runtime(198, "only one kernel may be specified")
+}
+
+/// `lpoly yvar xvar [if] [in] [weight] [, kernel() bwidth(#|var) degree(#) n(#) at(var)
+/// generate([newvar_x] newvar_s) se(newvar) pwidth(#) var(#|var) nograph noscatter ci level(#)
+/// ...]`.
 #[allow(clippy::too_many_lines)]
 pub fn exec_lpoly(session: &mut StataSession, rest: &str) -> Result<(), SessionError> {
     let command = format!("lpoly {}", rest.trim());
@@ -468,7 +551,7 @@ pub fn exec_lpoly(session: &mut StataSession, rest: &str) -> Result<(), SessionE
     let mask = eval_row_mask(session, if_expr.as_deref(), in_range.as_ref())?;
     let (y, x) = (vars[0].clone(), vars[1].clone());
     let mut kernel = Kernel::Epanechnikov;
-    let mut bwidth: Option<f64> = None;
+    let (mut bwidth, mut variance): (Option<PointValues>, Option<PointValues>) = (None, None);
     let mut degree = 0usize;
     let mut n_grid: Option<usize> = None;
     let mut at: Option<String> = None;
@@ -480,15 +563,36 @@ pub fn exec_lpoly(session: &mut StataSession, rest: &str) -> Result<(), SessionE
     let mut ci = false;
     let mut level = crate::estimation::result::DEFAULT_CONFIDENCE_LEVEL;
     let (mut gopts, mut markers) = (GraphOptions::default(), MarkerOptions::default());
+    let (mut seen, mut repeated): (Vec<&str>, Option<String>) = (Vec::new(), None);
+    let mut word_kernel: Option<Kernel> = None;
     for opt in graph_options(opts_raw)? {
         let n = opt.name.as_str();
+        let mut once = LPOLY_ONCE.iter().filter(|of| opt_is(n, of.0, of.1));
+        let is_level = crate::estimation::result::is_level_option(n);
+        let once = once.next().map(|of| of.0).or(is_level.then_some("level"));
+        if let Some(name) = once.filter(|_| opt.arg.is_some()) {
+            if seen.contains(&name) {
+                repeated = Some(opt.name.clone());
+                continue;
+            }
+            seen.push(name);
+        }
         if markers.take(session, &opt, true)? || matches!(n, "g" | "ge") {
         } else if opt_is(n, "kernel", 1) {
             kernel = parse_kernel(&opt)?;
         } else if let Some(word) = Kernel::parse(n).filter(|_| opt.arg.is_none()) {
-            kernel = word;
-        } else if opt_is(n, "bwidth", 2) {
-            bwidth = Some(parse_positive(&opt)?);
+            match word_kernel.replace(word) {
+                // Black-box Stata 19.5: the same word again is like any other repeated option.
+                Some(before) if before == word => repeated = Some(opt.name.clone()),
+                Some(_) => return Err(two_kernels()),
+                None => {}
+            }
+        } else if opt_is(n, "bwidth", 2) && opt.arg.is_some() {
+            bwidth = PointValues::parse(&opt)?;
+        } else if opt_is(n, "var", 1) && opt.arg.is_some() {
+            variance = PointValues::parse(&opt)?;
+        } else if opt_is(n, "adoonly", 3) {
+            // Black-box Stata 19.5: the same numbers.
         } else if opt_is(n, "degree", 3) {
             degree = parse_degree(&opt)?;
         } else if n == "n" {
@@ -525,6 +629,16 @@ pub fn exec_lpoly(session: &mut StataSession, rest: &str) -> Result<(), SessionE
             take_graph_option(&mut gopts, &opt)?;
         }
     }
+    // Black-box Stata 19.5: a second one goes to the graph, which does not know it.
+    if let Some(name) = repeated.filter(|_| !nograph) {
+        return Err(SessionError::option_not_allowed(&name));
+    }
+    if let Some(word) = word_kernel {
+        if seen.contains(&"kernel") {
+            return Err(two_kernels());
+        }
+        kernel = word;
+    }
     match (at.is_some(), generate.len()) {
         (_, 0) | (true, 1) | (false, 2) => {}
         _ => {
@@ -547,6 +661,11 @@ pub fn exec_lpoly(session: &mut StataSession, rest: &str) -> Result<(), SessionE
     if sample.len() < 2 {
         return Err(SessionError::runtime(2001, "insufficient observations"));
     }
+    let find = |values: Option<PointValues>, name| {
+        let values = values.map(|values| values.find(session, name, at.is_some()));
+        values.transpose()
+    };
+    let (widths, variances) = (find(bwidth, "bwidth")?, find(variance, "var")?);
     let mut kept = vec![false; session.dataset().n_obs()];
     sample.iter().for_each(|&(row, ..)| kept[row] = true);
     session.count_lpoly_sorts(&kept, &x);
@@ -558,11 +677,9 @@ pub fn exec_lpoly(session: &mut StataSession, rest: &str) -> Result<(), SessionE
     let pts: Vec<(f64, f64, f64)> = sample.iter().map(|&(_, x, y, w)| (x, y, w)).collect();
     let rule_of_thumb =
         LazyCell::new(|| smooth::lpoly_rot_bandwidth_weighted(&pts, degree, kernel));
-    let h_opt: Option<f64> = bwidth.or_else(|| *rule_of_thumb);
-    let h = h_opt.unwrap_or(f64::NAN);
     let n_obs = session.dataset().n_obs();
     // Evaluation points: `(row to store at, x0)`.
-    let grid: Vec<(usize, f64)> = match &at {
+    let mut grid: Vec<(usize, f64)> = match &at {
         Some(var) => {
             let col = numeric_column(session, var)?;
             (0..n_obs).filter_map(|r| col[r].map(|v| (r, v))).collect()
@@ -578,16 +695,56 @@ pub fn exec_lpoly(session: &mut StataSession, rest: &str) -> Result<(), SessionE
             linspace(lo, hi, n).into_iter().enumerate().collect()
         }
     };
+    // Black-box Stata 19.5: a point without a bandwidth or a variance has no estimate either.
+    for (name, values) in [("bwidth", &widths), ("var", &variances)] {
+        let Some(values) = values else { continue };
+        let is_wrong = |&(row, _): &(usize, f64)| values.at(row).is_some_and(|v| v <= 0.0);
+        if grid.iter().any(is_wrong) {
+            let text = format!("{name}() must be positive at every point");
+            return Err(SessionError::runtime(499, text));
+        }
+        grid.retain(|&(row, _)| values.at(row).is_some());
+    }
+    if grid.is_empty() {
+        return Err(SessionError::runtime(3301, "no point to smooth at"));
+    }
+    // One bandwidth for all points, if they have the same, and the one in `r(bwidth)`.
+    let (h_opt, h_shown): (Option<f64>, Option<f64>) = match &widths {
+        Some(widths) => {
+            let of_points = || grid.iter().filter_map(|&(row, _)| widths.at(row));
+            let first = of_points().next();
+            // Black-box Stata 19.5: it is there if `reldif()` of the mean and the first is below
+            // 1e-12, also where differences cancel out.
+            let mean = of_points().sum::<f64>() / grid.len() as f64;
+            let is_mean = |h: &f64| (mean - h).abs() / (h.abs() + 1.0) < 1e-12;
+            let same = first.filter(|&h| of_points().all(|other| other == h));
+            (same, first.filter(is_mean))
+        }
+        None => (*rule_of_thumb, *rule_of_thumb),
+    };
     let want_se = se_name.is_some() || ci;
-    let pw_opt: Option<f64> = if want_se {
+    let has_pilot = want_se || variances.is_some() || pwidth.is_some();
+    let pw_opt: Option<f64> = if has_pilot {
         pwidth.or_else(|| rule_of_thumb.map(smooth::default_pilot_width))
     } else {
         None
     };
     let pilot = want_se.then(|| pw_opt.unwrap_or(f64::NAN));
-    let xs: Vec<f64> = grid.iter().map(|&(_, x0)| x0).collect();
     let threads = session.processors();
-    let fits = smooth::lpoly_at_all(&pts, &xs, (h, pilot), degree, kernel, threads);
+    let fits = if variances.is_none() && (widths.is_none() || h_opt.is_some()) {
+        let xs: Vec<f64> = grid.iter().map(|&(_, x0)| x0).collect();
+        let h = h_opt.unwrap_or(f64::NAN);
+        smooth::lpoly_at_all(&pts, &xs, (h, pilot), degree, kernel, threads)
+    } else {
+        let value = |values: &Option<PointValues>, row| values.as_ref()?.at(row);
+        let point = |&(row, x): &(usize, f64)| smooth::LocalPoint {
+            x,
+            h: value(&widths, row).or(h_opt).unwrap_or(f64::NAN),
+            variance: value(&variances, row),
+        };
+        let points: Vec<_> = grid.iter().map(point).collect();
+        smooth::lpoly_at_points(&pts, &points, pilot, degree, kernel, threads)
+    };
     let (estimates, ses): (Vec<Option<f64>>, Vec<Option<f64>>) = fits.into_iter().unzip();
     let ngrid = estimates.iter().filter(|e| e.is_some()).count();
     if !nograph {
@@ -615,7 +772,7 @@ pub fn exec_lpoly(session: &mut StataSession, rest: &str) -> Result<(), SessionE
             session,
             &generate[0],
             &store(&xs),
-            Some(var_label(session, &x)),
+            Some("lpoly smoothing grid".to_string()),
         )?;
     }
     if let Some(name) = generate.last() {
@@ -627,12 +784,7 @@ pub fn exec_lpoly(session: &mut StataSession, rest: &str) -> Result<(), SessionE
         )?;
     }
     if let Some(name) = &se_name {
-        add_double(
-            session,
-            name,
-            &store(&ses),
-            Some("standard error".to_string()),
-        )?;
+        add_double(session, name, &store(&ses), Some("lpoly SEs".to_string()))?;
     }
 
     let r = session.r_returns_mut();
@@ -640,21 +792,18 @@ pub fn exec_lpoly(session: &mut StataSession, rest: &str) -> Result<(), SessionE
     r.set_scalar("degree", StataScalar::from_f64(degree as f64));
     r.set_scalar("ngrid", StataScalar::from_f64(ngrid as f64));
     r.set_scalar("N", StataScalar::from_f64(n_eff));
-    r.set_scalar(
-        "bwidth",
-        h_opt.map_or(
+    let or_missing = |v: Option<f64>| {
+        v.map_or(
             StataScalar::Missing(StataMissing::Dot),
             StataScalar::from_f64,
-        ),
-    );
-    if want_se {
-        r.set_scalar(
-            "pwidth",
-            pw_opt.map_or(
-                StataScalar::Missing(StataMissing::Dot),
-                StataScalar::from_f64,
-            ),
-        );
+        )
+    };
+    // Black-box Stata 19.5: without a rule of thumb it is there, and missing.
+    if widths.is_none() || h_shown.is_some() {
+        r.set_scalar("bwidth", or_missing(h_shown));
+    }
+    if has_pilot {
+        r.set_scalar("pwidth", or_missing(pw_opt));
     }
     r.set_macro("kernel", kernel.name());
     if nograph {
@@ -710,7 +859,7 @@ pub fn exec_lpoly(session: &mut StataSession, rest: &str) -> Result<(), SessionE
         "y": y, "x": x, "N": n_eff, "degree": degree, "kernel": kernel.name(),
         "ngrid": ngrid,
     });
-    if let Some(bv) = h_opt {
+    if let Some(bv) = h_shown {
         meta["bwidth"] = json!(bv);
     }
     if want_se {

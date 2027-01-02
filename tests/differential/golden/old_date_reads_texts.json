@@ -1,0 +1,1400 @@
+{
+  "schema_version": 1,
+  "case_id": "old_date_reads_texts",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 35,
+      "variables": [
+        {
+          "name": "s",
+          "storage_type": {
+            "kind": "str",
+            "width": 20
+          },
+          "label": null,
+          "display_format": "%20s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "3/2/1999"
+            },
+            {
+              "kind": "str",
+              "value": "3.2.1999"
+            },
+            {
+              "kind": "str",
+              "value": "3,2,1999"
+            },
+            {
+              "kind": "str",
+              "value": "3'2'1999"
+            },
+            {
+              "kind": "str",
+              "value": "3 2 1999"
+            },
+            {
+              "kind": "str",
+              "value": " 3 / 2 -, 1999  "
+            },
+            {
+              "kind": "str",
+              "value": "3_2_1999"
+            },
+            {
+              "kind": "str",
+              "value": "03021999"
+            },
+            {
+              "kind": "str",
+              "value": "19990302"
+            },
+            {
+              "kind": "str",
+              "value": "/3/2/1999"
+            },
+            {
+              "kind": "str",
+              "value": "3/1999"
+            },
+            {
+              "kind": "str",
+              "value": "3/2/1999 10:15"
+            },
+            {
+              "kind": "str",
+              "value": "x"
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": "5jan1999"
+            },
+            {
+              "kind": "str",
+              "value": "5 JANUARY 1999"
+            },
+            {
+              "kind": "str",
+              "value": "January 5, 1999"
+            },
+            {
+              "kind": "str",
+              "value": "sept.5.1999"
+            },
+            {
+              "kind": "str",
+              "value": "1999jan5"
+            },
+            {
+              "kind": "str",
+              "value": "ja 5 1999"
+            },
+            {
+              "kind": "str",
+              "value": "januaryx 5 1999"
+            },
+            {
+              "kind": "str",
+              "value": "3x/2/1999"
+            },
+            {
+              "kind": "str",
+              "value": "3/2/99"
+            },
+            {
+              "kind": "str",
+              "value": "3/2/9"
+            },
+            {
+              "kind": "str",
+              "value": "3/2/199"
+            },
+            {
+              "kind": "str",
+              "value": "3/2/0099"
+            },
+            {
+              "kind": "str",
+              "value": "3/2/01999"
+            },
+            {
+              "kind": "str",
+              "value": "99-3-2"
+            },
+            {
+              "kind": "str",
+              "value": "5jan99"
+            },
+            {
+              "kind": "str",
+              "value": "3/2/10000"
+            },
+            {
+              "kind": "str",
+              "value": "2/30/1999"
+            },
+            {
+              "kind": "str",
+              "value": "13/2/1999"
+            },
+            {
+              "kind": "str",
+              "value": "29feb1900"
+            },
+            {
+              "kind": "str",
+              "value": "29feb2000"
+            },
+            {
+              "kind": "str",
+              "value": "2/29/00"
+            }
+          ]
+        },
+        {
+          "name": "under9",
+          "storage_type": {
+            "kind": "str",
+            "width": 244
+          },
+          "label": null,
+          "display_format": "%244s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "14305 14305 14305, 14278 14278 14278, . . ., 14305 . 14305, "
+            },
+            {
+              "kind": "str",
+              "value": "14305 14305 14305, 14278 14278 14278, . . ., 14305 . 14305, "
+            },
+            {
+              "kind": "str",
+              "value": "14305 14305 14305, 14278 14278 14278, . . ., 14305 . 14305, "
+            },
+            {
+              "kind": "str",
+              "value": "14305 14305 14305, 14278 14278 14278, . . ., 14305 . 14305, "
+            },
+            {
+              "kind": "str",
+              "value": "14305 14305 14305, 14278 14278 14278, . . ., 14305 . 14305, "
+            },
+            {
+              "kind": "str",
+              "value": "14305 14305 14305, 14278 14278 14278, . . ., 14305 . 14305, "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., 14249 14249 14249, . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., 14249 14249 14249, . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": "14249 14249 14249, . . ., . . ., 14249 . 14249, "
+            },
+            {
+              "kind": "str",
+              "value": "14492 14492 14492, . . ., . . ., 14492 . 14492, "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., 14249 14249 14249, . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". 14305 ., . 14278 ., . . ., 14305 . 14305, "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": "-643131 -643131 -643131, -643158 -643158 -643158, . . ., -643131 . -643131, "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": "14305 14305 14305, 14278 14278 14278, . . ., 14305 . 14305, "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . 14305 ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . 14249 ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., 14288 14288 14288, . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., 14669 14669 14669, . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            }
+          ]
+        },
+        {
+          "name": "under10",
+          "storage_type": {
+            "kind": "str",
+            "width": 244
+          },
+          "label": null,
+          "display_format": "%244s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": ". . ., 14278 14278 14278, . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., 14278 14278 14278, . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., 14278 14278 14278, . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., 14278 14278 14278, . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., 14278 14278 14278, . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., 14278 14278 14278, . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., 14278 14278 14278, . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., 14278 14278 14278, . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., 14278 14278 14278, . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., 14249 14249 14249, . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., 14249 14249 14249, . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . 14278 ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., -643158 -643158 -643158, . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . 14249 ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., 14288 14288 14288, . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., 14669 14669 14669, . . ., . . ., "
+            },
+            {
+              "kind": "str",
+              "value": ". . ., . . ., . . ., . . ., "
+            }
+          ]
+        },
+        {
+          "name": "mask",
+          "storage_type": {
+            "kind": "str",
+            "width": 12
+          },
+          "label": null,
+          "display_format": "%12s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "mdy"
+            },
+            {
+              "kind": "str",
+              "value": "MdY"
+            },
+            {
+              "kind": "str",
+              "value": "m19dy"
+            },
+            {
+              "kind": "str",
+              "value": "md1y"
+            },
+            {
+              "kind": "str",
+              "value": "md01y"
+            },
+            {
+              "kind": "str",
+              "value": "md09y"
+            },
+            {
+              "kind": "str",
+              "value": "md10y"
+            },
+            {
+              "kind": "str",
+              "value": "md019y"
+            },
+            {
+              "kind": "str",
+              "value": "md00y"
+            },
+            {
+              "kind": "str",
+              "value": "md1999y"
+            },
+            {
+              "kind": "str",
+              "value": "my"
+            },
+            {
+              "kind": "str",
+              "value": "y"
+            },
+            {
+              "kind": "str",
+              "value": "mdyy"
+            },
+            {
+              "kind": "str",
+              "value": "mdy#"
+            },
+            {
+              "kind": "str",
+              "value": "m/d/y"
+            },
+            {
+              "kind": "str",
+              "value": " mdy "
+            },
+            {
+              "kind": "str",
+              "value": "m d y"
+            },
+            {
+              "kind": "str",
+              "value": "md 19y"
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            },
+            {
+              "kind": "str",
+              "value": ""
+            }
+          ]
+        },
+        {
+          "name": "masked",
+          "storage_type": {
+            "kind": "double"
+          },
+          "label": null,
+          "display_format": "%10.0g",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": -643131.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": -314413.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 14305.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            }
+          ]
+        },
+        {
+          "name": "limit",
+          "storage_type": {
+            "kind": "double"
+          },
+          "label": null,
+          "display_format": "%10.0g",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 999.9
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1000.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1099.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1998.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 1999.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 9999.9
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 10000.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": -5.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 0.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            }
+          ]
+        },
+        {
+          "name": "limited",
+          "storage_type": {
+            "kind": "double"
+          },
+          "label": null,
+          "display_format": "%10.0g",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": -350937.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": -314413.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": -22219.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 14305.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 2936245.0
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            },
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "missing",
+                "value": "."
+              }
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "\n                        s\n  1. \"3/2/1999\"\n  2. \"3.2.1999\"\n  3. \"3,2,1999\"\n  4. \"3'2'1999\"\n  5. \"3 2 1999\"\n  6. \" 3 / 2 -, 1999  \"\n  7. \"3_2_1999\"\n  8. \"03021999\"\n  9. \"19990302\"\n 10. \"/3/2/1999\"\n 11. \"3/1999\"\n 12. \"3/2/1999 10:15\"\n 13. \"x\"\n 14. \"\"\n 15. \"5jan1999\"\n 16. \"5 JANUARY 1999\"\n 17. \"January 5, 1999\"\n 18. \"sept.5.1999\"\n 19. \"1999jan5\"\n 20. \"ja 5 1999\"\n 21. \"januaryx 5 1999\"\n 22. \"3x/2/1999\"\n 23. \"3/2/99\"\n 24. \"3/2/9\"\n 25. \"3/2/199\"\n 26. \"3/2/0099\"\n 27. \"3/2/01999\"\n 28. \"99-3-2\"\n 29. \"5jan99\"\n 30. \"3/2/10000\"\n 31. \"2/30/1999\"\n 32. \"13/2/1999\"\n 33. \"29feb1900\"\n 34. \"29feb2000\"\n 35. \"2/29/00\"\n 36. end\n(35 missing values generated)\n(25 missing values generated)\n(24 missing values generated)\n(25 missing values generated)\n(23 missing values generated)\n(21 missing values generated)\n(23 missing values generated)\n(34 missing values generated)\n(33 missing values generated)\n(34 missing values generated)\n(24 missing values generated)\n(35 missing values generated)\n(24 missing values generated)\n(35 missing values generated)\n(35 missing values generated)\n(35 missing values generated)\n(35 missing values generated)\n(21 missing values generated)\n(19 missing values generated)\n(21 missing values generated)\n(35 missing values generated)\n(35 missing values generated)\n(35 missing values generated)\n(35 missing values generated)\n(35 missing values generated)\n(35 missing values generated)\n. generate str12 mask = \"\"\n(35 missing values generated)\n(35 missing values generated)\n(35 missing values generated)\n(35 missing values generated)\n",
+    "output_files": {},
+    "completed": true
+  }
+}

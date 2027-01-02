@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "case_id": "frget_links_by_other_names",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": null,
+    "stdout": "id, from(lnk): 0 k=0 stale=.\n  new <> old <> out <id> there <>\nid, from(lnk) prefix(u_): 0 k=0 stale=.\n  new <> old <> out <id> there <>\na = id, from(lnk): 0 k=1 stale=.\n  new <a> old <id> out <> there <>\n  a float : 2 3 . 2 3 . 2\ngroup, from(lnk): 111 k=. stale=.\n  new <> old <> out <> there <>\n* , from(lnk) prefix(u_): 0 k=6 stale=.\n  new <u_sid u_k2 u_y u_yy u_name u_own> old <sid k2 y yy name own> out <id _hidden __two> there <>\n  u_sid str2 : s2 s3  s2 s3  s2\n  u_k2 float : 1 0 . 1 0 . 1\n  u_y float size: 10 20 . 10 20 . 10\n  u_yy double : .3333333333333333 .6666666666666666 . .3333333333333333 .6666666666666666 . .3333333333333333\n  u_name str4 : n1 n2  n1 n2  n1\n  u_own float : -1 -2 . -1 -2 . -1\ny, from(ln): 0 k=1 stale=.\n  new <y> old <y> out <> there <>\n  y float size: 10 20 . 10 20 . 10\n",
+    "output_files": {},
+    "completed": true
+  }
+}

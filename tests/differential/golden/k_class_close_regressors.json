@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "case_id": "k_class_close_regressors",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": null,
+    "stdout": "  2.35511    69.047   1.68621    .22326\n  2.35511   44.6935    1.6908   .249291\n        .   13.9252   2.43219   .168701\n  2.35511    69.047   1.68621    .22326\n  2.35511   44.6935    1.6908   .249291\n        .   13.9252   2.43219   .168701\n1 rc 504\n",
+    "output_files": {},
+    "completed": true
+  }
+}

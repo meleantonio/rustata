@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "case_id": "temporary_variables_in_frames",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 1,
+      "variables": [
+        {
+          "name": "line",
+          "storage_type": {
+            "kind": "str_l"
+          },
+          "label": null,
+          "display_format": "%9s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str_l_text",
+              "value": " | copied 0 in default: g x default 0 g x other 0 g x | copy_and_change 0 in other: g x default 0 g x other 0 g x | inside 0 in default: g x default 0 g x other 0 g x | temporary 0 in default: g x default 0 g x | renamed 0 in other: g x other 0 g x | after the callee g x | callee 0 in other: g x default 0 g x other 0 g x | preserved 0 in default: g x default 0 g x other 0 g x"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 16.\n* default  16 x 2\n* other    16 x 2\n\nNote: Frames marked with * contain unsaved data.\nNumber of observations (_N) was 0, now 16.\n* default  16 x 2\n* other    16 x 2\n\nNote: Frames marked with * contain unsaved data.\nNumber of observations (_N) was 0, now 16.\n* default  16 x 2\n* other    16 x 2\n\nNote: Frames marked with * contain unsaved data.\nNumber of observations (_N) was 0, now 16.\n* default  16 x 2\n\nNote: Frames marked with * contain unsaved data.\nNumber of observations (_N) was 0, now 16.\n* other  16 x 2\n\nNote: Frames marked with * contain unsaved data.\nNumber of observations (_N) was 0, now 16.\n* default  16 x 2\n* other    16 x 2\n\nNote: Frames marked with * contain unsaved data.\nNumber of observations (_N) was 0, now 16.\n* default  16 x 2\n* other    16 x 2\n\nNote: Frames marked with * contain unsaved data.\n.     set obs 1\nNumber of observations (_N) was 0, now 1.\n.     replace line = `\"$lines\"'\n(1 real change made)\n. }\n",
+    "output_files": {},
+    "completed": true
+  }
+}

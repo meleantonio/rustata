@@ -410,9 +410,12 @@ fn below(session: &StataSession, m: usize) -> Result<usize, SessionError> {
 
 /// Without the numbers of the generator in use nothing would be shuffled.
 fn check_generator(session: &StataSession) -> Result<(), SessionError> {
-    match session.rng_state().unsupported() {
-        Some(_) => Err(SessionError::not_implemented("permute, this generator")),
-        None => Ok(()),
+    match session.rng_is_supported() {
+        true => Ok(()),
+        false => Err(SessionError::not_implemented(format!(
+            "permute with {}",
+            rustata_mata::stdlib::random::NO_DRAWS
+        ))),
     }
 }
 
@@ -735,7 +738,7 @@ fn runs(
     // The values as bits, which are the same for the same missing ones.
     let again = |session: &mut StataSession, _| {
         let good = match execute(session, &call.again) {
-            Err(error) if error.is_interrupted() => return Err(error),
+            Err(error) if error.ends_repetitions() => return Err(error),
             result => result.is_ok() && !rejected(session).unwrap_or(true),
         };
         if !good || !leaves_out_the_same(session, &left) {

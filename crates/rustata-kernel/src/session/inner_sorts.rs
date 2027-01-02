@@ -236,9 +236,9 @@ impl StataSession {
 
     /// Runs `work`, which sorts where Stata does not, without a move of the numbers behind `sort`.
     pub(crate) fn without_sort_numbers<T>(&mut self, work: impl FnOnce(&mut Self) -> T) -> T {
-        let stream = self.sort_stream();
+        let stream = self.sort_stream.unnoted().get();
         let result = work(self);
-        self.set_sort_stream(stream);
+        self.sort_stream.unnoted().set(stream);
         result
     }
 

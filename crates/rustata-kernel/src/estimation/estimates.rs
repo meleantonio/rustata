@@ -17,6 +17,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::commands::inspect::abbreviated_name;
 use crate::commands::result_tables::information_criteria;
 use crate::commands::{parse_options, split_options};
 use crate::dataset::{ColumnData, PackedByte, PackedCol, StataNum, StataVariable};
@@ -26,12 +27,13 @@ use crate::estimation::estimates_table::{
     LEVEL_BREAK, RowKind, TextTable, match_equations, read_options, star_levels, style_option,
     vertical_names, width_option,
 };
-use crate::estimation::matrix_text::Options;
+use crate::estimation::matrix_text::{Options, number_format};
 use crate::estimation::result::{FactorNote, NameNotes};
 use crate::runtime::ado_support::{fit_notes, settle_result_notes};
 use crate::runtime::expr_ext::{display_width, parse_display_format};
 use crate::session::{
-    MatrixCell, SessionError, StataMissing, StataScalar, StataSession, StoredEstimateSlot,
+    DisplayedEtable, MatrixCell, SessionError, StataMissing, StataScalar, StataSession,
+    StoredEstimateSlot,
 };
 
 const EST_SAMPLE_LABEL: &str = "esample() from estimates store";
@@ -288,14 +290,7 @@ fn exec_estimates_store(
                 .e_returns_mut()
                 .set_macro("_estimates_title", title.clone());
         }
-        if let Some(est) = session.active_estimation().cloned() {
-            let mut updated = est;
-            updated
-                .macros
-                .insert("_estimates_name".to_string(), name.to_string());
-            if let Some(title) = title_override {
-                updated.macros.insert("_estimates_title".to_string(), title);
-            }
+        if session.active_estimation().is_some() {
             // Naming the active results is not a new estimation: Stata keeps the constraints
             // of the last `test` available to `test ..., accumulate`.
             let generation = session.estimation_generation();
@@ -303,7 +298,7 @@ fn exec_estimates_store(
                 .test_constraints()
                 .filter(|tc| tc.generation == generation)
                 .cloned();
-            session.set_active_estimation(Some(updated));
+            session.name_active_estimation(name, title_override);
             if let Some(mut tc) = preserved {
                 tc.generation = session.estimation_generation();
                 session.set_test_constraints(Some(tc));
@@ -325,6 +320,7 @@ fn exec_estimates_restore(session: &mut StataSession, args: &[&str]) -> Result<(
     let Some(&name) = args.first() else {
         return Err(SessionError::runtime(111, "estimation result not found"));
     };
+    let name = &listed_result(session, name)?;
     let mut slot = session
         .stored_estimates()
         .get(name)
@@ -490,7 +486,6 @@ fn exec_estimates_replay(
     let forwarded_opts = forwarded_tokens.join(" ");
 
     let has_active = has_active_estimation_cmd(session);
-    let existing = session.stored_estimate_names().to_vec();
     let mut targets: Vec<ReplayTarget> = Vec::new();
     if args.is_empty() {
         if !has_active {
@@ -505,24 +500,9 @@ fn exec_estimates_replay(
                     return Err(SessionError::runtime(301, "last estimates not found"));
                 }
                 targets.push(ReplayTarget::Active);
-            } else if pat == "_all" {
-                for name in &existing {
-                    targets.push(ReplayTarget::Stored(name.clone()));
-                }
             } else {
-                let mut matched = false;
-                for name in &existing {
-                    if crate::commands::wildcard_match(pat, name) {
-                        matched = true;
-                        targets.push(ReplayTarget::Stored(name.clone()));
-                    }
-                }
-                if !matched {
-                    return Err(SessionError::runtime(
-                        111,
-                        format!("estimation result {pat} not found"),
-                    ));
-                }
+                let names = listed_results(session, pat)?;
+                targets.extend(names.into_iter().map(ReplayTarget::Stored));
             }
         }
     }
@@ -647,6 +627,16 @@ fn exec_estimates_replay(
         session.r_returns_mut().clear();
     }
     run_res?;
+    if let Some(DisplayedEtable::Estimation {
+        replayed_est: Some(shown),
+        ..
+    }) = session.displayed_etable()
+        && let Some(citype) = shown.macros.get("citype")
+    {
+        let (citype, shown) = (citype.clone(), shown.clone());
+        let est = last_replayed_stored_est.get_or_insert(*shown);
+        est.macros.insert("citype".to_string(), citype);
+    }
     session.set_displayed_etable_replayed_est(last_replayed_stored_est);
     Ok(())
 }
@@ -945,7 +935,7 @@ fn replay_fallback_display(
     if matches!(replay_cmd, "logistic" | "stcox") {
         display.eform = true;
     }
-    let mut prop_citype = "logit".to_string();
+    let mut prop_citype = crate::estimation::mean::default_citype(session).to_string();
     let mut prop_percent = false;
     let mut saw_coeflegend = false;
     let mut saw_noci = false;
@@ -1639,30 +1629,11 @@ fn post_dropped_names(session: &mut StataSession, dropped: &[String]) {
 }
 
 fn exec_estimates_dir(session: &mut StataSession, args: &[&str]) -> Result<(), SessionError> {
-    let existing = session.stored_estimate_names().to_vec();
-    let names: Vec<String> = if args.is_empty() || (args.len() == 1 && args[0] == "*") {
-        existing
-    } else {
-        let mut selected = Vec::new();
-        for &pat in args {
-            let mut matched_any = false;
-            for name in &existing {
-                if crate::commands::wildcard_match(pat, name) {
-                    matched_any = true;
-                    if !selected.contains(name) {
-                        selected.push(name.clone());
-                    }
-                }
-            }
-            if !matched_any {
-                return Err(SessionError::runtime(
-                    111,
-                    format!("estimation result {pat} not found"),
-                ));
-            }
-        }
-        selected
-    };
+    // Black-box Stata 19.5: a result that the list names twice is listed twice.
+    let mut names: Vec<String> = Vec::new();
+    for &arg in if args.is_empty() { &["_all"][..] } else { args } {
+        names.extend(listed_results(session, arg)?);
+    }
     session.r_returns_mut().clear();
     if !names.is_empty() {
         // An empty store posts no `r(names)` at all (Stata 19.5).
@@ -2181,6 +2152,43 @@ fn level_parts(op: &str) -> Option<(&str, &str, &str)> {
     (levels.starts_with(|c: char| c.is_ascii_digit())).then_some((levels, marks, lag))
 }
 
+/// The stored results that one word of a list stands for, in the order in which they were stored.
+///
+/// Black-box Stata 19.5: a word may be a pattern with `*` and `?`, and `_all` is every result. Only
+/// `_all` may stand for none. A list may name a result twice: some commands then use it twice.
+pub(crate) fn listed_results(
+    session: &StataSession,
+    word: &str,
+) -> Result<Vec<String>, SessionError> {
+    let pattern = if word == "_all" { "*" } else { word };
+    let stored = session.stored_estimate_names().iter();
+    let names: Vec<String> = stored
+        .filter(|name| crate::commands::wildcard_match(pattern, name))
+        .cloned()
+        .collect();
+    if names.is_empty() && word != "_all" {
+        return Err(SessionError::runtime(
+            111,
+            format!("estimation result {word} not found"),
+        ));
+    }
+    Ok(names)
+}
+
+/// The one stored result that `word` stands for. `.`, the last results, stays as it is.
+pub(crate) fn listed_result(session: &StataSession, word: &str) -> Result<String, SessionError> {
+    if word == "." {
+        return Ok(word.to_string());
+    }
+    match <[String; 1]>::try_from(listed_results(session, word)?) {
+        Ok([name]) => Ok(name),
+        Err(names) => Err(SessionError::syntax(format!(
+            "{word} stands for {} estimation results where one is needed",
+            names.len()
+        ))),
+    }
+}
+
 fn table_models(session: &StataSession, args: &[&str]) -> Result<Vec<TableModel>, SessionError> {
     let mut picked: Vec<(Option<String>, crate::session::ReturnStore, NameNotes)> = Vec::new();
     let active_name = || {
@@ -2195,7 +2203,6 @@ fn table_models(session: &StataSession, args: &[&str]) -> Result<Vec<TableModel>
         let notes = fit_notes(session, &[]);
         picked.push((active_name(), session.e_returns().clone(), notes));
     } else {
-        let names = session.stored_estimate_names().to_vec();
         for &pat in args {
             if pat == "." {
                 if !has_active {
@@ -2208,27 +2215,16 @@ fn table_models(session: &StataSession, args: &[&str]) -> Result<Vec<TableModel>
                 }
                 continue;
             }
-            let pattern = if pat == "_all" { "*" } else { pat };
-            let mut any = false;
-            for name in &names {
-                if crate::commands::wildcard_match(pattern, name) {
-                    any = true;
-                    if !picked.iter().any(|(n, ..)| n.as_ref() == Some(name))
-                        && let Some(slot) = session.stored_estimates().get(name)
-                    {
-                        let store = slot.e_returns.clone();
-                        let names = store.get_matrix("b").map(|b| &b.notes.cols);
-                        let notes = names.filter(|notes| !notes.is_unknown());
-                        let notes = notes.or(store.fit_notes.get()).cloned();
-                        picked.push((Some(name.clone()), store, notes.unwrap_or_default()));
-                    }
+            for name in listed_results(session, pat)? {
+                if !picked.iter().any(|(n, ..)| n.as_ref() == Some(&name))
+                    && let Some(slot) = session.stored_estimates().get(&name)
+                {
+                    let store = slot.e_returns.clone();
+                    let names = store.get_matrix("b").map(|b| &b.notes.cols);
+                    let notes = names.filter(|notes| !notes.is_unknown());
+                    let notes = notes.or(store.fit_notes.get()).cloned();
+                    picked.push((Some(name), store, notes.unwrap_or_default()));
                 }
-            }
-            if !any {
-                return Err(SessionError::runtime(
-                    111,
-                    format!("estimation result {pat} not found"),
-                ));
             }
         }
     }
@@ -2566,159 +2562,6 @@ fn is_stata_string_fmt(f_trim: &str) -> bool {
     false
 }
 
-/// Validate the modern Stata datetime format grammar (`%t[cCdwmqhy]<mask>` or `%tb<cal>:<mask>`).
-fn is_modern_stata_datetime_mask(mask: &str) -> bool {
-    const MODERN_TOKENS: &[&str] = &[
-        "DAYNAME", "Dayname", "dayname", "Month", "month", "a.m.", "A.M.", ".sss", "JJJ", "jjj",
-        "Mon", "mon", "Day", "day", ".ss", "Da", "da", "am", "AM", "CC", "cc", "YY", "yy", "NN",
-        "nn", "DD", "dd", "WW", "ww", "HH", "Hh", "hH", "hh", "MM", "mm", "SS", "ss", ".s",
-    ];
-    let mut s = mask;
-    while !s.is_empty() {
-        if let Some(after_bang) = s.strip_prefix('!') {
-            let mut chs = after_bang.chars();
-            if chs.next().is_none() {
-                return false;
-            }
-            s = chs.as_str();
-            continue;
-        }
-        if let Some(matched) = MODERN_TOKENS.iter().find(|&&tok| s.starts_with(tok)) {
-            s = &s[matched.len()..];
-            continue;
-        }
-        let mut chs = s.chars();
-        let Some(ch) = chs.next() else {
-            break;
-        };
-        if matches!(
-            ch,
-            'q' | 'h' | '.' | ',' | ':' | '-' | '/' | '\\' | '_' | '+' | '\''
-        ) {
-            s = chs.as_str();
-        } else {
-            return false;
-        }
-    }
-    true
-}
-
-/// Validate the legacy single-letter Stata datetime format grammar (disjoint from modern tokens
-/// like `Month`/`HH`/`.`-seconds and modern-only separators `\`/`+`).
-fn is_legacy_stata_datetime_mask(mask: &str) -> bool {
-    let mut s = mask;
-    while !s.is_empty() {
-        if let Some(after_bang) = s.strip_prefix('!') {
-            let mut chs = after_bang.chars();
-            if chs.next().is_none() {
-                return false;
-            }
-            s = chs.as_str();
-            continue;
-        }
-        let mut chs = s.chars();
-        let Some(ch) = chs.next() else {
-            break;
-        };
-        if matches!(
-            ch,
-            'C' | 'c'
-                | 'Y'
-                | 'y'
-                | 'M'
-                | 'm'
-                | 'N'
-                | 'n'
-                | 'D'
-                | 'd'
-                | 'W'
-                | 'w'
-                | 'J'
-                | 'j'
-                | 'L'
-                | 'l'
-                | 'q'
-                | 'h'
-                | '.'
-                | ','
-                | ':'
-                | '-'
-                | '/'
-                | '_'
-                | '\''
-        ) {
-            s = chs.as_str();
-        } else {
-            return false;
-        }
-    }
-    true
-}
-
-/// Validate the mask suffix of a Stata datetime display format (`%t[cCdwmqhy]<mask>` or
-/// `%tb<cal>:<mask>`) using Stata's exact disjoint modern/legacy grammars.
-fn is_valid_stata_datetime_mask(mask: &str) -> bool {
-    if mask.bytes().any(|b| b.is_ascii_whitespace()) {
-        return false;
-    }
-    is_modern_stata_datetime_mask(mask) || is_legacy_stata_datetime_mask(mask)
-}
-
-fn is_valid_stata_fmt_syntax(f_trim: &str) -> bool {
-    // Plain numeric width/decimal shorthand (e.g. `b(1)`, `se(3)`) is accepted by Stata `estimates table`.
-    if f_trim.parse::<f64>().is_ok_and(f64::is_finite) {
-        return true;
-    }
-    let Some(body) = f_trim.strip_prefix('%') else {
-        return false;
-    };
-    if matches!(f_trim, "%21x" | "%-21x") {
-        return true;
-    }
-    if is_stata_string_fmt(f_trim) {
-        return true;
-    }
-    // Date/time formats: `%[-]?t[cCdwmqhyg]...` and business calendar `%tb<name>[:<mask>]`
-    // (Stata rejects leading `-` on `%tb` business calendar formats).
-    // Checked before `format_display` because `format_display` accepts arbitrary `%t...` suffixes.
-    let (has_minus, t_body) = match body.strip_prefix('-') {
-        Some(rest) => (true, rest),
-        None => (false, body),
-    };
-    if let Some(after_t) = t_body.strip_prefix('t') {
-        let mut chars = after_t.chars();
-        let Some(kind) = chars.next() else {
-            return false;
-        };
-        let rest = chars.as_str();
-        if kind == 'b' {
-            if has_minus {
-                return false;
-            }
-            let (cal, mask_opt) = match rest.split_once(':') {
-                Some((c, m)) => (c, Some(m)),
-                None => (rest, None),
-            };
-            let valid_cal = !cal.is_empty()
-                && cal
-                    .chars()
-                    .next()
-                    .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-                && cal.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-            return valid_cal && mask_opt.is_none_or(is_valid_stata_datetime_mask);
-        }
-        if kind == 'g' {
-            return rest.is_empty();
-        }
-        if matches!(kind, 'c' | 'C' | 'd' | 'w' | 'm' | 'q' | 'h' | 'y') {
-            return is_valid_stata_datetime_mask(rest);
-        }
-        return false;
-    }
-    crate::runtime::expr_ext::format_display(crate::dataset::StataNum::Finite(0.0), f_trim)
-        .is_some()
-}
-
 /// The format in an option such as `se()`, `r(120)` for text that is none.
 ///
 /// A number such as `b(3)` and a format for text are no error in Stata. It prints `3.229` for `.229`
@@ -2727,10 +2570,11 @@ fn format_option(opts: &Options, name: &str) -> Result<Option<String>, SessionEr
     let Some(fmt) = opts.arg(name) else {
         return Ok(None);
     };
-    if !is_valid_stata_fmt_syntax(fmt) {
+    let is_numeric = number_format(fmt).is_some();
+    let is_number = fmt.parse::<f64>().is_ok_and(f64::is_finite);
+    if !is_numeric && !is_number && !is_stata_string_fmt(fmt) {
         return Err(SessionError::runtime(120, format!("invalid %fmt '{fmt}'")));
     }
-    let is_numeric = fmt.starts_with('%') && !is_stata_string_fmt(fmt);
     Ok(Some(if is_numeric { fmt } else { "%10.0g" }.to_string()))
 }
 
@@ -2741,12 +2585,16 @@ fn exec_estimates_table_inner(
 ) -> Result<(), SessionError> {
     let opts = read_options(opts)?;
     let has = |name: &str| opts.has(name);
-    let names = |name: &str| crate::commands::split_quoted_tokens(opts.raw(name).unwrap_or(""));
+    // Stata reads `keep("x z")` and `keep("x" z)` like `keep(x z)`.
+    let names = |name: &str| {
+        let list = opts.raw(name).replace(['"', '`', '\''], " ");
+        list.split_whitespace().map(String::from).collect()
+    };
     // Which of the three and their formats, in the order in which they are shown.
     let mut show: Vec<(TableStat, Option<String>)> = Vec::new();
     for stat in [TableStat::Se, TableStat::T, TableStat::P] {
         let fmt = format_option(&opts, stat.name())?;
-        if opts.is_on(stat.name()) {
+        if has(stat.name()) {
             show.push((stat, fmt));
         }
     }
@@ -2754,15 +2602,20 @@ fn exec_estimates_table_inner(
     let stats_fmt = format_option(&opts, "stfmt")?;
     let stats = opts.arg("stats").unwrap_or_default().split_whitespace();
     let stats: Vec<String> = stats.map(String::from).collect();
-    let star = opts.is_on("star").then(|| star_levels(&opts)).transpose()?;
-    let (keep, drop) = (names("keep")?, names("drop")?);
+    let star = has("star").then(|| star_levels(&opts)).transpose()?;
+    let (keep, drop): (Vec<String>, Vec<String>) = (names("keep"), names("drop"));
     let (coded, eform, varlabel) = (has("coded"), has("eform"), has("varlabel"));
     let varwidth = width_option(&opts, "varwidth", 8)?;
-    let modelwidth = width_option(&opts, "modelwidth", 7)?.unwrap_or(7);
+    let modelwidth = width_option(&opts, "modelwidth", if coded { 5 } else { 7 })?;
     let style = style_option(&opts)?;
     let show_baselevels = has("baselevels") || has("allbaselevels");
     let vsquish = has("vsquish");
     let mut models = table_models(session, args)?;
+    if models.is_empty() {
+        // `_all` where nothing is stored.
+        session.r_returns_mut().clear();
+        return Ok(());
+    }
     if let Some(equations) = opts.arg("equations") {
         let mut stripes: Vec<_> = models.iter_mut().map(|m| &mut m.stripes).collect();
         match_equations(&mut stripes, equations)?;
@@ -2774,11 +2627,16 @@ fn exec_estimates_table_inner(
     // also with a time-series operator, goes after the last term that ends with it and an operator:
     // `L.x z` and `L2.x x` make `L.x L2.x x z`.
     let mut rows: Vec<((String, String), String)> = Vec::new();
+    let mut idents: HashSet<(String, String)> = HashSet::new();
+    // Where each model has a coefficient first.
+    let mut places: Vec<HashMap<(String, String), usize>> = Vec::with_capacity(models.len());
     for m in &models {
+        let mut places_of_model = HashMap::with_capacity(m.stripes.len());
         let known: HashSet<String> = rows.iter().map(|((eq, _), _)| eq.clone()).collect();
-        for (eq, term) in &m.stripes {
+        for (place, (eq, term)) in m.stripes.iter().enumerate() {
             let ident = term_identity(eq, term);
-            if !rows.iter().any(|(id, _)| *id == ident) {
+            places_of_model.entry(ident.clone()).or_insert(place);
+            if idents.insert(ident.clone()) {
                 let last = |suffix: &str| {
                     rows.iter()
                         .rposition(|((other, term), _)| other == eq && term.ends_with(suffix))
@@ -2802,6 +2660,7 @@ fn exec_estimates_table_inner(
                 rows[cons..=last].rotate_left(1);
             }
         }
+        places.push(places_of_model);
     }
     if multi {
         for ((_, term), name) in &mut rows {
@@ -2870,10 +2729,8 @@ fn exec_estimates_table_inner(
     let mut per_model: Vec<Vec<Result<(f64, f64), StataMissing>>> =
         vec![Vec::with_capacity(k); m_count];
     for (ident, _) in &rows {
-        for (cells, m) in per_model.iter_mut().zip(&models) {
-            let mut names = m.stripes.iter();
-            let found = names.position(|(e, t)| term_identity(e, t) == *ident);
-            let cell = match found.map(|j| (j, m.status(j))) {
+        for ((cells, m), places) in per_model.iter_mut().zip(&models).zip(&places) {
+            let cell = match places.get(ident).map(|&j| (j, m.status(j))) {
                 None => Err(StataMissing::Z),
                 Some((_, Some(status))) => Err(status),
                 Some((j, None)) => Ok((m.b[j], m.var[j])),
@@ -3263,7 +3120,7 @@ fn exec_estimates_table_inner(
     let notes = notes.filter(|cell| cell.starts_with('(') && cell.ends_with(')'));
     let width = (widths.map(|fmt| display_width(&fmt)))
         .chain(notes.map(String::len))
-        .fold(modelwidth, usize::max);
+        .fold(modelwidth.unwrap_or(7), usize::max);
     if let Some(sm) = &stats_matrix {
         for (si, s) in stats.iter().enumerate() {
             let mut srow = Vec::with_capacity(m_count + 1);
@@ -3308,9 +3165,15 @@ fn exec_estimates_table_inner(
         let names = show.iter().map(|(stat, _)| format!("/{}", stat.name()));
         Some(format!("Legend: b{}", names.collect::<String>()))
     };
+    // The letters of a name in a coded table stand one below the other.
+    let shown_name = |m: &TableModel| match coded {
+        true => abbreviated_name(&m.name, modelwidth.unwrap_or(12)),
+        false => m.name.clone(),
+    };
+    let model_names: Vec<String> = models.iter().map(shown_name).collect();
     let table = TextTable {
         title: opts.arg("title"),
-        models: models.iter().map(|m| m.name.clone()).collect(),
+        models: model_names.clone(),
         rows: &docx_rows,
         name_width: varwidth.unwrap_or(if varlabel { 24 } else { 12 }),
         width: match (coded, star) {
@@ -3342,7 +3205,7 @@ fn exec_estimates_table_inner(
     }
     let mut docx_rows: Vec<Vec<String>> = docx_rows.into_iter().map(|(_, row)| row).collect();
     let end = star.map_or("", |_| NO_STARS);
-    let names: Vec<String> = models.iter().map(|m| m.name.clone() + end).collect();
+    let names: Vec<String> = model_names.iter().map(|name| name.clone() + end).collect();
     let mut headings = if coded {
         vertical_names(&names)
     } else {
@@ -3369,7 +3232,12 @@ fn exec_estimates_table_inner(
     r.set_matrix("coef", coef);
     let uses_stfmt = stats_matrix.iter().any(|sm| {
         let mut rows = stats.iter().zip(sm.values.chunks(m_count));
-        let is_blank = |cell: &MatrixCell| matches!(cell, MatrixCell::Missing(StataMissing::Z));
+        let is_blank = |cell: &MatrixCell| {
+            matches!(
+                cell,
+                MatrixCell::Missing(StataMissing::Z | StataMissing::Dot)
+            )
+        };
         rows.any(|(stat, row)| stat != "N" && !row.iter().all(is_blank))
     });
     if let Some(sm) = stats_matrix {
@@ -3482,17 +3350,20 @@ fn exec_estimates_stats(
             )));
         }
     }
-    let names: Vec<String> = if args.is_empty() {
-        vec![".".to_string()]
-    } else if args.len() == 1 && (args[0] == "*" || args[0] == "_all") {
-        let stored = session.stored_estimate_names();
-        if stored.is_empty() {
-            return Err(SessionError::runtime(301, "last estimates not found"));
+    // Black-box Stata 19.5: a result that the list names twice has two rows.
+    let mut names: Vec<String> = Vec::new();
+    for &arg in if args.is_empty() { &["."][..] } else { args } {
+        if arg == "." {
+            names.push(arg.to_string());
+        } else {
+            names.extend(listed_results(session, arg)?);
         }
-        stored.iter().map(|s| (*s).to_string()).collect()
-    } else {
-        args.iter().map(|s| (*s).to_string()).collect()
-    };
+    }
+    if names.is_empty() {
+        // `_all` where nothing is stored.
+        session.r_returns_mut().clear();
+        return Ok(());
+    }
 
     let get_scalar = |store: &crate::session::ReturnStore, k: &str| -> Option<f64> {
         match store.get_scalar(k) {
@@ -3536,12 +3407,10 @@ fn exec_estimates_stats(
         } else {
             f64::NAN
         };
-        row_stripes.push((String::new(), name.clone()));
         let active = store.get_macro("_estimates_name").filter(|_| name == ".");
-        shown.push((
-            active.unwrap_or(name).to_string(),
-            [n, ll0, ll, df, aic, bic],
-        ));
+        let shown_name = active.filter(|name| !name.is_empty()).unwrap_or(name);
+        row_stripes.push((String::new(), shown_name.to_string()));
+        shown.push((shown_name.to_string(), [n, ll0, ll, df, aic, bic]));
         for v in [n, ll0, ll, df, aic, bic] {
             values.push(if v.is_finite() {
                 MatrixCell::Finite(v)
@@ -3659,6 +3528,7 @@ pub fn exec_lrtest(session: &mut StataSession, rest: &str) -> Result<(), Session
             prefix,
         })
     };
+    let (m1, m2) = (&listed_result(session, m1)?, &listed_result(session, m2)?);
     let mod1 = fetch(m1)?;
     let mod2 = fetch(m2)?;
     if !force {

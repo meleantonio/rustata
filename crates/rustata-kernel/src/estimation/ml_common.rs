@@ -10,6 +10,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 
 use faer::traits::pulp::{Arch, Simd, WithSimd};
+use fixreg_core::sweeps::{Leaves, Order, Sweep, Waiting};
+use rustata_mata::opt_core::sweep_all_by_rows;
 use statrs::distribution::{ChiSquared, ContinuousCDF};
 
 use crate::commands::extract_if_in;
@@ -27,7 +29,7 @@ use crate::estimation::group_numbers::{number_groups, number_texts};
 use crate::estimation::ols_direct::cluster_hc::ClusterHc;
 use crate::estimation::product_factor::{
     Decisions, Drift, MIN_LISTED, SparseInverse, doubt, has_used_blocks, note_variance_rounding,
-    reject_blocks, settled, small_model, variance_rounding,
+    reject_blocks, settled, small_model, stands_in, variance_rounding,
 };
 use crate::estimation::result::FeKeyAtom;
 use crate::estimation::sample::{
@@ -678,7 +680,11 @@ impl WithSimd for BlockInverse<'_> {
 
     #[inline(always)]
     fn with_simd<S: Simd>(self, _simd: S) -> Self::Output {
-        gauss_jordan::<4>(self.a, self.n)
+        if self.n >= MANY_PIVOTS && !stands_in() {
+            gauss_jordan_waiting::<64>(self.a, self.n)
+        } else {
+            gauss_jordan::<4>(self.a, self.n)
+        }
     }
 }
 
@@ -762,6 +768,107 @@ fn gauss_jordan<const B: usize>(a: &[f64], n: usize) -> Option<Vec<f64>> {
         }
     }
     Some(m)
+}
+
+/// [`gauss_jordan`] for a matrix that does not fit the cache: `B` pivots wait, and one pass over the
+/// matrix takes them out. There have to be at least `8 B` columns.
+#[inline(always)]
+fn gauss_jordan_waiting<const B: usize>(a: &[f64], n: usize) -> Option<Vec<f64>> {
+    let mut m = a.to_vec();
+    // Row `order[i]` of `m` is row `i` after the exchanges so far: the rows stay where they are.
+    let mut order: Vec<usize> = (0..n).collect();
+    let mut zeros = vec![0.0; n];
+    let scale = (0..n)
+        .map(|i| m[i * n + i].abs())
+        .fold(0.0f64, f64::max)
+        .max(f64::MIN_POSITIVE);
+    let mut waiting = Waiting::new(n);
+    let (mut row, mut factors) = (vec![0.0; n], vec![0.0; n]);
+    // The columns of the next `B` pivots, which no step waits for.
+    let mut block: Vec<[f64; B]> = m.chunks_exact(n).map(first_cells).collect();
+    for start in (0..n).step_by(B) {
+        let end = (start + B).min(n);
+        for col in start..end {
+            let k = col - start;
+            let size = |i: usize| block[order[i]][k].abs();
+            let at = (col..n).max_by(|&x, &y| {
+                let order = size(x).partial_cmp(&size(y));
+                order.unwrap_or(std::cmp::Ordering::Equal)
+            })?;
+            let p = order[at];
+            let pv = block[p][k];
+            if pv.abs() <= 1e-14 * scale || !pv.is_finite() {
+                return None;
+            }
+            order.swap(at, col);
+            let old_row = &mut m[p * n..][..n];
+            row.copy_from_slice(old_row);
+            waiting.subtract_from_row(p, &mut row);
+            waiting.forget_row(p);
+            block[p][k] = 1.0;
+            row[start..end].copy_from_slice(&block[p][..end - start]);
+            for x in &mut row {
+                *x /= pv;
+            }
+            old_row.copy_from_slice(&row);
+            let pivot: [f64; B] = first_cells(&row[start..end]);
+            block[p] = pivot;
+            zeros[p] /= pv;
+            let zero = zeros[p];
+            for (r, (cells, factor)) in block.iter_mut().zip(&mut factors).enumerate() {
+                *factor = 0.0;
+                if r == p {
+                    continue;
+                }
+                let f = std::mem::replace(&mut cells[k], zeros[r]);
+                if f != 0.0 {
+                    zeros[r] -= f * zero;
+                    *factor = f;
+                    for (cell, v) in cells.iter_mut().zip(&pivot) {
+                        *cell -= f * v;
+                    }
+                }
+            }
+            waiting.push(&row, &factors);
+        }
+        waiting.subtract_from_matrix(
+            &mut m,
+            #[inline(always)]
+            |first, rows| {
+                for (row, cells) in rows.chunks_exact_mut(n).zip(&mut block[first..]) {
+                    row[start..end].copy_from_slice(&cells[..end - start]);
+                    *cells = first_cells(&row[end..]);
+                }
+            },
+        );
+    }
+    for cells in m.chunks_exact_mut(n) {
+        row.copy_from_slice(cells);
+        for (&c, &v) in order.iter().zip(&row) {
+            cells[c] = v;
+        }
+    }
+    for i in 0..n {
+        // Where the exchanges before this one have put the row
+        let mut from = order[i];
+        while from < i {
+            from = order[from];
+        }
+        if from > i {
+            let (above, below) = m.split_at_mut(from * n);
+            above[i * n..][..n].swap_with_slice(&mut below[..n]);
+        }
+    }
+    Some(m)
+}
+
+/// The first `B` cells of a row, with zeros where it ends before.
+#[inline(always)]
+fn first_cells<const B: usize>(row: &[f64]) -> [f64; B] {
+    let mut cells = [0.0; B];
+    let count = row.len().min(B);
+    cells[..count].copy_from_slice(&row[..count]);
+    cells
 }
 
 /// `row -= factors[0] * pivots[0]`, then `row -= factors[1] * pivots[1]`, ..., without the columns
@@ -1549,6 +1656,32 @@ impl WaitingPivots {
         }
         self.at.clear();
     }
+}
+
+/// From this many columns on, many pivots go through the curvature of the optimizer together: it no
+/// longer fits the cache.
+const MANY_PIVOTS: usize = 1_000;
+
+/// The sweeps for the optimizer of `glm` and `ml`: [`sweep_all_by_rows`], faster for large matrices.
+pub(crate) fn sweep_many_by_rows(
+    m: &mut [f64],
+    n: usize,
+    next: &mut dyn FnMut(&[f64]) -> Option<usize>,
+) {
+    let is_large = n >= MANY_PIVOTS && !stands_in();
+    let sweep = [sweep_all_by_rows, sweep_waiting][usize::from(is_large)];
+    sweep(m, n, next);
+}
+
+/// [`sweep_all_by_rows`], where the pivots wait for each other, in the other triangle: for the pivot `k`
+/// with the diagonal `d`, a step there is `(a[i,k] / d) a[k,j]` and here `a[i,k] (a[k,j] / d)`. In a
+/// symmetric matrix that is the step of the cell `[j,i]` there.
+fn sweep_waiting(m: &mut [f64], n: usize, next: &mut dyn FnMut(&[f64]) -> Option<usize>) {
+    let mut sweeps = Sweep::new(m, n, Leaves::MinusInverse, Order::LargestFirst);
+    while let Some(k) = next(sweeps.diagonal()) {
+        sweeps.pivot(k);
+    }
+    sweeps.finish();
 }
 
 /// How many times its floor a pivot may be, or the other way round, for the last digits to matter.
@@ -2724,10 +2857,7 @@ pub(crate) fn validate_syntax_if_in_weight(
     in_range: Option<&crate::commands::InRange>,
     weight: Option<&WeightSpec>,
 ) -> Result<(), SessionError> {
-    let saved_rng = session.rng_state();
-    let checked = check_syntax_if_in_weight(session, if_expr, in_range, weight);
-    session.set_rng_state(saved_rng);
-    checked
+    session.without_drawing(|| check_syntax_if_in_weight(session, if_expr, in_range, weight))
 }
 
 fn check_syntax_if_in_weight(
@@ -5029,6 +5159,8 @@ pub(crate) fn apply_jackknife_weight_adjustment(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::estimation::ml;
+    use rustata_mata::opt_core;
 
     #[test]
     fn whole_number_groups_count_by_first_appearance() {
@@ -5236,12 +5368,20 @@ mod tests {
                 ("no pivots", vec![0.0; n * n]),
             ];
             for (name, a) in designs {
-                let (many, many_rank) = invsym_pivoted(&a, n, 0);
-                let (one, one_rank) = invsym_pivoted(&a, n, n);
-                assert_eq!(many_rank, one_rank, "{name}, n={n}");
-                for (k, (x, y)) in many.iter().zip(&one).enumerate() {
-                    let same = x.to_bits() == y.to_bits() || x.is_nan() && y.is_nan();
-                    assert!(same, "{name}, n={n}, cell {k}: {x:e} and {y:e}");
+                let optimizer = |sweeps| opt_core::sym_invsym_pivoted(&a, n, sweeps);
+                for ((many, many_rank), (one, one_rank)) in [
+                    (invsym_pivoted(&a, n, 0), invsym_pivoted(&a, n, n)),
+                    (optimizer(sweep_waiting), optimizer(sweep_all_by_rows)),
+                ] {
+                    assert_eq!(many_rank, one_rank, "{name}, n={n}");
+                    for (k, (x, y)) in many.iter().zip(&one).enumerate() {
+                        let same = x.to_bits() == y.to_bits() || x.is_nan() && y.is_nan();
+                        assert!(same, "{name}, n={n}, cell {k}: {x:e} and {y:e}");
+                    }
+                }
+                for tested in [(0..n).collect(), (1..n).step_by(2).collect::<Vec<_>>()] {
+                    let free = |many| ml::free_beside(&a, n, &tested, many);
+                    assert_eq!(free(0), free(usize::MAX), "{name}, n={n}");
                 }
             }
         }
@@ -5301,16 +5441,35 @@ mod tests {
             let inverse = reference(&dense, n);
             assert!(n == 1 || inverse.is_some(), "n={n}");
             assert_eq!(bits(invert(&dense, n)), bits(inverse), "n={n}");
+            // Needs eight columns for each pivot that waits
+            let waiting = |a: &[f64]| match n {
+                128.. => gauss_jordan_waiting::<16>(a, n),
+                64.. => gauss_jordan_waiting::<8>(a, n),
+                8.. => gauss_jordan_waiting::<1>(a, n),
+                _ => reference(a, n),
+            };
+            assert_eq!(bits(waiting(&dense)), bits(invert(&dense, n)), "n={n}");
+            // Of several largest cells in a column, the last one is the pivot
+            let whole: Vec<f64> = (0..n * n)
+                .map(|k| {
+                    let (r, c) = ((k / n) as f64, (k % n) as f64);
+                    (2.0 * (1.3 * r + 0.7 * c * c + 0.9 * r * c + 0.1).sin()).round()
+                })
+                .collect();
+            let inverse = reference(&whole, n);
+            assert!(n < 63 || inverse.is_some(), "n={n}");
+            assert_eq!(bits(waiting(&whole)), bits(inverse.clone()), "n={n}");
+            assert_eq!(bits(invert(&whole, n)), bits(inverse), "n={n}");
             if n >= 2 {
                 let mut singular = dense.clone();
                 singular.copy_within(0..n, n);
                 assert_eq!(bits(invert(&singular, n)), bits(reference(&singular, n)));
+                assert_eq!(bits(waiting(&singular)), bits(reference(&singular, n)));
                 let mut poisoned = dense;
                 poisoned[n + 1] = f64::NAN;
-                assert_eq!(
-                    invert(&poisoned, n).is_none(),
-                    reference(&poisoned, n).is_none()
-                );
+                let is_refused = reference(&poisoned, n).is_none();
+                assert_eq!(invert(&poisoned, n).is_none(), is_refused);
+                assert_eq!(waiting(&poisoned).is_none(), is_refused);
             }
         }
     }

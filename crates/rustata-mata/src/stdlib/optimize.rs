@@ -1001,6 +1001,7 @@ fn run_derivative(
         nrtol: field_f64(s, "nrtol").unwrap_or(1e-5),
         ignore_nrtol: string_of(&field(s, "ignorenrtol")) == "on",
         constraints,
+        ..OptConfig::default()
     };
     let ended = !restarts(s) && field_f64(s, "r_errorcode") != Some(1.0);
     let nargs = field_f64(s, "nargs").unwrap_or(0.0) as usize;

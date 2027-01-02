@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "case_id": "drop_all_without_variables",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 22,
+      "variables": [
+        {
+          "name": "v1",
+          "storage_type": {
+            "kind": "str",
+            "width": 43
+          },
+          "label": null,
+          "display_format": "%43s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "drop _all 0: 0 0 0 [] [] 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "drop * 0: 111 9 0 [a label] [b] 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "drop x* 0: 111 9 0 [a label] [b] 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "drop _all * 0: 111 9 0 [a label] [b] 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "drop x 0: 111 9 0 [a label] [b] 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "drop _all x 0: 111 9 0 [a label] [b] 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "drop (_all) 0: 0 0 0 [] [] 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "drop if 1 0: 0 0 0 [a label] [b] 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "drop in 1/3 0: 0 6 0 [a label] [b] 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "keep _all 0: 0 9 0 [a label] [b] 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "frame default: drop _all 0: 0 0 0 [] [] 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "drop _all 1: 0 0 0 [] [] 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "drop * 1: 0 0 0 [] [] 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "drop x* 1: 0 0 0 [] [] 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "drop _all * 1: 0 0 0 [] [] 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "drop x 1: 0 0 0 [] [] 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "drop _all x 1: 0 0 0 [] [] 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "drop (_all) 1: 0 0 0 [] [] 0 0"
+            },
+            {
+              "kind": "str",
+              "value": "drop if 1 1: 0 0 1 [a label] [b] 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "drop in 1/3 1: 0 6 1 [a label] [b] 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "keep _all 1: 0 9 1 [a label] [b] 1 0"
+            },
+            {
+              "kind": "str",
+              "value": "frame default: drop _all 1: 0 0 0 [] [] 0 0"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "(file out.txt not found)\n(encoding automatically selected: ISO-8859-1)\n(1 var, 22 obs)\n",
+    "output_files": {},
+    "completed": true
+  }
+}

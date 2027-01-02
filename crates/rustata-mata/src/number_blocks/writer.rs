@@ -466,6 +466,17 @@ impl<'a> Writer<'a> {
                 let holds = self.condition(condition)?;
                 self.split(holds, to, waiting)?;
             }
+            Do::UnlessCompare { to, .. } if pass.records.contains_key(&at) => {
+                let (record, mask) = (pass.records[&at], self.flow.mask);
+                let (x, dst) = (self.number(record.other)?, self.new_mask());
+                self.op(Op::Record {
+                    dst,
+                    record,
+                    x,
+                    mask,
+                });
+                self.split(dst, to, waiting)?;
+            }
             Do::UnlessCompare { how, a, b, to } => {
                 if !pass.is_inside(to) && self.flow.mask.is_none() {
                     let (a, b) = (self.number(a)?, self.number(b)?);
@@ -486,6 +497,7 @@ impl<'a> Writer<'a> {
                 return Ok(false);
             }
             Do::Back { .. } => {}
+            Do::Count { .. } => self.blocks.inner.push(self.flow.mask),
             Do::SetCell {
                 from,
                 matrix,

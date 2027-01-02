@@ -5,6 +5,8 @@ mod held;
 pub(crate) mod inner_sorts;
 pub(crate) mod json_form;
 pub(crate) mod kept_files;
+pub(crate) mod kept_fits;
+mod locals;
 mod log_file;
 pub mod memory_fs;
 mod scalar_map;
@@ -16,7 +18,7 @@ pub mod workspace;
 pub(crate) mod write_file;
 
 use std::borrow::Cow;
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 #[cfg(not(target_arch = "wasm32"))]
@@ -39,7 +41,9 @@ use crate::estimation::EstimationResult;
 use crate::plot::PlotSpec;
 use crate::runtime::control_flow::StoredProgram;
 use crate::runtime::expr::ByGroupContext;
-use held::{Fixed, Kept};
+use held::{Fixed, Kept, Noted, Numbered};
+use kept_fits::Printed;
+use locals::{LocalFrame, LocalFrames, MacroText};
 
 pub use cancel::{CancelToken, INTERRUPTED_MESSAGE, INTERRUPTED_RC, OutputSink};
 pub use checkpoint::{DatasetCheckpoint, LargeValues};
@@ -52,7 +56,8 @@ pub use memory_fs::{
     WorkspaceDelta, WorkspaceDeltaMeta, WorkspaceFileMeta,
 };
 pub use scalar_map::ScalarMap;
-pub(crate) use scalar_map::{LaterNumber, LaterWork};
+pub(crate) use scalar_map::{LaterNumber, LaterPlan, LaterWork};
+pub(crate) use smcl::character as smcl_character;
 pub use transcript::{
     CURRENT_TRANSCRIPT_SCHEMA_VERSION, PersistedTranscript, TranscriptEntry, TranscriptOrigin,
     append_transcript_entries, load_transcript, reserve_session_sequence, save_transcript,
@@ -511,16 +516,71 @@ impl AdoProvenance {
 /// stack-wise, so a caller reuses `__000001` after a callee that allocated it returns).
 #[derive(Debug, Clone, Default)]
 struct FrameResources {
-    preserved: Option<Preserved>,
-    /// Tempvars this frame had allocated when it preserved (the snapshot may hold them).
-    preserved_tempvars: Vec<String>,
-    /// The snapshot is the working dataset again (see [`StataSession::restore_at_program_end`]).
-    came_back: bool,
+    /// What it preserved, by the name of the data frame that was the current one.
+    preserved: BTreeMap<String, Preserved>,
+    /// The snapshot of the current data frame is the working dataset again: its
+    /// [`Preserved::tempvars`] (see [`StataSession::restore_at_program_end`]).
+    came_back: Option<Vec<String>>,
     tempvars: Vec<String>,
     tempnames: Vec<String>,
     tempfiles: TempFiles,
     temp_counter_base: u64,
     tempfile_counter_base: u64,
+    /// When the frame began, for [`StataDataset::made_temporary_since`].
+    began: u64,
+}
+
+impl FrameResources {
+    /// The snapshots of `preserve`.
+    fn preserved_data(&self) -> impl Iterator<Item = &StataDataset> {
+        let preserved = self.preserved.values();
+        preserved.filter_map(|preserved| preserved.data.as_deref())
+    }
+}
+
+/// The variables of `data` named by `temps`, or also those whose names start with one of them if
+/// `prefixed` (see [`StataSession::release_frame_resources`]).
+fn temporary_variables(data: &StataDataset, temps: &[&String], prefixed: bool) -> Vec<String> {
+    if !prefixed {
+        // `temps` may have a name twice.
+        let mut found: Vec<String> = Vec::with_capacity(temps.len());
+        for temp in temps {
+            if data.variable_index(temp.as_str()).is_some() && !found.contains(temp) {
+                found.push((*temp).clone());
+            }
+        }
+        return found;
+    }
+    // Few names begin as every temporary name does, and wide data have many others.
+    let variables = data.variables().iter().map(|var| var.name.as_str());
+    let alike: Vec<&str> = variables
+        .filter(|name| name.starts_with(TEMPORARY_NAME))
+        .collect();
+    if alike.is_empty() {
+        return Vec::new();
+    }
+    // Sorted, and without the names that start with another one: then the last of them that is not
+    // above a name is the only one that the name can start with.
+    let mut sorted: Vec<&str> = temps.iter().map(|temp| temp.as_str()).collect();
+    sorted.sort_unstable();
+    sorted.dedup_by(|name, before| name.starts_with(*before));
+    let is_temporary = |name: &&str| {
+        let after = sorted.partition_point(|temp| temp <= name);
+        after > 0 && name.starts_with(sorted[after - 1])
+    };
+    let found = alike.into_iter().filter(is_temporary);
+    found.map(str::to_string).collect()
+}
+
+impl FrameResources {
+    /// Whether the frame has nothing to give back: no temporary name, and no data preserved.
+    fn is_untouched(&self) -> bool {
+        self.preserved.is_empty()
+            && self.came_back.is_none()
+            && self.tempvars.is_empty()
+            && self.tempnames.is_empty()
+            && self.tempfiles.paths.is_empty()
+    }
 }
 
 /// The `tempfile` paths of a frame, in the order in which they were allocated.
@@ -612,13 +672,27 @@ fn forget_temporary<T>(
     }
 }
 
-/// What `preserve` saved in a frame.
+/// What `preserve` saved of a data frame.
 #[derive(Debug, Clone)]
-enum Preserved {
-    /// `preserve`: a full dataset snapshot.
-    Data(Box<StataDataset>),
-    /// `preserve, changed`: only the "changed since last save" flag; restoring leaves the data.
-    FlagOnly,
+struct Preserved {
+    /// A full dataset snapshot. `None` for `preserve, changed`, which saves only the "changed since
+    /// last save" flag: restoring leaves the data.
+    data: Option<Box<StataDataset>>,
+    /// The tempvars that the program had allocated by then (the snapshot may hold them).
+    tempvars: Vec<String>,
+}
+
+/// Fits the `e(sample)` marker of a snapshot that comes back to the estimation results of now, see
+/// [`StataSession::restore_preserved_snapshot`].
+fn fit_sample(data: &mut StataDataset, has_results: bool) {
+    if !has_results {
+        if data.active_sample().is_some() {
+            let _ = data.set_active_sample(None);
+        }
+    } else if data.active_sample().is_none() {
+        let n_obs = data.n_obs();
+        let _ = data.set_active_sample(Some(vec![false; n_obs]));
+    }
 }
 
 /// Monotonic dataset revision counters (see [`StataSession::dataset_revision`] and
@@ -690,115 +764,30 @@ fn incarnation_id(session_id: &str, seq: u64, nanos: u128) -> String {
     format!("{session_id}-inc-{seq}-{nanos}-{random:016x}")
 }
 
-/// `true` for positive-integer positional local macro names (`"1"`, `"2"`, ...).
-fn is_positional_local_name(name: &str) -> bool {
-    let bytes = name.as_bytes();
-    !bytes.is_empty() && bytes[0] != b'0' && bytes.iter().all(u8::is_ascii_digit)
+/// Programs by their lowercase names.
+type Programs = BTreeMap<String, Arc<StoredProgram>>;
+
+/// The text of a `version` command with its number.
+#[derive(Debug, Clone)]
+pub(crate) struct Version {
+    text: MacroText,
+    number: f64,
 }
 
-/// Keep local `*` synchronized with contiguous non-empty positional locals `1`, `2`, ...
-/// (black-box Stata 19.5: `local 1 " "` updates `*` to `"  ..."`, `local 1` empties `*`).
-fn refresh_frame_positional_star(frame: &mut LocalFrame) {
-    frame.star = OnceCell::new();
+impl Version {
+    fn new(text: impl Into<MacroText>) -> Self {
+        let text = text.into();
+        let head = text.as_str().split(',').next().unwrap_or_default();
+        let number = head.split_whitespace().next().unwrap_or_default();
+        let number = number.parse().unwrap_or(19.5);
+        Self { text, number }
+    }
 }
 
-/// The local macros of one call frame (top level, do-file or program).
-#[derive(Debug, Clone, Default)]
-struct LocalFrame {
-    /// Every macro but `*`.
-    macros: BTreeMap<String, String>,
-    /// `*`: joined from `1`, `2`, ... when it is read, because joining it at every write to one
-    /// of them makes a loop of `macro shift` cubic. Without text it is not set.
-    star: OnceCell<String>,
-}
-
-impl LocalFrame {
-    fn star(&self) -> Option<&String> {
-        let star = self.star.get_or_init(|| {
-            (1usize..)
-                .map_while(|idx| self.macros.get(&idx.to_string()))
-                .map(String::as_str)
-                .take_while(|value| !value.is_empty())
-                .collect::<Vec<_>>()
-                .join(" ")
-        });
-        (!star.is_empty()).then_some(star)
-    }
-
-    fn take_star(&mut self) -> Option<String> {
-        self.star();
-        self.star.take().filter(|star| !star.is_empty())
-    }
-
-    fn get(&self, name: &str) -> Option<&String> {
-        if name == "*" {
-            return self.star();
-        }
-        self.macros.get(name)
-    }
-
-    fn insert(&mut self, name: String, value: String) -> Option<String> {
-        if name == "*" {
-            let old = self.take_star();
-            self.star = OnceCell::from(value);
-            return old;
-        }
-        self.macros.insert(name, value)
-    }
-
-    fn remove(&mut self, name: &str) -> Option<String> {
-        if name == "*" {
-            return self.insert(name.to_string(), String::new());
-        }
-        self.macros.remove(name)
-    }
-
-    /// Move the text of `1`, `2`, ... `by` places down; the last ones go. Returns whether one of
-    /// them was a [`StataSession::LONG_MACRO`].
-    fn shift_positional(&mut self, by: usize) -> bool {
-        refresh_frame_positional_star(self);
-        let digits = (Bound::Included("1"), Bound::Excluded(":"));
-        let mut texts: Vec<(usize, &mut String)> = (self.macros.range_mut::<str, _>(digits))
-            .filter(|(name, _)| is_positional_local_name(name))
-            .filter_map(|(name, text)| Some((name.parse().ok()?, text)))
-            .collect();
-        texts.sort_unstable_by_key(|(idx, _)| *idx);
-        // The first gap ends them.
-        let count = (1..).zip(&texts).take_while(|(at, (idx, _))| at == idx);
-        let count = count.count();
-        let texts = &mut texts[..count];
-        let any_long = texts
-            .iter()
-            .any(|(_, text)| text.len() >= StataSession::LONG_MACRO);
-        for at in by..count {
-            *texts[at - by].1 = std::mem::take(texts[at].1);
-        }
-        for idx in count.saturating_sub(by) + 1..=count {
-            self.macros.remove(&idx.to_string());
-        }
-        any_long
-    }
-
-    fn names(&self) -> Vec<String> {
-        let mut names: Vec<String> = self.macros.keys().cloned().collect();
-        if self.star().is_some() {
-            let at = names.partition_point(|name| name.as_str() < "*");
-            names.insert(at, "*".to_string());
-        }
-        names
-    }
-
-    /// All macros, `*` among them when it is set.
-    fn into_macros(mut self) -> BTreeMap<String, String> {
-        if let Some(star) = self.take_star() {
-            self.macros.insert("*".to_string(), star);
-        }
-        self.macros
-    }
-
-    fn from_macros(mut macros: BTreeMap<String, String>) -> Self {
-        let star = OnceCell::from(macros.remove("*").unwrap_or_default());
-        Self { macros, star }
+// The number follows from the text.
+impl PartialEq for Version {
+    fn eq(&self, other: &Self) -> bool {
+        self.text == other.text
     }
 }
 
@@ -831,11 +820,12 @@ pub(crate) enum DisplayedEtable {
     },
 }
 
-/// Serializable representation of the top-level frame's `preserve` snapshot.
+/// Serializable representation of what the top-level frame preserved of one data frame.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum PreservedCheckpoint {
-    Data(DatasetCheckpoint),
-    FlagOnly,
+pub struct PreservedCheckpoint {
+    /// `None` for `preserve, changed`.
+    pub data: Option<DatasetCheckpoint>,
+    pub tempvars: Vec<String>,
 }
 
 /// Serializable snapshot of committed session state (top-level locals, working directory, globals,
@@ -849,9 +839,9 @@ pub struct SessionCheckpoint {
     pub dataset: DatasetCheckpoint,
     pub current_frame: String,
     pub other_frames: BTreeMap<String, DatasetCheckpoint>,
-    pub top_preserved: Option<PreservedCheckpoint>,
+    /// By the name of the data frame.
     #[serde(default)]
-    pub top_preserved_tempvars: Vec<String>,
+    pub preserved: BTreeMap<String, PreservedCheckpoint>,
     #[serde(default)]
     pub top_tempvars: Vec<String>,
     #[serde(default)]
@@ -903,10 +893,8 @@ impl SessionCheckpoint {
     /// stands for the same contents.
     #[must_use]
     pub fn parts(&self) -> BTreeSet<String> {
-        let preserved = match &self.top_preserved {
-            Some(PreservedCheckpoint::Data(dataset)) => Some(dataset),
-            Some(PreservedCheckpoint::FlagOnly) | None => None,
-        };
+        let preserved = self.preserved.values();
+        let preserved = preserved.filter_map(|preserved| preserved.data.as_ref());
         let datasets = std::iter::once(&self.dataset)
             .chain(self.other_frames.values())
             .chain(preserved);
@@ -962,6 +950,13 @@ impl Births {
     }
 }
 
+/// See [`StataSession::before_run`].
+pub(crate) struct BeforeRun {
+    random: crate::runtime::rng::StataRng,
+    sort: SortStream,
+    last_match: Vec<Option<String>>,
+}
+
 /// Public, standalone Stata execution session.
 ///
 /// Directly owns all live process-scoped Stata state (dataset handle, local macro frame stack,
@@ -989,11 +984,13 @@ pub struct StataSession {
     kept_files: kept_files::KeptFiles,
     /// The fixed effects of the last `reghdfe`, for the next one.
     pub(crate) known_design: crate::estimation::reghdfe::known::KnownDesign,
+    /// What earlier fits have left, for when they come again.
+    kept_fits: kept_fits::KeptFits,
     /// Named Stata 17+ `collect` / `table` rendered grids keyed by case-sensitive collection name.
     collected_tables: Fixed<BTreeMap<String, CollectedTable>>,
     /// Active collection name for `collect style` / `collect export`.
     current_collection: Fixed<Option<String>>,
-    local_frames: Vec<LocalFrame>,
+    local_frames: Noted<LocalFrames>,
     program_class_stack: Vec<ProgramClass>,
     globals: BTreeMap<String, String>,
     /// See [`StataSession::long_macro_writes`].
@@ -1021,17 +1018,19 @@ pub struct StataSession {
     /// unholding a middle slot lets the next store reuse that slot position).
     stored_estimate_slots: Fixed<Vec<Option<String>>>,
     last_rc: i32,
-    programs: Fixed<BTreeMap<String, Arc<StoredProgram>>>,
+    programs: Fixed<Numbered<Programs>>,
     output_buffer: Kept<smcl::Printed>,
     /// What `display` left for the next call: SMCL or as-is mode, an open paragraph.
     smcl: smcl::SmclState,
     output_enabled: bool,
-    version: String,
+    version: Version,
     /// Caller/user Stata version (`c(userversion)`), updated only at top-level (outside programs
     /// and loops) or with `, user`.
-    user_version: String,
+    user_version: Version,
     /// `_caller()`: `c(version)` where the running program or do-file was called.
     caller_version: f64,
+    /// Whether a command runs that reads dates by its own version, not by `version`.
+    own_dates: bool,
     default_numeric_type: StataStorageType,
     /// `set varabbrev on|off` (`c(varabbrev)`): whether varlists accept unique abbreviations.
     varabbrev: bool,
@@ -1044,12 +1043,12 @@ pub struct StataSession {
     ///
     /// Interior mutability lets expression evaluation (which borrows the session immutably)
     /// record captures that a later `regexs(n)` call in the same or a following expression reads.
-    last_regex_captures: RefCell<Vec<Option<String>>>,
+    last_regex_captures: Noted<RefCell<Vec<Option<String>>>>,
     /// `mt64` random-number generator (`set seed`, `runiform()`, `rnormal()`); interior
     /// mutability lets expression evaluation draw variates through an immutable session borrow.
     rng: RefCell<crate::runtime::rng::StataRng>,
     /// The random numbers that `sort` shuffles rows with (`set sortseed`).
-    sort_stream: Cell<SortStream>,
+    sort_stream: Noted<Cell<SortStream>>,
     /// Notes on what a program reads and leaves, while it runs beside others.
     watch: Option<Box<watch::Watch>>,
     /// How many more searches of `ml` count, see [`Self::limit_searches`].
@@ -1072,7 +1071,7 @@ pub struct StataSession {
     /// Active `by`/`bysort` group context for group-relative `_n`, `_N`, and `var[exp]`.
     by_group_context: Option<ByGroupContext>,
     /// Resources owned by each local macro frame (aligned with `local_frames`).
-    frame_resources: Vec<FrameResources>,
+    frame_resources: Noted<Vec<FrameResources>>,
     /// Next `tempvar`/`tempname` number (`__000000`, `__000001`, ...).
     temp_counter: u64,
     /// Number of the last allocated `tempfile` (`St<pid>_<tag>.000001`, ...).
@@ -1088,7 +1087,7 @@ pub struct StataSession {
     else_skip: bool,
     /// Pending `return` results of each executing program (aligned with `program_class_stack`;
     /// `Some` for `rclass` programs). Posted to `r()` when the program exits.
-    pending_r_returns: Vec<Option<ReturnStore>>,
+    pending_r_returns: Noted<Vec<Option<ReturnStore>>>,
     /// Disk `.ado` search path (`adopath`).
     ado_path: Fixed<Vec<AdoPathEntry>>,
     /// Resolved `PERSONAL`/`PLUS`/`OLDPLACE` directories.
@@ -1100,14 +1099,14 @@ pub struct StataSession {
     /// `(command_lower, shadowed_local_path)` pairs already warned about under `PreferNative`.
     shadowed_local_ado_warnings: Fixed<BTreeSet<(String, PathBuf)>>,
     /// Provenance of each autoloaded (main) program, keyed by lowercase program name.
-    ado_programs: Fixed<BTreeMap<String, AdoProvenance>>,
+    ado_programs: Fixed<Numbered<BTreeMap<String, AdoProvenance>>>,
     /// Which of them stand in `execution_trace` with the file they come from now.
-    ado_traced: Fixed<BTreeSet<String>>,
+    ado_traced: Fixed<Numbered<BTreeSet<String>>>,
     /// Private subprograms of each loaded `.ado` file (file key -> lowercase name -> program).
-    ado_private: Fixed<BTreeMap<String, BTreeMap<String, Arc<StoredProgram>>>>,
+    ado_private: Fixed<Numbered<BTreeMap<String, Programs>>>,
     /// `.ado` file context of each executing program (aligned with program calls; `Some` for a
     /// program defined in a disk `.ado` file), used to resolve private subprograms.
-    ado_context: Vec<Option<String>>,
+    ado_context: Vec<Option<Arc<str>>>,
     /// Constraints of the most recent `test` (for `test ..., accumulate`), bound to the active
     /// estimation results they were built on.
     test_constraints: Option<TestConstraints>,
@@ -1138,6 +1137,8 @@ pub struct StataSession {
     shell_policy: Fixed<ShellPolicy>,
     /// Policy controlling live network package fetches (`ssc` / `net` over HTTPS).
     network_policy: Fixed<NetworkPolicy>,
+    /// Where `webuse` looks for datasets.
+    webuse_address: Fixed<Option<String>>,
     /// Test-only switch to ignore ambient `RUSTATA_OFFLINE` / `RUSTATA_PKG_MIRROR` env vars.
     #[cfg(test)]
     ignore_ambient_pkg_env: bool,
@@ -1166,6 +1167,7 @@ pub struct StataSession {
     histogram_build_count: u64,
     /// `.ado` language-spine state (held results, constraints, byable program frames).
     ado_spine: Fixed<crate::runtime::ado_spine::AdoSpineState>,
+    pub(crate) margins_runs: crate::estimation::margins::MarginsRuns,
     /// `postfile` handles, `timer`s, `pause` and `set` options of the data-glue commands.
     data_glue: Fixed<crate::commands::data_glue::GlueState>,
     /// Active / last-posted programmable `ml` model and evaluator context.
@@ -1289,9 +1291,10 @@ impl StataSession {
             saved_dta_filedates: BTreeMap::new().into(),
             kept_files: kept_files::KeptFiles::default(),
             known_design: Default::default(),
+            kept_fits: kept_fits::KeptFits::default(),
             collected_tables: BTreeMap::new().into(),
             current_collection: None.into(),
-            local_frames: vec![LocalFrame::default()],
+            local_frames: Noted::default(),
             program_class_stack: Vec::new(),
             globals: BTreeMap::new(),
             long_macro_writes: 0,
@@ -1312,21 +1315,22 @@ impl StataSession {
             stored_estimate_order: Vec::new().into(),
             stored_estimate_slots: Vec::new().into(),
             last_rc: 0,
-            programs: BTreeMap::new().into(),
+            programs: Fixed::default(),
             output_buffer: smcl::Printed::default().into(),
             smcl: smcl::SmclState::new(80),
             output_enabled: true,
-            version: "19.5".to_string(),
-            user_version: "19.5".to_string(),
+            version: Version::new("19.5"),
+            user_version: Version::new("19.5"),
             caller_version: 19.5,
+            own_dates: false,
             default_numeric_type: StataStorageType::Float,
             varabbrev: true,
             matsize: 400,
             transcript: Vec::new().into(),
             execution_trace: Vec::new().into(),
-            last_regex_captures: RefCell::new(Vec::new()),
+            last_regex_captures: RefCell::new(Vec::new()).into(),
             rng: RefCell::new(crate::runtime::rng::StataRng::default()),
-            sort_stream: Cell::default(),
+            sort_stream: Noted::default(),
             watch: None,
             searches_left: Cell::default(),
             log_files: Vec::new().into(),
@@ -1336,22 +1340,22 @@ impl StataSession {
             by_recall_depth: 0,
             zero_byte_marker_pool: Vec::new(),
             by_group_context: None,
-            frame_resources: vec![FrameResources::default()],
+            frame_resources: vec![FrameResources::default()].into(),
             temp_counter: 0,
             tempfile_counter: 0,
             file_handles: BTreeMap::new().into(),
             written_files: BTreeMap::new().into(),
             private_temp_dir: None.into(),
             else_skip: false,
-            pending_r_returns: Vec::new(),
+            pending_r_returns: Vec::new().into(),
             ado_path: default_ado_path().into(),
             ado_sysdirs: AdoSysdirs::from_env().into(),
             site_ado_dir: None.into(),
             community_dispatch_policy: CommunityDispatchPolicy::Auto.into(),
             shadowed_local_ado_warnings: BTreeSet::new().into(),
-            ado_programs: BTreeMap::new().into(),
-            ado_traced: BTreeSet::new().into(),
-            ado_private: BTreeMap::new().into(),
+            ado_programs: Fixed::default(),
+            ado_traced: Fixed::default(),
+            ado_private: Fixed::default(),
             ado_context: Vec::new(),
             test_constraints: None,
             estimation_generation: 0,
@@ -1366,6 +1370,7 @@ impl StataSession {
             workspace_policy: WorkspaceRootPolicy::Unrestricted.into(),
             shell_policy: ShellPolicy::Default.into(),
             network_policy: NetworkPolicy::Default.into(),
+            webuse_address: None.into(),
             #[cfg(test)]
             ignore_ambient_pkg_env: false,
             #[cfg(test)]
@@ -1380,6 +1385,7 @@ impl StataSession {
             column_summary_cache: None,
             histogram_build_count: 0,
             ado_spine: crate::runtime::ado_spine::AdoSpineState::default().into(),
+            margins_runs: crate::estimation::margins::MarginsRuns::default(),
             data_glue: crate::commands::data_glue::GlueState::default().into(),
             ml_store: crate::estimation::ml::MlSessionStore::default().into(),
             putexcel_target: None.into(),
@@ -1676,6 +1682,13 @@ impl StataSession {
         }
     }
 
+    /// [`Self::fs_open_dta`] for a file that was downloaded.
+    pub(crate) fn open_dta_bytes(bytes: Vec<u8>) -> (DtaSource, Option<String>) {
+        let file_date = extract_dta_header_timestamp(&bytes);
+        let input = DtaInput::Bytes(Arc::new(bytes));
+        (DtaSource { input, kept: None }, file_date)
+    }
+
     fn filedate_key(&self, path: &Path) -> PathBuf {
         if self.memory_fs.is_some() {
             path.to_path_buf()
@@ -1770,10 +1783,8 @@ impl StataSession {
     /// The datasets a checkpoint covers: the current one, the other frames, and what the
     /// top-level `preserve` saved.
     fn checkpoint_datasets(&self) -> impl Iterator<Item = &StataDataset> {
-        let preserved = match self.frame_resources.first().map(|f| &f.preserved) {
-            Some(Some(Preserved::Data(ds))) => Some(ds.as_ref()),
-            _ => None,
-        };
+        let preserved = self.frame_resources.first().into_iter();
+        let preserved = preserved.flat_map(FrameResources::preserved_data);
         std::iter::once(&self.dataset)
             .chain(self.other_frames.values())
             .chain(preserved)
@@ -1799,16 +1810,16 @@ impl StataSession {
     #[must_use]
     pub fn export_checkpoint(&self) -> SessionCheckpoint {
         let top_frame = self.frame_resources.first();
-        let top_preserved = match top_frame.and_then(|f| f.preserved.as_ref()) {
-            Some(Preserved::Data(ds)) => {
-                Some(PreservedCheckpoint::Data(self.checkpoint_dataset(ds)))
-            }
-            Some(Preserved::FlagOnly) => Some(PreservedCheckpoint::FlagOnly),
-            None => None,
+        let save = |(frame, preserved): (&String, &Preserved)| {
+            let data = preserved.data.as_ref();
+            let checkpoint = PreservedCheckpoint {
+                data: data.map(|data| self.checkpoint_dataset(data)),
+                tempvars: preserved.tempvars.clone(),
+            };
+            (frame.clone(), checkpoint)
         };
-        let top_preserved_tempvars = top_frame
-            .map(|f| f.preserved_tempvars.clone())
-            .unwrap_or_default();
+        let preserved = top_frame.into_iter().flat_map(|f| &f.preserved);
+        let preserved = preserved.map(save).collect();
         let top_tempvars = top_frame.map(|f| f.tempvars.clone()).unwrap_or_default();
         let top_tempnames = top_frame.map(|f| f.tempnames.clone()).unwrap_or_default();
         let top_tempfiles = top_frame
@@ -1821,8 +1832,7 @@ impl StataSession {
             .unwrap_or_default();
         let top_temp_counter_base = top_frame.map(|f| f.temp_counter_base).unwrap_or(0);
         let top_tempfile_counter_base = top_frame.map(|f| f.tempfile_counter_base).unwrap_or(0);
-        let top_locals = self.local_frames.first().cloned();
-        let top_locals = top_locals.map(LocalFrame::into_macros).unwrap_or_default();
+        let top_locals = self.local_frames.outermost().clone().into_macros();
         let large = LargeValues::of(self);
         let returns = |returns: &ReturnStore, parts| {
             returns.with_matrices(checkpoint::small_matrices(&returns.matrices, parts))
@@ -1842,8 +1852,7 @@ impl StataSession {
                 .iter()
                 .map(|(name, ds)| (name.clone(), self.checkpoint_dataset(ds)))
                 .collect(),
-            top_preserved,
-            top_preserved_tempvars,
+            preserved,
             top_tempvars,
             top_tempnames,
             top_tempfiles,
@@ -1902,11 +1911,17 @@ impl StataSession {
             .into_iter()
             .map(|(name, saved)| Ok((name, load(saved)?)))
             .collect::<Result<BTreeMap<_, _>, SessionError>>()?;
-        let restored_preserved = match checkpoint.top_preserved {
-            Some(PreservedCheckpoint::Data(saved)) => Some(Preserved::Data(Box::new(load(saved)?))),
-            Some(PreservedCheckpoint::FlagOnly) => Some(Preserved::FlagOnly),
-            None => None,
-        };
+        let preserved = checkpoint.preserved.into_iter();
+        let preserved = preserved
+            .map(|(frame, saved)| {
+                let data = saved
+                    .data
+                    .map(|data| load(data).map(Box::new))
+                    .transpose()?;
+                let tempvars = saved.tempvars;
+                Ok((frame, Preserved { data, tempvars }))
+            })
+            .collect::<Result<BTreeMap<_, _>, SessionError>>()?;
         self.current_frame = checkpoint.current_frame;
         *self.other_frames = other_frames;
         self.working_directory = PathBuf::from(checkpoint.working_directory);
@@ -1932,11 +1947,11 @@ impl StataSession {
         (self.scalars.keys()).for_each(|name| self.births.add(Named::Scalar, name));
         (self.matrices.keys()).for_each(|name| self.births.add(Named::Matrix, name));
         self.r_returns = checkpoint.r_returns;
-        self.displayed_etable = None;
-        self.r_returns_etable_grace = 0;
+        self.clear_displayed_etable();
         self.e_returns = checkpoint.e_returns;
         self.s_returns = checkpoint.s_returns;
         self.active_estimation = checkpoint.active_estimation;
+        self.estimates_changed();
         *self.stored_estimates = checkpoint.stored_estimates;
         *self.stored_estimate_order = checkpoint.stored_estimate_order;
         *self.stored_estimate_slots = if checkpoint.stored_estimate_slots.is_empty() {
@@ -1954,17 +1969,12 @@ impl StataSession {
         *self.plot_counter = checkpoint.plot_counter;
         *self.community_dispatch_policy = checkpoint.community_dispatch_policy;
         self.shadowed_local_ado_warnings.clear();
-        let top_locals = LocalFrame::from_macros(checkpoint.top_locals);
-        if self.local_frames.is_empty() {
-            self.local_frames.push(top_locals);
-        } else {
-            self.local_frames[0] = top_locals;
-        }
+        self.local_frames
+            .set_outermost(LocalFrame::from_macros(checkpoint.top_locals));
         if self.frame_resources.is_empty() {
             self.frame_resources.push(FrameResources::default());
         }
-        self.frame_resources[0].preserved = restored_preserved;
-        self.frame_resources[0].preserved_tempvars = checkpoint.top_preserved_tempvars;
+        self.frame_resources[0].preserved = preserved;
         self.frame_resources[0].tempvars = checkpoint.top_tempvars;
         self.frame_resources[0].tempnames = checkpoint.top_tempnames;
         self.frame_resources[0].tempfiles = checkpoint
@@ -1987,6 +1997,11 @@ impl StataSession {
 
     pub fn ado_spine_mut(&mut self) -> &mut crate::runtime::ado_spine::AdoSpineState {
         &mut self.ado_spine
+    }
+
+    /// `set level` and the constraints. `kept_fits` compares them, so nobody is noted who asks.
+    pub(crate) fn spine_settings(&self) -> crate::runtime::ado_spine::SpineSettings<'_> {
+        self.ado_spine.unnoted().settings()
     }
 
     /// Execute a single command or inline snippet through the unified re-entrant executor.
@@ -2036,7 +2051,7 @@ impl StataSession {
             0,
             false,
         );
-        self.pop_local_frame();
+        self.drop_local_frame();
         res
     }
 
@@ -2087,6 +2102,13 @@ impl StataSession {
         self.replace_dataset(dataset);
     }
 
+    /// Puts `data` in the place of the data in memory and returns these. What
+    /// [`StataDataset::made_temporary_since`] tells about them stays true.
+    pub(crate) fn exchange_dataset(&mut self, mut data: StataDataset) -> StataDataset {
+        data.outlive(&self.dataset);
+        std::mem::replace(self.dataset_mut(), data)
+    }
+
     /// The data in memory are about to be thrown away: a file that has just been written from them
     /// may be read again.
     pub(crate) fn keep_saved_columns(&self) {
@@ -2099,7 +2121,8 @@ impl StataSession {
     }
 
     /// Install `dataset` and count the replacement as one structural change.
-    fn replace_dataset(&mut self, dataset: StataDataset) {
+    fn replace_dataset(&mut self, mut dataset: StataDataset) {
+        dataset.outlive(&self.dataset);
         self.keep_saved_columns();
         self.note_replaced(watch::DATA | watch::SHAPE);
         self.dataset = dataset;
@@ -2215,7 +2238,8 @@ impl StataSession {
                 format!("frame {from} not found"),
             ));
         }
-        if self.frame_exists(to) && !replace {
+        // Black-box Stata 19.5: no frame is copied onto itself.
+        if self.frame_exists(to) && (!replace || from == to) {
             return Err(SessionError::runtime(
                 110,
                 format!("frame {to} already defined"),
@@ -2231,8 +2255,8 @@ impl StataSession {
         };
         if to == self.current_frame {
             self.set_dataset(cloned);
-        } else {
-            self.other_frames.insert(to.to_string(), cloned);
+        } else if let Some(gone) = self.other_frames.insert(to.to_string(), cloned) {
+            self.dataset.outlive(&gone);
         }
         Ok(())
     }
@@ -2241,17 +2265,15 @@ impl StataSession {
     pub fn frame_drop(&mut self, name: &str) -> Result<(), SessionError> {
         self.note_refused();
         if name == self.current_frame {
-            return Err(SessionError::runtime(
-                111,
-                "cannot drop current frame".to_string(),
-            ));
+            return Err(SessionError::runtime(119, "cannot drop current frame"));
         }
-        if self.other_frames.remove(name).is_none() {
+        let Some(gone) = self.other_frames.remove(name) else {
             return Err(SessionError::runtime(
                 111,
                 format!("frame {name} not found"),
             ));
-        }
+        };
+        self.dataset.outlive(&gone);
         self.known_design.forget();
         Ok(())
     }
@@ -2261,9 +2283,6 @@ impl StataSession {
         self.note_refused();
         if !self.frame_exists(old) {
             return Err(SessionError::runtime(111, format!("frame {old} not found")));
-        }
-        if old == new {
-            return Ok(());
         }
         if self.frame_exists(new) {
             return Err(SessionError::runtime(
@@ -2282,7 +2301,9 @@ impl StataSession {
     /// Reset all frames back to a single empty `"default"` frame (`frames reset` / `clear frames`).
     pub fn frame_reset(&mut self) {
         self.note_refused();
-        self.other_frames.clear();
+        for gone in std::mem::take(&mut *self.other_frames).values() {
+            self.dataset.outlive(gone);
+        }
         self.current_frame = "default".to_string();
         self.set_dataset(StataDataset::new());
     }
@@ -2304,7 +2325,9 @@ impl StataSession {
     /// never decreases, including across `clear`, `use`, `restore`, and frame exits. Only
     /// comparisons between values are meaningful.
     #[must_use]
+    #[cfg_attr(any(test, debug_assertions), track_caller)]
     pub fn dataset_revision(&self) -> u64 {
+        self.note_refused_in_fit();
         self.revisions.fold(self.dataset.epochs());
         self.revisions.dataset.get()
     }
@@ -2316,7 +2339,9 @@ impl StataSession {
     /// `restore`). In-place value changes such as `replace` leave it unchanged, so a Mata view
     /// stamped with it stays valid exactly until the next structural change.
     #[must_use]
+    #[cfg_attr(any(test, debug_assertions), track_caller)]
     pub fn structural_revision(&self) -> u64 {
+        self.note_refused_in_fit();
         self.revisions.fold(self.dataset.epochs());
         self.revisions.structural.get()
     }
@@ -2324,7 +2349,9 @@ impl StataSession {
     /// Record an in-place change the dataset cannot observe itself: bumps
     /// [`Self::dataset_revision`] only. Changes made through `StataDataset` methods are
     /// tracked automatically.
+    #[cfg_attr(any(test, debug_assertions), track_caller)]
     pub fn bump_dataset_revision(&mut self) {
+        self.note_refused_in_fit();
         self.revisions.fold(self.dataset.epochs());
         self.revisions.bump_dataset();
     }
@@ -2332,7 +2359,9 @@ impl StataSession {
     /// Record a structural change the dataset cannot observe itself: bumps both
     /// [`Self::dataset_revision`] and [`Self::structural_revision`]. Changes made through
     /// `StataDataset` methods are tracked automatically.
+    #[cfg_attr(any(test, debug_assertions), track_caller)]
     pub fn bump_structural_revision(&mut self) {
+        self.note_refused_in_fit();
         self.revisions.fold(self.dataset.epochs());
         self.revisions.bump_structural();
     }
@@ -2956,6 +2985,11 @@ impl StataSession {
         &self.data_glue
     }
 
+    /// The options that `set` has recorded. `kept_fits` compares them, so nobody is noted who asks.
+    pub(crate) const fn set_options(&self) -> &BTreeMap<String, String> {
+        self.data_glue.unnoted().options()
+    }
+
     /// Mutable [`Self::data_glue_state`].
     pub(crate) fn data_glue_state_mut(&mut self) -> &mut crate::commands::data_glue::GlueState {
         &mut self.data_glue
@@ -2981,52 +3015,71 @@ impl StataSession {
 
     #[must_use]
     pub fn version(&self) -> &str {
-        &self.version
+        self.version.text.as_str()
     }
 
-    /// Parse the active Stata version number (`c(version)`), ignoring
+    /// The active Stata version number (`c(version)`), ignoring
     /// trailing options like `, missing` or `, user`.
     #[must_use]
-    pub fn version_num(&self) -> f64 {
-        let head = self
-            .version
-            .split(',')
-            .next()
-            .unwrap_or(&self.version)
-            .split_whitespace()
-            .next()
-            .unwrap_or("");
-        head.parse::<f64>().unwrap_or(19.5)
+    pub const fn version_num(&self) -> f64 {
+        self.version.number
     }
 
-    pub fn set_version(&mut self, version: impl Into<String>) {
-        self.version = version.into();
+    pub fn set_version(&mut self, version: impl Into<MacroText>) {
+        self.version = Version::new(version);
     }
 
     #[must_use]
     pub fn user_version(&self) -> &str {
-        &self.user_version
+        self.user_version.text.as_str()
     }
 
-    /// Parse `c(userversion)`, ignoring trailing options like `, missing` or `, user`.
+    /// `c(userversion)`, ignoring trailing options like `, missing` or `, user`.
     #[must_use]
-    pub fn user_version_num(&self) -> f64 {
-        let head = self
-            .user_version
-            .split(',')
-            .next()
-            .unwrap_or(&self.user_version)
-            .split_whitespace()
-            .next()
-            .unwrap_or("");
-        head.parse::<f64>().unwrap_or(19.5)
+    pub const fn user_version_num(&self) -> f64 {
+        self.user_version.number
     }
 
-    pub fn set_user_version(&mut self, version: impl Into<String>) {
-        self.user_version = version.into();
+    pub fn set_user_version(&mut self, version: impl Into<MacroText>) {
+        self.user_version = Version::new(version);
+        self.tell_user_version();
+    }
+
+    /// The random numbers of the next `set seed` go by the version of the user.
+    fn tell_user_version(&mut self) {
         let version = self.user_version_num();
         self.rng.get_mut().set_user_version(version);
         crate::estimation::factor::set_thread_user_version(version);
+    }
+
+    /// The version and that of the user, for [`Self::set_versions`].
+    pub(crate) fn versions(&self) -> [Version; 2] {
+        [self.version.clone(), self.user_version.clone()]
+    }
+
+    /// Go back to the versions that [`Self::versions`] has given.
+    pub(crate) fn set_versions(&mut self, versions: [Version; 2]) {
+        [self.version, self.user_version] = versions;
+        self.tell_user_version();
+    }
+
+    /// Whether `date()` and `daily()` follow the rule of old do-files, see
+    /// [`rustata_mata::stdlib::DateMask::old`].
+    pub(crate) fn has_old_dates(&self) -> bool {
+        !self.own_dates && self.version_num() < 10.0
+    }
+
+    /// `run` something that reads dates by its own, new version.
+    pub(crate) fn with_own_dates<T>(&mut self, run: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = self.replace_own_dates(true);
+        let result = run(self);
+        self.replace_own_dates(outer);
+        result
+    }
+
+    /// Set whether dates are read as under a new version, and return what held before.
+    pub(crate) fn replace_own_dates(&mut self, own: bool) -> bool {
+        std::mem::replace(&mut self.own_dates, own)
     }
 
     /// The value of `_caller()`.
@@ -3055,16 +3108,13 @@ impl StataSession {
             .push((class == ProgramClass::RClass).then(ReturnStore::default));
     }
 
-    /// Leave the innermost program. An `rclass` program that completed (`post`) replaces `r()`
-    /// with its pending `return` results (clearing `r()` when it returned nothing).
-    pub(crate) fn pop_program_class(&mut self, post: bool) {
+    /// Leave the innermost program. An `rclass` program replaces `r()` with its pending `return`
+    /// results (clearing `r()` when it returned nothing), also when it ends with an error.
+    pub(crate) fn pop_program_class(&mut self) {
         self.program_class_stack.pop();
-        if let Some(Some(pending)) = self.pending_r_returns.pop()
-            && post
-        {
+        if let Some(Some(pending)) = self.pending_r_returns.pop() {
             self.r_returns = pending;
-            self.displayed_etable = None;
-            self.r_returns_etable_grace = 0;
+            self.clear_displayed_etable();
         }
     }
 
@@ -3082,99 +3132,112 @@ impl StataSession {
     /// Read a local macro strictly from the active top call frame (matching Stata frame isolation).
     #[must_use]
     pub fn local_macro(&self, name: &str) -> Option<&str> {
-        self.local_frames
-            .last()
-            .and_then(|frame| frame.get(name))
-            .map(String::as_str)
+        self.local_frames.current().get(name)
     }
 
-    pub fn set_local_macro(&mut self, name: impl Into<String>, value: impl Into<String>) {
-        if self.local_frames.is_empty() {
-            self.local_frames.push(LocalFrame::default());
-        }
-        let value = value.into();
-        let name = name.into();
-        let is_pos = is_positional_local_name(&name);
-        if let Some(frame) = self.local_frames.last_mut() {
-            let old = if value.is_empty() {
-                frame.remove(&name)
-            } else {
-                frame.insert(name, value)
-            };
-            if is_pos {
-                refresh_frame_positional_star(frame);
-            }
-            self.count_long_macro_write(old);
-        }
+    pub fn set_local_macro<'a>(
+        &mut self,
+        name: impl Into<Cow<'a, str>>,
+        value: impl Into<MacroText>,
+    ) {
+        let old = self
+            .local_frames
+            .current_mut()
+            .set(&name.into(), value.into());
+        self.count_long_macro_write(old);
     }
 
     /// [`Self::set_local_macro`] in the memory of the text that `value` replaces.
     pub(crate) fn put_local_macro(&mut self, name: &str, value: &str) {
-        let frame = self.local_frames.last_mut();
-        let text = frame.and_then(|frame| frame.macros.get_mut(name));
-        match text.filter(|text| text.capacity() < Self::LONG_MACRO) {
-            Some(text) if !value.is_empty() && !is_positional_local_name(name) => {
-                text.clear();
-                text.push_str(value);
-            }
-            _ => self.set_local_macro(name, value),
+        let old = self.local_frames.current_mut().put(name, value);
+        self.count_long_macro_write(old);
+    }
+
+    /// Set `0` and the positional locals `1`, `2`, ... of a call to its `arguments`, and `*` with
+    /// them. Without any arguments nothing is set.
+    pub(crate) fn set_arguments(&mut self, arguments: &str) {
+        let arguments = arguments.trim();
+        if arguments.is_empty() {
+            return;
         }
+        self.set_local_macro("0", arguments);
+        let frame = self.local_frames.current_mut();
+        let (mut at, mut any_long) = (0, false);
+        crate::runtime::visit_program_args(arguments, |text| {
+            at += 1;
+            any_long |= frame.set_positional(at, text.into()) >= Self::LONG_MACRO;
+        });
+        self.long_macro_writes += u64::from(any_long);
+    }
+
+    /// Put `tokens` into the positional locals `1`, `2`, ... in place of all that there are, and `*`
+    /// with them.
+    pub(crate) fn set_tokens(&mut self, tokens: Vec<String>) {
+        let frame = self.local_frames.current_mut();
+        let mut any_long = frame.end_positional(tokens.len());
+        for (at, token) in (1..).zip(tokens) {
+            any_long |= frame.set_positional(at, token.into()) >= Self::LONG_MACRO;
+        }
+        self.long_macro_writes += u64::from(any_long);
+    }
+
+    /// Copy the positional locals `1`, `2`, ... to the macros with these `names`.
+    pub(crate) fn name_arguments(&mut self, names: &[impl AsRef<str>]) {
+        let frame = self.local_frames.current_mut();
+        let mut any_long = false;
+        let mut set = |frame: &mut LocalFrame, name: &str, text| {
+            any_long |= frame.set(name, text) >= Self::LONG_MACRO;
+        };
+        let is_number = |name: &str| name.starts_with(|c: char| c.is_ascii_digit());
+        if names.iter().any(|name| is_number(name.as_ref())) {
+            // `args 2 1` exchanges them.
+            let texts = (1..=names.len()).map(|at| frame.positional(at).into());
+            let texts: Vec<MacroText> = texts.collect();
+            for (name, text) in names.iter().zip(texts) {
+                set(frame, name.as_ref(), text);
+            }
+        } else {
+            for (at, name) in (1..).zip(names) {
+                let text = frame.positional(at).into();
+                set(frame, name.as_ref(), text);
+            }
+        }
+        self.long_macro_writes += u64::from(any_long);
     }
 
     /// Set a local macro in the caller's frame (`c_local`); falls back to the current frame at
     /// top level.
-    pub fn set_caller_local_macro(&mut self, name: impl Into<String>, value: impl Into<String>) {
-        let depth = self.local_frames.len();
-        if depth < 2 {
-            self.set_local_macro(name, value);
-            return;
-        }
-        let (name, value) = (name.into(), value.into());
-        let is_pos = is_positional_local_name(&name);
-        let frame = &mut self.local_frames[depth - 2];
-        let old = if value.is_empty() {
-            frame.remove(&name)
-        } else {
-            frame.insert(name, value)
-        };
-        if is_pos {
-            refresh_frame_positional_star(frame);
-        }
+    pub fn set_caller_local_macro<'a>(
+        &mut self,
+        name: impl Into<Cow<'a, str>>,
+        value: impl Into<MacroText>,
+    ) {
+        let old = self
+            .local_frames
+            .caller_mut()
+            .set(&name.into(), value.into());
         self.count_long_macro_write(old);
     }
 
     /// Names of the local macros visible in the current frame.
     #[must_use]
     pub fn local_macro_names(&self) -> Vec<String> {
-        self.local_frames
-            .last()
-            .map(LocalFrame::names)
-            .unwrap_or_default()
+        self.local_frames.current().names()
     }
 
     /// Follow a change of the positional locals of the current frame in `*`.
     pub(crate) fn refresh_positional_star(&mut self) {
-        if let Some(frame) = self.local_frames.last_mut() {
-            refresh_frame_positional_star(frame);
-        }
+        self.local_frames.current_mut().refresh_star();
     }
 
     /// `macro shift` by `by` places in the current frame. `*` follows.
     pub(crate) fn shift_positional_locals(&mut self, by: usize) {
-        if let Some(frame) = self.local_frames.last_mut() {
-            self.long_macro_writes += u64::from(frame.shift_positional(by));
-        }
+        let any_long = self.local_frames.current_mut().shift_positional(by);
+        self.long_macro_writes += u64::from(any_long);
     }
 
     pub fn remove_local_macro(&mut self, name: &str) {
-        let is_pos = is_positional_local_name(name);
-        if let Some(frame) = self.local_frames.last_mut() {
-            let old = frame.remove(name);
-            if is_pos {
-                refresh_frame_positional_star(frame);
-            }
-            self.count_long_macro_write(old);
-        }
+        self.set_local_macro(name, "");
     }
 
     /// The length in bytes from which [`Self::long_macro_writes`] watches a macro; comparing a
@@ -3190,19 +3253,19 @@ impl StataSession {
         self.long_macro_writes
     }
 
-    fn count_long_macro_write(&mut self, old: Option<String>) {
-        if old.is_some_and(|old| old.len() >= Self::LONG_MACRO) {
-            self.long_macro_writes += 1;
-        }
+    /// Count that a macro whose text had `old` bytes was replaced or removed.
+    fn count_long_macro_write(&mut self, old: usize) {
+        self.long_macro_writes += u64::from(old >= Self::LONG_MACRO);
     }
 
     /// Push a new call frame (`do`/`run` file or program): an isolated local macro namespace
     /// plus its own `preserve` slot and temporary-resource scope.
     pub fn push_local_frame(&mut self) {
-        self.local_frames.push(LocalFrame::default());
+        self.local_frames.push();
         self.frame_resources.push(FrameResources {
             temp_counter_base: self.temp_counter,
             tempfile_counter_base: self.tempfile_counter,
+            began: crate::dataset::dataset_epoch_now(),
             ..FrameResources::default()
         });
     }
@@ -3210,14 +3273,29 @@ impl StataSession {
     /// Pop the innermost call frame, releasing its resources: a dataset preserved in this frame
     /// is restored, tempvars are dropped, tempname scalars/matrices/file handles are removed,
     /// tempfiles are deleted, and temp-name counters rewind. The top-level frame is never popped.
+    pub fn drop_local_frame(&mut self) {
+        if self.local_frames.len() <= 1 {
+            return;
+        }
+        match self.frame_resources.pop() {
+            Some(resources) if resources.is_untouched() => {
+                self.temp_counter = resources.temp_counter_base;
+                self.tempfile_counter = resources.tempfile_counter_base;
+            }
+            Some(resources) => self.release_frame_resources(resources),
+            None => {}
+        }
+        self.local_frames.pop();
+    }
+
+    /// [`Self::drop_local_frame`] with the macros that the frame had.
     pub fn pop_local_frame(&mut self) -> Option<BTreeMap<String, String>> {
         if self.local_frames.len() <= 1 {
             return None;
         }
-        if let Some(resources) = self.frame_resources.pop() {
-            self.release_frame_resources(resources);
-        }
-        self.local_frames.pop().map(LocalFrame::into_macros)
+        let macros = self.local_frames.current().clone().into_macros();
+        self.drop_local_frame();
+        Some(macros)
     }
 
     /// At the end of a `sortpreserve` program: the data that it preserved and did not restore come
@@ -3230,19 +3308,28 @@ impl StataSession {
         if frame.tempnames.contains(&self.current_frame) {
             return;
         }
-        match frame.preserved.take() {
-            Some(Preserved::Data(snapshot)) => {
-                frame.came_back = true;
-                self.restore_preserved_snapshot(*snapshot);
-            }
-            other => frame.preserved = other,
+        if let Some(preserved) = frame.preserved.remove(&self.current_frame)
+            && let Some(snapshot) = preserved.data
+        {
+            frame.came_back = Some(preserved.tempvars);
+            self.restore_preserved_snapshot(*snapshot);
+        }
+    }
+
+    /// [`StataDataset::remove_column`] in what the program that ends now preserved of a data frame.
+    pub(crate) fn remove_from_preserved(&mut self, frame: &str, name: &str, column: u64) {
+        if let Some(resources) = self.frame_resources.last_mut()
+            && let Some(preserved) = resources.preserved.get_mut(frame)
+            && let Some(snapshot) = &mut preserved.data
+        {
+            snapshot.remove_column(name, column);
         }
     }
 
     fn release_frame_resources(&mut self, resources: FrameResources) {
         // Tempvars are dropped from the frame's working dataset FIRST, then a snapshot this
         // frame preserved is restored; from the restored data only the tempvars that this frame
-        // already owned when it preserved (`preserved_tempvars`) are dropped. A caller variable
+        // already owned when it preserved ([`Preserved::tempvars`]) are dropped. A caller variable
         // that happens to share a tempvar's name (it was dropped after `preserve`) therefore
         // always survives frame exit. A variable named by a `tempname` is dropped too.
         //
@@ -3258,8 +3345,23 @@ impl StataSession {
             .chain(&resources.tempnames)
             .collect();
         let prefixed_vars = allocated.len() >= 3;
-        if !resources.came_back {
+        // Black-box Stata 19.5: if neither the frame nor one that it called made a variable with
+        // such a name, those with the names of its `tempvar`s are older ones of the user, which
+        // it met in another data frame or loaded from a file, and stay.
+        let made_some = self.dataset.made_temporary_since(resources.began)
+            || (self.other_frames.values()).any(|data| data.made_temporary_since(resources.began));
+        if made_some && resources.came_back.is_none() {
             self.drop_temporary_variables(&allocated, prefixed_vars);
+        }
+        // It may have copied them or changed the data frame. Look first: repetitions on several
+        // threads may not change other data frames.
+        let has_some =
+            |data: &StataDataset| !temporary_variables(data, &allocated, prefixed_vars).is_empty();
+        if made_some && self.other_frames.values().any(has_some) {
+            for data in self.other_frames.values_mut() {
+                let temporary = temporary_variables(data, &allocated, prefixed_vars);
+                let _ = data.remove_variables(&temporary);
+            }
         }
         self.with_unnoted_spine(|session| {
             session.ado_spine.drop_temporary_holds(&allocated);
@@ -3267,28 +3369,12 @@ impl StataSession {
         for name in &allocated {
             if self.current_frame == **name {
                 // Black-box Stata 19.5: if a program exits while its tempname frame is active,
-                // Stata switches back to `default` (dropping the temporary frame).
-                if self.frame_change("default").is_err() {
-                    let target_name = self
-                        .other_frames
-                        .keys()
-                        .find(|k| !allocated.iter().any(|a| a.as_str() == k.as_str()))
-                        .cloned();
-                    if let Some(other) = target_name {
-                        let _ = self.frame_change(&other);
-                    } else {
-                        self.current_frame = "default".to_string();
-                        self.dataset = StataDataset::new();
-                        self.column_summary_cache = None;
-                        self.known_design.forget();
-                        self.revisions.observed.set(self.dataset.epochs());
-                        self.revisions.bump_structural();
-                    }
-                }
+                // Stata switches back to `default`, and makes an empty one if that is gone.
+                let _ = self.frame_create("default", StataDataset::new());
+                let _ = self.frame_change("default");
             }
             if self.other_frames.contains_key(*name) {
-                self.other_frames.remove(*name);
-                self.known_design.forget();
+                let _ = self.frame_drop(name);
             }
         }
         let temp_stored: Vec<String> = self
@@ -3303,13 +3389,34 @@ impl StataSession {
                 let _ = self.dataset.remove_variable(&slot.effective_sample_var());
             }
         }
+        // Black-box Stata 19.5: every snapshot comes back in the data frame of its name, whatever
+        // the current one is, and also if that is gone by now. A temporary one stays away.
         let mut came_back = resources.came_back;
-        if let Some(Preserved::Data(snapshot)) = resources.preserved {
-            self.restore_preserved_snapshot(*snapshot);
-            came_back = true;
+        for (frame, preserved) in resources.preserved {
+            let Some(snapshot) = preserved.data else {
+                // `preserve, changed` has no data: a frame that is gone by now comes back empty.
+                let is_gone = frame != self.current_frame
+                    && !self.other_frames.contains_key(&frame)
+                    && !allocated.contains(&&frame);
+                if is_gone {
+                    self.restore_other_frame(frame, StataDataset::new(), &[]);
+                }
+                continue;
+            };
+            if frame == self.current_frame {
+                self.restore_preserved_snapshot(*snapshot);
+                came_back = Some(preserved.tempvars);
+            } else if !allocated.contains(&&frame) {
+                let owned: Vec<&String> = preserved.tempvars.iter().collect();
+                let temporary = match made_some {
+                    true => temporary_variables(&snapshot, &owned, prefixed_vars),
+                    false => Vec::new(),
+                };
+                self.restore_other_frame(frame, *snapshot, &temporary);
+            }
         }
-        if came_back {
-            let owned: Vec<&String> = resources.preserved_tempvars.iter().collect();
+        if let Some(owned) = came_back.filter(|_| made_some) {
+            let owned: Vec<&String> = owned.iter().collect();
             self.drop_temporary_variables(&owned, prefixed_vars);
         }
         let [_, of_scalars, of_matrices] = &mut self.births.of;
@@ -3331,39 +3438,7 @@ impl StataSession {
     /// Drop the variables named by `temps` (exactly), or also every variable whose name starts
     /// with one of them when `prefixed` (see [`Self::release_frame_resources`]).
     fn drop_temporary_variables(&mut self, temps: &[&String], prefixed: bool) {
-        if temps.is_empty() {
-            return;
-        }
-        let unique: Vec<String> = if !prefixed {
-            // Deduplicate in case `temps` listed the same tempvar twice.
-            let mut unique: Vec<String> = Vec::with_capacity(temps.len());
-            for temp in temps {
-                if self.dataset.variable_index(temp.as_str()).is_some() && !unique.contains(temp) {
-                    unique.push((*temp).clone());
-                }
-            }
-            unique
-        } else {
-            // Few names begin as every temporary name does, and wide data have many others.
-            let variables = self.dataset.variables().iter().map(|var| var.name.as_str());
-            let alike: Vec<&str> = variables
-                .filter(|name| name.starts_with(TEMPORARY_NAME))
-                .collect();
-            if alike.is_empty() {
-                return;
-            }
-            // Sorted, and without the names that start with another one: then the last of them
-            // that is not above a name is the only one that the name can start with.
-            let mut sorted: Vec<&str> = temps.iter().map(|temp| temp.as_str()).collect();
-            sorted.sort_unstable();
-            sorted.dedup_by(|name, before| name.starts_with(*before));
-            let is_temporary = |name: &&str| {
-                let after = sorted.partition_point(|temp| temp <= name);
-                after > 0 && name.starts_with(sorted[after - 1])
-            };
-            let doomed = alike.into_iter().filter(is_temporary);
-            doomed.map(str::to_string).collect()
-        };
+        let unique = temporary_variables(&self.dataset, temps, prefixed);
         if !unique.is_empty() {
             if self.by_recall_depth > 0 {
                 // Recycle uniquely owned bounded byte-marker tempvars in `O(|group|)` time by
@@ -3438,7 +3513,7 @@ impl StataSession {
 
     /// `preserve`: snapshot the dataset (including sort order, characteristics, `e(sample)`,
     /// and stored `_est_*` masks) into the current frame. A second `preserve` in the same frame
-    /// fails with `r(621)`.
+    /// fails with `r(621)`, unless another data frame is the current one (black-box Stata 19.5).
     pub fn preserve_dataset(&mut self) -> Result<(), SessionError> {
         if self.has_preserved_dataset() {
             return Err(SessionError::runtime(621, "already preserved"));
@@ -3446,14 +3521,19 @@ impl StataSession {
         let snapshot = Box::new(self.dataset().clone());
         snapshot.share_searches_of(&self.dataset);
         let frame = self.current_frame_resources();
-        frame.preserved_tempvars = frame
-            .tempvars
-            .iter()
-            .chain(&frame.tempnames)
-            .cloned()
-            .collect();
-        frame.preserved = Some(Preserved::Data(snapshot));
+        let tempvars = frame.tempvars.iter().chain(&frame.tempnames);
+        let tempvars = tempvars.cloned().collect();
+        self.keep_preserved(Preserved {
+            data: Some(snapshot),
+            tempvars,
+        });
         Ok(())
+    }
+
+    fn keep_preserved(&mut self, preserved: Preserved) {
+        let frame = self.current_frame.clone();
+        let resources = self.current_frame_resources();
+        resources.preserved.insert(frame, preserved);
     }
 
     /// `preserve, changed`: preserve only the "data changed" flag in the current frame, so a
@@ -3462,32 +3542,37 @@ impl StataSession {
         if self.has_preserved_dataset() {
             return Err(SessionError::runtime(621, "already preserved"));
         }
-        self.current_frame_resources().preserved = Some(Preserved::FlagOnly);
+        self.keep_preserved(Preserved {
+            data: None,
+            tempvars: Vec::new(),
+        });
         Ok(())
     }
 
-    /// `restore` / `restore, preserve` / `restore, not` against the current frame's snapshot
-    /// (`r(622)` when this frame preserved nothing). Estimation results (`e()`) are untouched;
-    /// `e(sample)` and stored masks come back with the restored dataset (an all-zero
-    /// `e(sample)` when the snapshot predates the current estimation results; see
+    /// `restore` / `restore, preserve` / `restore, not` against the current frame's snapshot of the
+    /// current data frame (`r(622)` when this frame preserved nothing of it). Estimation results
+    /// (`e()`) are untouched; `e(sample)` and stored masks come back with the restored dataset (an
+    /// all-zero `e(sample)` when the snapshot predates the current estimation results; see
     /// `restore_preserved_snapshot`).
     pub fn restore_dataset(&mut self, mode: RestoreMode) -> Result<(), SessionError> {
-        let frame = self.current_frame_resources();
-        let Some(preserved) = frame.preserved.take() else {
+        let resources = self.frame_resources.last_mut();
+        let preserved = resources.and_then(|top| top.preserved.remove(&self.current_frame));
+        let Some(mut preserved) = preserved else {
             return Err(SessionError::runtime(622, "nothing to restore"));
         };
-        match (mode, preserved) {
-            (RestoreMode::Restore, Preserved::Data(snapshot)) => {
-                self.restore_preserved_snapshot(*snapshot);
+        match mode {
+            RestoreMode::Restore => {
+                if let Some(snapshot) = preserved.data.take() {
+                    self.restore_preserved_snapshot(*snapshot);
+                }
             }
-            (RestoreMode::KeepSnapshot, Preserved::Data(snapshot)) => {
-                self.restore_preserved_snapshot((*snapshot).clone());
-                self.current_frame_resources().preserved = Some(Preserved::Data(snapshot));
+            RestoreMode::KeepSnapshot => {
+                if let Some(snapshot) = &preserved.data {
+                    self.restore_preserved_snapshot((**snapshot).clone());
+                }
+                self.keep_preserved(preserved);
             }
-            (RestoreMode::KeepSnapshot, Preserved::FlagOnly) => {
-                self.current_frame_resources().preserved = Some(Preserved::FlagOnly);
-            }
-            (RestoreMode::Restore | RestoreMode::Discard, _) => {}
+            RestoreMode::Discard => {}
         }
         Ok(())
     }
@@ -3511,14 +3596,20 @@ impl StataSession {
     fn restore_preserved_snapshot(&mut self, snapshot: StataDataset) {
         snapshot.share_searches_of(&self.dataset);
         self.replace_dataset(snapshot);
-        if !self.has_estimation_results() {
-            if self.dataset.active_sample().is_some() {
-                let _ = self.dataset.set_active_sample(None);
-            }
-        } else if self.dataset.active_sample().is_none() {
-            let n_obs = self.dataset.n_obs();
-            let _ = self.dataset.set_active_sample(Some(vec![false; n_obs]));
+        let has_results = self.has_estimation_results();
+        fit_sample(&mut self.dataset, has_results);
+    }
+
+    /// The same at the end of a program for a data frame that is not the current one, without the
+    /// variables `temporary`.
+    fn restore_other_frame(&mut self, frame: String, mut data: StataDataset, temporary: &[String]) {
+        self.note_refused();
+        fit_sample(&mut data, self.has_estimation_results());
+        let _ = data.remove_variables(temporary);
+        if let Some(gone) = self.other_frames.get(&frame) {
+            data.outlive(gone);
         }
+        self.other_frames.insert(frame, data);
     }
 
     /// Estimation results are posted: `e(b)` exists or `e(cmd)` is set (or a kernel estimator
@@ -3534,12 +3625,11 @@ impl StataSession {
         self.e_returns.matrices.contains_key("b") || command.is_some_and(|cmd| !cmd.is_empty())
     }
 
-    /// Whether the current frame holds a preserved dataset.
+    /// Whether the current frame holds a snapshot of the current data frame.
     #[must_use]
     pub fn has_preserved_dataset(&self) -> bool {
-        self.frame_resources
-            .last()
-            .is_some_and(|frame| frame.preserved.is_some())
+        let resources = self.frame_resources.last();
+        resources.is_some_and(|top| top.preserved.contains_key(&self.current_frame))
     }
 
     /// `true` when `name` is already taken by a variable, scalar, matrix, or file handle, is
@@ -3561,10 +3651,9 @@ impl StataSession {
             || self.frame_resources.iter().any(|frame| {
                 holds(&frame.tempvars)
                     || holds(&frame.tempnames)
-                    || matches!(
-                        &frame.preserved,
-                        Some(Preserved::Data(snapshot)) if snapshot.variable_index(name).is_some()
-                    )
+                    || frame
+                        .preserved_data()
+                        .any(|snapshot| snapshot.variable_index(name).is_some())
             })
     }
 
@@ -3587,6 +3676,17 @@ impl StataSession {
         let name = self.next_temp_name();
         self.current_frame_resources().tempvars.push(name.clone());
         name
+    }
+
+    /// Forget the last name of [`Self::allocate_tempvar`] where the names have no use, so that a
+    /// long loop does not collect them: outside of programs and do-files, whose end would drop the
+    /// variable. Its number stays used, as in Stata 19.5.
+    pub(crate) fn forget_tempvar(&mut self, name: &str) {
+        if let [top] = self.frame_resources.as_mut_slice()
+            && top.tempvars.last().is_some_and(|last| last == name)
+        {
+            top.tempvars.pop();
+        }
     }
 
     /// Allocate a frame-scoped `tempname`; a scalar, matrix, or file handle of that name is
@@ -3760,6 +3860,7 @@ impl StataSession {
     }
 
     /// The names of a kind in the order of Stata's lists: the newest first.
+    #[cfg_attr(any(test, debug_assertions), track_caller)]
     pub(crate) fn newest_first(&self, kind: Named) -> Vec<&str> {
         self.note_refused();
         let births = self.births.of[kind as usize].iter();
@@ -3780,7 +3881,7 @@ impl StataSession {
             return Some(v.as_str());
         }
         match name {
-            "S_level" => Some(self.ado_spine.level_str()),
+            "S_level" => Some(self.spine_settings().level_str),
             "S_OS" => Some(if cfg!(windows) {
                 "Windows"
             } else if cfg!(target_os = "macos") {
@@ -3845,7 +3946,7 @@ impl StataSession {
             self.births.add(Named::Global, &name);
             self.globals.insert(name, value)
         };
-        self.count_long_macro_write(old);
+        self.count_long_macro_write(old.map_or(0, |old| old.len()));
     }
 
     pub fn remove_global_macro(&mut self, name: &str) {
@@ -3860,7 +3961,7 @@ impl StataSession {
         self.note_name_set(Named::Global, name);
         self.births.remove(Named::Global, name);
         let old = self.globals.remove(name);
-        self.count_long_macro_write(old);
+        self.count_long_macro_write(old.map_or(0, |old| old.len()));
     }
 
     pub fn clear_globals(&mut self) {
@@ -3882,6 +3983,7 @@ impl StataSession {
     }
 
     #[must_use]
+    #[cfg_attr(any(test, debug_assertions), track_caller)]
     pub fn globals(&self) -> &BTreeMap<String, String> {
         // Their order tells which one is new.
         self.note_refused();
@@ -3929,6 +4031,7 @@ impl StataSession {
     }
 
     #[must_use]
+    #[cfg_attr(any(test, debug_assertions), track_caller)]
     pub fn scalars(&self) -> &BTreeMap<String, StataScalar> {
         self.note_refused();
         &self.scalars
@@ -3991,6 +4094,7 @@ impl StataSession {
     }
 
     #[must_use]
+    #[cfg_attr(any(test, debug_assertions), track_caller)]
     pub fn matrices(&self) -> &BTreeMap<String, StataMatrix> {
         self.note_refused();
         &self.matrices
@@ -4003,11 +4107,12 @@ impl StataSession {
     }
 
     pub fn r_returns_mut(&mut self) -> &mut ReturnStore {
+        self.note_lent(watch::R);
         self.sync_active_etable_display_meta();
         if self.r_returns_etable_grace > 0 {
             self.r_returns_etable_grace -= 1;
         } else {
-            self.displayed_etable = None;
+            self.clear_displayed_etable();
         }
         &mut self.r_returns
     }
@@ -4060,7 +4165,15 @@ impl StataSession {
     }
 
     pub(crate) fn displayed_etable(&self) -> Option<&DisplayedEtable> {
+        self.note_table_used();
         self.displayed_etable.as_ref()
+    }
+
+    /// The table to change a part of it. Whoever puts another one in its place says so with
+    /// [`Self::note_new_table`].
+    fn displayed_etable_mut(&mut self) -> Option<&mut DisplayedEtable> {
+        self.note_table_used();
+        self.displayed_etable.as_mut()
     }
 
     fn sync_etable_display_meta(&mut self, state: &Option<DisplayedEtable>) {
@@ -4078,6 +4191,7 @@ impl StataSession {
     }
 
     pub(crate) fn set_displayed_etable(&mut self, state: Option<DisplayedEtable>) {
+        self.note_new_table();
         self.sync_etable_display_meta(&state);
         self.displayed_etable = state;
         self.r_returns_etable_grace = 0;
@@ -4088,6 +4202,7 @@ impl StataSession {
         state: Option<DisplayedEtable>,
         grace: u8,
     ) {
+        self.note_new_table();
         self.sync_etable_display_meta(&state);
         self.displayed_etable = state;
         self.r_returns_etable_grace = if self.displayed_etable.is_some() {
@@ -4101,31 +4216,33 @@ impl StataSession {
         if title.is_some() {
             self.e_returns.set_etable_display_eform(true);
         }
-        if let Some(DisplayedEtable::Estimation { eform_title, .. }) = &mut self.displayed_etable {
+        if let Some(DisplayedEtable::Estimation { eform_title, .. }) = self.displayed_etable_mut() {
             *eform_title = title;
         }
     }
 
     pub(crate) fn set_displayed_etable_vsquish(&mut self, on: bool) {
-        if let Some(DisplayedEtable::Estimation { vsquish, .. }) = &mut self.displayed_etable {
+        if let Some(DisplayedEtable::Estimation { vsquish, .. }) = self.displayed_etable_mut() {
             *vsquish = on;
         }
     }
 
     pub(crate) fn set_displayed_etable_beta(&mut self, on: bool) {
-        if let Some(DisplayedEtable::Estimation { beta, .. }) = &mut self.displayed_etable {
+        if let Some(DisplayedEtable::Estimation { beta, .. }) = self.displayed_etable_mut() {
             *beta = on;
         }
     }
 
     pub(crate) fn set_displayed_etable_replayed_est(&mut self, est: Option<EstimationResult>) {
         self.r_returns_etable_grace = 0;
-        if let Some(DisplayedEtable::Estimation { replayed_est, .. }) = &mut self.displayed_etable {
+        if let Some(DisplayedEtable::Estimation { replayed_est, .. }) = self.displayed_etable_mut()
+        {
             *replayed_est = est.map(Box::new);
         }
     }
 
     pub(crate) fn clear_displayed_etable(&mut self) {
+        self.note_new_table();
         self.displayed_etable = None;
         self.r_returns_etable_grace = 0;
     }
@@ -4151,6 +4268,7 @@ impl StataSession {
     /// `displayed_etable` / `e(sample)` (used for side-effect-free per-model expression evaluation).
     pub(crate) fn swap_active_estimation(&mut self, other: &mut Option<EstimationResult>) {
         self.note_estimates_read();
+        self.estimates_changed();
         std::mem::swap(&mut self.active_estimation, other);
     }
 
@@ -4161,6 +4279,7 @@ impl StataSession {
     }
 
     pub fn s_returns_mut(&mut self) -> &mut ReturnStore {
+        self.note_lent(watch::S);
         &mut self.s_returns
     }
 
@@ -4172,7 +4291,27 @@ impl StataSession {
     pub fn set_e_sample(&mut self, sample: Option<Vec<bool>>) -> Result<(), SessionError> {
         self.note_read(watch::DATA);
         self.deferred_esample_rows = None;
-        self.dataset.set_active_sample(sample)
+        let marks_rows = sample.as_ref().is_some_and(|rows| rows.contains(&true));
+        self.dataset.set_active_sample(sample)?;
+        if marks_rows {
+            self.forget_other_samples();
+        }
+        Ok(())
+    }
+
+    /// Black-box Stata 19.5: a fit marks its rows in the data frame where it ran, and no other one
+    /// has any marks then, also not those of older fits. Results that are posted or restored
+    /// without a sample leave those of the other frames, and commands that clear them leave none.
+    pub(crate) fn forget_other_samples(&mut self) {
+        // No result depends on this look.
+        let is_marked = |data: &StataDataset| data.active_sample_unnoted().is_some();
+        if self.other_frames.unnoted().values().any(is_marked) {
+            for data in self.other_frames.values_mut() {
+                if is_marked(data) {
+                    let _ = data.set_active_sample(None);
+                }
+            }
+        }
     }
 
     /// Whether the estimates use this row where it stands now. The mask in the estimates does not move
@@ -4190,8 +4329,10 @@ impl StataSession {
         let rows = self.dataset.active_sample();
         if let (Some(estimates), Some(rows)) = (self.active_estimation.as_mut(), rows)
             && estimates.esample.len() == rows.len()
+            && estimates.esample != rows
         {
             estimates.esample = rows.to_vec();
+            self.estimates_changed();
         }
     }
 
@@ -4225,6 +4366,7 @@ impl StataSession {
         let Some(rows) = self.deferred_esample_rows.take() else {
             return;
         };
+        self.estimates_changed();
         let n_obs = self.dataset.n_obs();
         let mut mask = vec![false; n_obs];
         for r in rows {
@@ -4233,6 +4375,7 @@ impl StataSession {
             }
         }
         let _ = self.dataset.set_active_sample(Some(mask.clone()));
+        self.forget_other_samples();
         let fallback_alias_w = self.active_estimation.as_ref().and_then(|est| {
             if est.design.alias_snapshot.is_none()
                 && est.design.aliases.is_none()
@@ -4359,10 +4502,16 @@ impl StataSession {
         self.active_estimation.as_ref()
     }
 
+    /// [`Self::active_estimation`] for those who run a command, not for the command itself.
+    pub(crate) const fn active_estimation_unnoted(&self) -> Option<&EstimationResult> {
+        self.active_estimation.as_ref()
+    }
+
     /// Replace the active estimation results. This starts a new estimation identity
     /// ([`Self::estimation_generation`]) and discards accumulated `test` constraints.
     pub fn set_active_estimation(&mut self, estimation: Option<EstimationResult>) {
         self.active_estimation = estimation;
+        self.estimates_changed();
         self.invalidate_estimation_identity();
     }
 
@@ -4372,8 +4521,16 @@ impl StataSession {
     /// `margins` followed by `ereturn clear` or `estimates store, nocopy` match Stata;
     /// estimation-backed etables still verify `active_estimation().is_some()` (returning `r(301)`).
     pub fn clear_estimation(&mut self) {
+        self.clear_estimation_here();
+        self.forget_other_samples();
+    }
+
+    /// As [`Self::clear_estimation`], but `e(sample)` only in the current data frame, as at the
+    /// start of `ereturn post`.
+    pub(crate) fn clear_estimation_here(&mut self) {
         self.e_returns.clear();
         self.active_estimation = None;
+        self.estimates_changed();
         let _ = self.set_e_sample(None);
         self.invalidate_estimation_identity();
     }
@@ -4385,7 +4542,7 @@ impl StataSession {
         EstimationSnapshot {
             e_returns: self.e_returns.clone(),
             active_estimation: self.active_estimation.clone(),
-            e_sample: self.e_sample().map(<[bool]>::to_vec),
+            e_sample: self.dataset.active_sample_unnoted().map(<[bool]>::to_vec),
             deferred_esample_rows: self.deferred_esample_rows.clone(),
             generation: self.estimation_generation,
             test_constraints: self.test_constraints.clone(),
@@ -4397,8 +4554,8 @@ impl StataSession {
     #[must_use]
     pub fn take_estimation_snapshot(&mut self) -> EstimationSnapshot {
         self.note_read(watch::DATA);
-        self.displayed_etable = None;
-        self.r_returns_etable_grace = 0;
+        self.clear_displayed_etable();
+        self.estimates_changed();
         let snap = EstimationSnapshot {
             e_returns: std::mem::take(&mut self.e_returns),
             active_estimation: self.active_estimation.take(),
@@ -4413,8 +4570,10 @@ impl StataSession {
 
     /// Restore a state captured by [`Self::estimation_snapshot`].
     pub fn restore_estimation_snapshot(&mut self, snapshot: EstimationSnapshot) {
+        self.note_refused_in_fit();
         self.e_returns = snapshot.e_returns;
         self.active_estimation = snapshot.active_estimation;
+        self.estimates_changed();
         if self.set_e_sample(snapshot.e_sample).is_err() {
             let _ = self.set_e_sample(None);
         }
@@ -4467,9 +4626,27 @@ impl StataSession {
         self.dataset_mut().set_stored_sample_tristate(name, mask)
     }
 
+    /// Numbers for all that decides which program a name means, beside the `.ado` file whose program
+    /// asks: with the same numbers a name means the same program, which is in the trace already if it
+    /// was then.
+    pub(crate) fn numbers_of_programs(&self) -> [u64; 4] {
+        [
+            self.programs.number(),
+            self.ado_programs.number(),
+            self.ado_private.number(),
+            self.ado_traced.number(),
+        ]
+    }
+
     #[must_use]
     pub fn program(&self, name: &str) -> Option<&UserProgram> {
         self.stored_program(name).map(|program| &***program)
+    }
+
+    /// Whether there is a program that takes the place of the command `name`. Whoever runs a command
+    /// asks this first, also before the results of a kept fit are put back: no fit depends on it.
+    pub(crate) fn has_program_for(&self, name: &str) -> bool {
+        self.programs.unnoted().contains_key(name)
     }
 
     pub(crate) fn stored_program(&self, name: &str) -> Option<&Arc<StoredProgram>> {
@@ -4665,8 +4842,8 @@ impl StataSession {
     }
 
     /// Enter a program call (`Some(file_key)` for a program defined in a disk `.ado` file).
-    pub(crate) fn push_ado_context(&mut self, file_key: Option<String>) {
-        self.ado_context.push(file_key);
+    pub(crate) fn push_ado_context(&mut self, file_key: Option<impl Into<Arc<str>>>) {
+        self.ado_context.push(file_key.map(Into::into));
     }
 
     pub(crate) fn pop_ado_context(&mut self) {
@@ -4679,16 +4856,21 @@ impl StataSession {
         self.ado_context.last().and_then(|key| key.as_deref())
     }
 
+    /// [`Self::current_ado_file`] to keep.
+    pub(crate) fn shared_ado_file(&self) -> Option<Arc<str>> {
+        self.ado_context.last().cloned().flatten()
+    }
+
     /// Constraints of the most recent `test` (accumulated by `test ..., accumulate`), if any
     /// survive since the active estimation results were last replaced or cleared.
     #[must_use]
     pub fn test_constraints(&self) -> Option<&TestConstraints> {
-        self.note_estimates_read();
+        self.note_constraints_read();
         self.test_constraints.as_ref()
     }
 
     pub fn set_test_constraints(&mut self, constraints: Option<TestConstraints>) {
-        self.note_estimates_read();
+        self.note_constraints_read();
         self.note_replaced(watch::ESTIMATES);
         self.test_constraints = constraints;
     }
@@ -4759,6 +4941,15 @@ impl StataSession {
     /// Update the policy controlling live network package fetches (`ssc` / `net`).
     pub fn set_network_policy(&mut self, policy: NetworkPolicy) {
         *self.network_policy = policy;
+    }
+
+    /// The address that `webuse set` gave, without a slash at its end.
+    pub(crate) fn webuse_address(&self) -> Option<&str> {
+        self.webuse_address.as_deref()
+    }
+
+    pub(crate) fn set_webuse_address(&mut self, address: Option<String>) {
+        *self.webuse_address = address;
     }
 
     /// Test-only: ignore ambient `RUSTATA_OFFLINE` and `RUSTATA_PKG_MIRROR` environment variables
@@ -4991,18 +5182,25 @@ impl StataSession {
     /// must decode with [`crate::byte_text::display_text`] before calling this method.
     pub fn write_output_line(&mut self, line: &str) {
         if self.output_enabled {
-            self.leave_smcl();
-            self.output_buffer.push_str(line);
-            self.output_buffer.push_str("\n");
-            for log in self.log_files.iter().filter(|l| l.on) {
-                log.append(line, true);
-            }
-            if let Some(sink) = &*self.output_sink {
-                let mut chunk = String::with_capacity(line.len() + 1);
-                chunk.push_str(line);
-                chunk.push('\n');
-                sink.emit(&chunk);
-            }
+            self.printing(
+                || Printed::Line(line.to_string()),
+                |session| session.print_line(line),
+            );
+        }
+    }
+
+    fn print_line(&mut self, line: &str) {
+        self.leave_smcl();
+        self.output_buffer.push_str(line);
+        self.output_buffer.push_str("\n");
+        for log in self.log_files.iter().filter(|l| l.on) {
+            log.append(line, true);
+        }
+        if let Some(sink) = &*self.output_sink {
+            let mut chunk = String::with_capacity(line.len() + 1);
+            chunk.push_str(line);
+            chunk.push('\n');
+            sink.emit(&chunk);
         }
     }
 
@@ -5011,8 +5209,14 @@ impl StataSession {
     /// changes: `quietly display "{asis}"` leaves the mode alone.
     pub fn write_smcl(&mut self, text: &str, as_is: bool) {
         if self.output_enabled {
-            let rendered = self.smcl.render(&mut self.output_buffer, text, as_is);
-            self.append_output(&rendered);
+            self.printing(
+                || Printed::Smcl(text.to_string(), as_is),
+                |session| {
+                    let buffer = &mut session.output_buffer;
+                    let rendered = session.smcl.render(buffer, text, as_is);
+                    session.append_output(&rendered);
+                },
+            );
         }
     }
 
@@ -5037,8 +5241,13 @@ impl StataSession {
     /// to the output buffer.
     pub fn write_output_text(&mut self, text: &str) {
         if self.output_enabled {
-            self.leave_smcl();
-            self.append_output(text);
+            self.printing(
+                || Printed::Text(text.to_string()),
+                |session| {
+                    session.leave_smcl();
+                    session.append_output(text);
+                },
+            );
         }
     }
 
@@ -5091,7 +5300,7 @@ impl StataSession {
     /// Record that program `name` runs ([`TraceKind::DiskAdo`]) if it was autoloaded, and return the
     /// key of its file. A program stands in the trace once for each content of its file, however
     /// often it is called.
-    pub(crate) fn record_ado_call(&mut self, name: &str) -> Option<String> {
+    pub(crate) fn record_ado_call(&mut self, name: &str) -> Option<Arc<str>> {
         let key = name.to_ascii_lowercase();
         let file = self.ado_programs.get(&key)?;
         let file_key = file.file_key();
@@ -5107,7 +5316,7 @@ impl StataSession {
             }
             self.ado_traced.insert(key);
         }
-        Some(file_key)
+        Some(file_key.into())
     }
 
     /// Record that a Mata function ran ([`TraceKind::MataFn`]), identified by the lowercase hex
@@ -5140,6 +5349,7 @@ impl StataSession {
 
     /// Capture group `index` (0 = whole match) from the most recent regex match.
     #[must_use]
+    #[cfg_attr(any(test, debug_assertions), track_caller)]
     pub fn last_regex_capture(&self, index: usize) -> Option<String> {
         self.note_refused();
         self.last_regex_captures
@@ -5151,6 +5361,7 @@ impl StataSession {
 
     /// Replace the recorded regex capture groups. Takes `&self` so expression evaluation, which
     /// only borrows the session immutably, can record `regexm()` captures.
+    #[cfg_attr(any(test, debug_assertions), track_caller)]
     pub fn set_last_regex_captures(&self, captures: Vec<Option<String>>) {
         let mut last = self.last_regex_captures.borrow_mut();
         // What each row has matched is noted outside of the session.
@@ -5162,12 +5373,14 @@ impl StataSession {
 
     /// `set seed #`.
     pub fn reseed_rng(&self, seed: u64) {
+        self.note_refused_in_fit();
         self.rng.borrow_mut().reseed(seed, self.version_num());
     }
 
     /// Snapshot of the random-number generator (`c(seed)` / `c(rngstate)`).
     #[must_use]
     pub fn rng_state(&self) -> crate::runtime::rng::StataRng {
+        self.note_rng_read();
         self.rng.borrow().clone()
     }
 
@@ -5176,10 +5389,55 @@ impl StataSession {
         *self.rng.borrow_mut() = state;
     }
 
+    /// Runs `check`, which reads an expression and keeps no number of it: from a generator that
+    /// every expression can draw from, and without using up random numbers.
+    pub(crate) fn without_drawing<T>(&self, check: impl FnOnce() -> T) -> T {
+        let before = self.rng.borrow().clone();
+        self.select_rng(crate::runtime::rng::RngSetting::Mt64);
+        let checked = check();
+        if self.rng.borrow().has_moved_since(&before) {
+            self.note_rng_read();
+        }
+        self.set_rng_state(before);
+        checked
+    }
+
+    /// `c(rng)`.
+    pub(crate) fn rng_setting(&self) -> crate::runtime::rng::RngSetting {
+        self.rng.borrow().setting()
+    }
+
+    /// `set rng`. Black-box Stata 19.5: what a program or a do-file sets holds until it ends.
+    pub(crate) fn select_rng(&self, setting: crate::runtime::rng::RngSetting) {
+        self.rng.borrow_mut().select(setting);
+    }
+
     /// The state of the random numbers of `sort` (`c(sortseed)`).
     #[must_use]
     pub fn sort_stream(&self) -> SortStream {
         self.sort_stream.get()
+    }
+
+    /// What a command that may start again has to put back. To take it is no use of it: most of these
+    /// commands never look at it, and [`kept_fits`] should know.
+    pub(crate) fn before_run(&self) -> BeforeRun {
+        BeforeRun {
+            random: self.rng.borrow().clone(),
+            sort: self.sort_stream.unnoted().get(),
+            last_match: self.last_regex_captures.unnoted().borrow().clone(),
+        }
+    }
+
+    /// Puts back what a command has changed.
+    pub(crate) fn start_again(&self, before: BeforeRun) {
+        let now = self.before_run();
+        self.set_rng_state(before.random);
+        if now.sort != before.sort {
+            self.set_sort_stream(before.sort);
+        }
+        if now.last_match != before.last_match {
+            self.set_last_regex_captures(before.last_match);
+        }
     }
 
     /// `set sortseed`.
@@ -5209,9 +5467,14 @@ impl StataSession {
 
     /// Moves the random numbers of `sort` as if it had shuffled `rows` rows.
     pub(crate) fn skip_sort(&self, rows: usize) {
-        let mut stream = self.sort_stream.get();
+        self.move_sort_stream(rows, self.sort_stream.unnoted());
+    }
+
+    /// Nothing depends on where the numbers stand, so this is no look at them.
+    fn move_sort_stream(&self, rows: usize, numbers: &Cell<SortStream>) {
+        let mut stream = numbers.get();
         stream.skip_rows(rows);
-        self.sort_stream.set(stream);
+        numbers.set(stream);
     }
 
     /// The order in which `sort` puts the rows `first..end`, or `None` where they are in order
@@ -5236,14 +5499,13 @@ impl StataSession {
         stable: bool,
     ) -> Option<Vec<usize>> {
         let threads = self.processors();
-        let mut stream = self.sort_stream.get();
-        let order = if stable {
+        if stable {
             let order = data.sort_order_for_keys_with_threads(key_indices, first, end, threads)?;
-            stream.skip_rows(end - first);
-            order
-        } else {
-            data.sort_order_with_ties(key_indices, first..end, &mut stream, threads)?
-        };
+            self.skip_sort(end - first);
+            return Some(order);
+        }
+        let mut stream = self.sort_stream.get();
+        let order = data.sort_order_with_ties(key_indices, first..end, &mut stream, threads)?;
         self.sort_stream.set(stream);
         Some(order)
     }
@@ -5273,7 +5535,18 @@ impl StataSession {
     /// Whether the active RNG state supports native `mt64` draws without erroring.
     #[must_use]
     pub fn rng_is_supported(&self) -> bool {
+        self.note_rng_read();
         self.rng.borrow().unsupported().is_none()
+    }
+
+    /// An error where [`Self::rng_is_supported`] is false, for commands that draw many numbers.
+    pub(crate) fn check_rng(&self) -> Result<(), SessionError> {
+        match self.rng_is_supported() {
+            true => Ok(()),
+            false => Err(SessionError::not_implemented(
+                rustata_mata::stdlib::random::NO_DRAWS,
+            )),
+        }
     }
 
     /// Borrow dataset, RNG, and active `by` context simultaneously for zero-overhead bulk loops.
@@ -5414,6 +5687,7 @@ impl StataSession {
         std::mem::take(&mut self.log_files)
     }
 
+    #[cfg_attr(any(test, debug_assertions), track_caller)]
     pub fn clear_last_regex_captures(&self) {
         self.note_refused();
         self.last_regex_captures.borrow_mut().clear();
@@ -5571,7 +5845,7 @@ mod tempvar_tests {
             "a preserved snapshot's variable is never reused"
         );
         add_var(&mut session, &t);
-        session.pop_local_frame();
+        session.drop_local_frame();
         assert!(session.dataset().variable_index("__000000").is_some());
         assert!(session.dataset().variable_index(&t).is_none());
     }
@@ -5587,7 +5861,7 @@ mod tempvar_tests {
         session.preserve_dataset().unwrap();
         let after = session.allocate_tempvar();
         add_var(&mut session, &after);
-        session.pop_local_frame();
+        session.drop_local_frame();
         let ds = session.dataset();
         assert!(ds.variable_index("x").is_some());
         assert!(
@@ -5981,7 +6255,7 @@ mod confinement_tests {
             assert!(session.authorize_path(&path, PathAccess::Write).is_ok());
         }
         // A program's own files are gone when it ends.
-        session.pop_local_frame();
+        session.drop_local_frame();
         assert!(session.authorize_path(&inner, PathAccess::Write).is_err());
         assert!(allowed(&session, &name));
         // A folder at the name is none of them.

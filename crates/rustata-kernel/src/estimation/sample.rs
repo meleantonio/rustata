@@ -681,7 +681,11 @@ pub(crate) fn run_with_drawn_weight(
     if if_expr.as_deref().is_some_and(draws_random_numbers) {
         return refused();
     }
-    let name = session.allocate_tempvar();
+    // Black-box Stata 19.5: the next `tempvar` of a program has the same name as without the weight.
+    let mut names = (0..).map(|number| format!("__weight{number}"));
+    let Some(name) = names.find(|name| session.dataset().variable(name).is_none()) else {
+        return refused();
+    };
     let all = varlist.trim().is_empty() && (is("summarize", 2) || is("correlate", 3));
     let text = if all { "_all" } else { &varlist };
     // The temporary variable must not be found by a pattern or an abbreviation. One that is a word
@@ -807,7 +811,8 @@ pub(crate) fn run_with_drawn_weight(
         }
         let values = values.into_iter().map(StataNum::to_packed_double).collect();
         let column = StataVariable::new(name.as_str(), ColumnData::Double(values));
-        session.dataset_mut().add_variable(column)?;
+        let data = session.dataset_mut();
+        data.with_hidden_names(|data| data.add_variable(column))?;
         let result = run(session, &line);
         session.dataset_mut().remove_variable(&name)?;
         // Without another variable the rows and the label went with it.

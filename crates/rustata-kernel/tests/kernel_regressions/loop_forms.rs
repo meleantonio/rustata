@@ -350,3 +350,35 @@ fn a_program_that_moves_no_row_leaves_the_same_data() {
     }
     assert!(kept > 150, "{kept}");
 }
+
+/// Black-box Stata 19.5: the type of `_sortindex` and `c(sortseed)` after a `sortpreserve` program that
+/// sorts its 12 rows. From a `long` or a `double` the rows go back without another sort.
+#[test]
+fn rows_go_back_without_a_sort_from_long_and_double() {
+    for (step, kind, seed) in [
+        ("", "long", "1057375109"),
+        ("compress", "byte", "799087941"),
+        ("compress x u g", "long", "1057375109"),
+        ("recast int `_sortindex'", "int", "799087941"),
+        ("recast float `_sortindex'", "float", "799087941"),
+        ("recast double `_sortindex'", "double", "1057375109"),
+        ("compress\nrecast long `_sortindex'", "long", "1057375109"),
+    ] {
+        let mut session = session().1;
+        let code = format!(
+            "program p, sortpreserve\nsort u\n{step}\nglobal kind : type `_sortindex'\nend\n\
+             clear\nset sortseed 5\nset obs 12\ngenerate g = 1 + mod(_n * _n, 2)\n\
+             generate x = _n\ngenerate u = mod(_n * 3, 11)\nsort g u\np\n\
+             global seed = substr(\"`c(sortseed)'\", 1, strpos(\"`c(sortseed)'\", \"X\") - 1)\n"
+        );
+        session.run_script(&code).unwrap();
+        let of = |name| session.global_macro(name).unwrap_or_default().to_string();
+        assert_eq!(
+            [of("kind"), of("seed")],
+            [kind.to_string(), seed.to_string()],
+            "{step}"
+        );
+        let look = "display u[1] \" \" u[2] \" \" u[3] \" \" u[12]\n";
+        assert_eq!(shown(&mut session, look).trim(), "1 2 3 10", "{step}");
+    }
+}

@@ -528,10 +528,12 @@ pub(crate) fn exec_set(session: &mut StataSession, rest: &str) -> Result<bool, S
             session.set_sort_stream(stream.ok_or_else(invalid)?);
             Ok(true)
         }
-        // Black-box Stata 19.5: a number written out, from 1 to 32,768.
-        "rngstream" if setting == "rngstream" => match value.parse::<u32>() {
+        // Black-box Stata 19.5: a number written out, from 1 to 32,768. It turns on the stream
+        // generator, whatever the version and the generator before; `set rng` turns it off.
+        "rngstream" if setting == "rngstream" => match typed_value.parse::<u32>() {
             Ok(stream @ 1..=32_768) => {
                 super::system_settings::store(session, "rngstream", &stream.to_string());
+                session.select_rng(crate::runtime::rng::RngSetting::Mt64s);
                 Ok(true)
             }
             _ => Err(SessionError::runtime(
@@ -542,14 +544,12 @@ pub(crate) fn exec_set(session: &mut StataSession, rest: &str) -> Result<bool, S
         "rng" => {
             let value = rest.trim()[setting.len()..].trim();
             let (name, extra) = value.split_at(value.find([' ', '\t', ',']).unwrap_or(value.len()));
-            let mut state = session.rng_state();
             let rng = crate::runtime::rng::RngSetting::from_name(name)
                 .ok_or_else(|| SessionError::runtime(198, format!("rng {name} invalid")))?;
             if !extra.is_empty() {
                 return Err(SessionError::runtime(101, "options not allowed"));
             }
-            state.select(rng);
-            session.set_rng_state(state);
+            session.select_rng(rng);
             Ok(true)
         }
         _ => Ok(false),
@@ -5450,7 +5450,11 @@ pub(crate) struct KnownCommand<'a> {
 
 /// Looks `word` up in the lists that the dispatcher and `unabcmd` go by.
 pub(crate) fn known_command<'a>(session: &StataSession, word: &'a str) -> Option<KnownCommand<'a>> {
-    let listed = listed_command(word);
+    let listed = match word {
+        "exp" | "expo" | "expor" => Some("export"),
+        "imp" | "impo" | "impor" => Some("import"),
+        _ => listed_command(word),
+    };
     let name = listed.unwrap_or(word);
     let runs = super::full_command(session, word).is_some()
         || [word, name].iter().any(|&word| {
@@ -5458,6 +5462,7 @@ pub(crate) fn known_command<'a>(session: &StataSession, word: &'a str) -> Option
                 || word != "." && super::classify_prefix_word(word).is_some()
                 || crate::commands::data_glue::windows::opens_window(word)
                 || crate::commands::help::handles(word)
+                || word == "webuse"
         });
     // `area` and `bar` are listed as plots of `twoway`, not as commands.
     let known = runs || listed.is_some() || super::is_builtin_command(word);

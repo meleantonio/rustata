@@ -3010,7 +3010,7 @@ struct SweepColumn {
 }
 
 /// Relative residual threshold matching StataNow/SE 19.5 `_rmcoll` collinearity cutoff (`sqrt(1e-9)`).
-const RMCOLL_TOL: f64 = 3.162_277_660_168_379_5e-5;
+pub(super) const RMCOLL_TOL: f64 = 3.162_277_660_168_379_5e-5;
 
 /// `_rmcoll ..., forcedrop` / `force`: sweep the column with the largest remaining residual first;
 /// the columns never swept are collinear and dropped.

@@ -721,6 +721,8 @@ pub(crate) fn run_ado_mata(
 
     let saved_version = session.version().to_string();
     let saved_user_version = session.user_version().to_string();
+    let saved_rng = session.rng_setting();
+    let saved_own_dates = session.replace_own_dates(false);
     let saved_matastrict = session
         .data_glue_state()
         .settings
@@ -747,9 +749,11 @@ pub(crate) fn run_ado_mata(
     .map(|_| ());
 
     session.pop_ado_context();
-    session.pop_local_frame();
+    session.drop_local_frame();
     session.set_version(saved_version);
     session.set_user_version(saved_user_version);
+    session.select_rng(saved_rng);
+    session.replace_own_dates(saved_own_dates);
     session.set_else_skip(saved_else_skip);
     match saved_matastrict {
         Some(val) => {
@@ -2761,7 +2765,11 @@ fn run_vm(session: &mut StataSession, src: &str, opts: &RunOptions) -> Result<()
         .mata_may_change()
         .map_err(|err| MataError::host(1, err.to_string()))?;
     let bytes = crate::byte_text::text_to_bytes(src);
-    let parsed = rustata_mata::parser::parse_program_recovering(&*bytes);
+    let options = rustata_mata::parser::ParseOptions {
+        old_date: session.has_old_dates(),
+        ..Default::default()
+    };
+    let parsed = rustata_mata::parser::parse_program_recovering_with(&*bytes, options);
     let mut vm = MataVm::default();
     session.swap_mata_vm(&mut vm);
     preload_library_aggregates(session, &mut vm, &bytes);
@@ -10716,6 +10724,32 @@ exit
             .eval("demo_badopt")
             .expect_err("uppercase ADOPATH must fail r(198)");
         assert_eq!(err_opt.rc(), 198, "{err_opt}");
+    }
+
+    /// Black-box Stata 19.5: a file that is loaded for a command reads dates by its own version,
+    /// also when Rustata has a command of that name with a rule of its own. The first call is the
+    /// one that loads it.
+    #[test]
+    fn ado_file_reads_dates_by_its_own_version() {
+        let file = "version 9
+mata: real scalar in_file() return(date(\"3/2/1999\", \"mdy\"))
+program define binscatter
+    version 9
+    scalar inside = date(\"3/2/1999\", \"mdy\")
+    mata: st_numscalar(\"compiled\", in_file())
+end
+";
+        for version in ["9", "19"] {
+            let work = tempfile::tempdir().unwrap();
+            std::fs::write(work.path().join("binscatter.ado"), file).unwrap();
+            let mut session = StataSession::new(work.path());
+            for _ in 0..2 {
+                let call = format!("version {version}: binscatter");
+                session.eval(&call).unwrap();
+                let check = "assert inside == 14305 & compiled == 14305";
+                session.eval(check).expect(&call);
+            }
+        }
     }
 
     #[cfg(unix)]

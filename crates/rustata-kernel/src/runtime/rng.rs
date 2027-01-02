@@ -416,7 +416,7 @@ impl RngSetting {
 /// into a not-implemented error (fail closed instead of silently drawing a different stream).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnsupportedRng {
-    /// `set rng mt64s`.
+    /// `set rngstream #` or `set rng mt64s`.
     Mt64s,
     /// The generator of `version 3` and older.
     BeforeVersion4,
@@ -520,21 +520,34 @@ impl StataRng {
         if let Some(noted) = &mut self.noted {
             noted.broken = true;
         }
-        if self.uses_kiss32() {
-            self.kiss = Kiss32::new(seed, version);
-        } else {
-            self.mt = Mt64::new(seed);
+        match self.current() {
+            RngSetting::Kiss32 => self.kiss = Kiss32::new(seed, version),
+            // Black-box Stata 19.5: the other generators go on where they were.
+            RngSetting::Mt64s => {}
+            RngSetting::Default | RngSetting::Mt64 => self.mt = Mt64::new(seed),
         }
     }
 
     /// `set rng`.
     pub fn select(&mut self, setting: RngSetting) {
+        if self.setting == setting {
+            return;
+        }
+        if let Some(noted) = &mut self.noted {
+            noted.broken = true;
+        }
         self.setting = setting;
     }
 
     /// Record a new `c(userversion)`.
     pub fn set_user_version(&mut self, version: f64) {
         self.user_version = version;
+    }
+
+    /// Whether a number was drawn from one of the generators, or one of them was seeded, since
+    /// `before`. `set rng` alone moves none.
+    pub(crate) fn has_moved_since(&self, before: &Self) -> bool {
+        self.mt != before.mt || self.kiss != before.kiss
     }
 
     /// `c(rng)`.

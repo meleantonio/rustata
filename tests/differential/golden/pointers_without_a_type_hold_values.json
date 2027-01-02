@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "case_id": "pointers_without_a_type_hold_values",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 1,
+      "variables": [
+        {
+          "name": "result",
+          "storage_type": {
+            "kind": "str",
+            "width": 200
+          },
+          "label": null,
+          "display_format": "%200s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "pointer matrix 10|8 rowvector pointer|rowvector 1x|11|8"
+            }
+          ]
+        },
+        {
+          "name": "rc",
+          "storage_type": {
+            "kind": "float"
+          },
+          "label": null,
+          "display_format": "%9.0g",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "numeric",
+              "value": {
+                "kind": "finite",
+                "value": 3010.0
+              }
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 1.\n(1 missing value generated)\n(1 missing value generated)\n------------------------------------------------- mata (type end to exit) -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n: struct node {\n>     pointer() scalar next\n>     pointer() kids\n>     real scalar v\n> }\n\n: class box {\n>     public:\n>     pointer() scalar held\n>     pointer() vector get()\n>     void set()\n> }\n\n: pointer() vector box::get() return((held, held))\n\n: void box::set(pointer() scalar p) held = p\n\n: struct node scalar chain(real scalar v, pointer() scalar next)\n> {\n>     struct node scalar n\n>     n.v = v\n>     n.next = next\n>     return(n)\n> }\n\n: real scalar twice(real scalar x) return(2 * x)\n\n: transmorphic apply(pointer() scalar f, x) return((*f)(x))\n\n: void go()\n> {\n>     struct node scalar a\n>     class box scalar c\n>     pointer() scalar p\n>     pointer(pointer()) scalar pp\n>     pointer() vector w\n>     string scalar e\n>     a = chain(3, &7)\n>     e = eltype(a.kids) + \" \" + orgtype(a.kids) + \" \" + strofreal(*a.next + a.v)\n>     p = &(9, 8)\n>     pp = &p\n>     w = (&1, &\"x\")\n>     c.set(&11)\n>     e = e + \"|\" + strofreal((**pp)[2]) + \" \" + orgtype(*p) + \" \" + eltype(*pp)\n>     e = e + \"|\" + orgtype(w) + \" \" + strofreal(*w[1]) + *w[2]\n>     e = e + \"|\" + strofreal(*((c.get())[2])) + \"|\" + strofreal(apply(&twice(), 4))\n>     st_sstore(1, \"result\", e)\n> }\n\n: void look(pointer() scalar p) st_sstore(1, \"result\", \"wrong \" + strofreal(*p))\n\n: end\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n(1 real change made)\n",
+    "output_files": {},
+    "completed": true
+  }
+}

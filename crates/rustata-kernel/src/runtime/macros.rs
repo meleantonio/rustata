@@ -763,7 +763,7 @@ fn stored_reference(trimmed: &str) -> &str {
 
 /// Byte offset of the `}` closing a `${...}` reference body (`text` starts just after the
 /// opening brace), honoring nested braces.
-fn matching_close_brace(text: &str) -> Option<usize> {
+pub(super) fn matching_close_brace(text: &str) -> Option<usize> {
     let mut depth = 0usize;
     for (i, b) in text.bytes().enumerate() {
         match b {
@@ -874,7 +874,7 @@ pub(super) fn path_text(path: &Path) -> String {
     }
 }
 
-fn find_matching_local_end(source: &str) -> Option<usize> {
+pub(super) fn find_matching_local_end(source: &str) -> Option<usize> {
     let bytes = source.as_bytes();
     let mut depth = 0usize;
     let mut compound_depth = 0usize;

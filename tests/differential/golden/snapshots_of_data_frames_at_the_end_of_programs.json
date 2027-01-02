@@ -1,0 +1,180 @@
+{
+  "schema_version": 1,
+  "case_id": "snapshots_of_data_frames_at_the_end_of_programs",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 36,
+      "variables": [
+        {
+          "name": "v1",
+          "storage_type": {
+            "kind": "str",
+            "width": 64
+          },
+          "label": null,
+          "display_format": "%64s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "h1 0"
+            },
+            {
+              "kind": "str",
+              "value": "h1 now default | b 2 <y> 2 | default 6 <x> 21"
+            },
+            {
+              "kind": "str",
+              "value": "h2 0"
+            },
+            {
+              "kind": "str",
+              "value": "h2 now default | b 2 <y> 2 | default 6 <x> 21"
+            },
+            {
+              "kind": "str",
+              "value": "h3 0"
+            },
+            {
+              "kind": "str",
+              "value": "h3 now default | b 2 <y> 2 | default 6 <x> 21"
+            },
+            {
+              "kind": "str",
+              "value": "h4 9"
+            },
+            {
+              "kind": "str",
+              "value": "h4 now default | b 2 <y> 2 | default 6 <x> 21"
+            },
+            {
+              "kind": "str",
+              "value": "h5 now default | b 2 <y> 2 | default 6 <x> 21"
+            },
+            {
+              "kind": "str",
+              "value": "h6 0"
+            },
+            {
+              "kind": "str",
+              "value": "h6 now d | b 2 <y> 2 | c 3 <w> 6 | d 3 <w> 21 | default 6 <x> 21"
+            },
+            {
+              "kind": "str",
+              "value": "h7 0"
+            },
+            {
+              "kind": "str",
+              "value": "h7 now zz | d 3 <w> 21 | default 6 <x> 21 | zz 6 <x> 54"
+            },
+            {
+              "kind": "str",
+              "value": "h8 now b | b 2 <y> 3 | d 3 <w> 21 | default 6 <x> 21"
+            },
+            {
+              "kind": "str",
+              "value": "h9 now b | b 2 <y> 2 | d 3 <w> 21 | default 6 <x> 21"
+            },
+            {
+              "kind": "str",
+              "value": "h10 now b | b 2 <y> 16 | d 3 <w> 21 | default 6 <x> 21"
+            },
+            {
+              "kind": "str",
+              "value": "h11 inside now b | b 2 <y> 2 | d 3 <w> 21 | default 6 <x> 54"
+            },
+            {
+              "kind": "str",
+              "value": "h11 twice 621"
+            },
+            {
+              "kind": "str",
+              "value": "h11 now b | b 2 <y> 2 | d 3 <w> 21 | default 6 <x> 21"
+            },
+            {
+              "kind": "str",
+              "value": "h12 second 621"
+            },
+            {
+              "kind": "str",
+              "value": "h12 now default | b 2 <y> 10 | d 3 <w> 21 | default 6 <x> 21"
+            },
+            {
+              "kind": "str",
+              "value": "h13 0 of default"
+            },
+            {
+              "kind": "str",
+              "value": "h13 0 0 of b"
+            },
+            {
+              "kind": "str",
+              "value": "h13 now b | b 2 <y> 2 | d 3 <w> 21 | default 6 <x z> 21"
+            },
+            {
+              "kind": "str",
+              "value": "h14 4 of default"
+            },
+            {
+              "kind": "str",
+              "value": "h15 now b | b 2 <y> 2 | d 3 <w> 21 | default 6 <x> 21"
+            },
+            {
+              "kind": "str",
+              "value": "h16 default 0"
+            },
+            {
+              "kind": "str",
+              "value": "h16 0"
+            },
+            {
+              "kind": "str",
+              "value": "h16 now default | default 6 <x> 21"
+            },
+            {
+              "kind": "str",
+              "value": "h17 default 0"
+            },
+            {
+              "kind": "str",
+              "value": "h17 restore 0 6"
+            },
+            {
+              "kind": "str",
+              "value": "h17 0"
+            },
+            {
+              "kind": "str",
+              "value": "h17 now default | default 6 <x> 21"
+            },
+            {
+              "kind": "str",
+              "value": "h18 0"
+            },
+            {
+              "kind": "str",
+              "value": "h18 now default | b 2 <y> 2 | default 0 <> ."
+            },
+            {
+              "kind": "str",
+              "value": "h19 now default | b 2 <y> 14 | default 6 <x g> 21 g"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "(file out.txt not found)\n. program h1\n  1. tempname f\n  2. frame copy default `f'\n  3. frame change `f'\n  4. preserve\n  5. quietly drop in 1/2\n  6. frame change default\n  7. end\n. program h5\n  1. frame change b\n  2. preserve\n  3. quietly replace y = 3\n  4. frame change default\n  5. frame drop b\n  6. end\n. program h8, sortpreserve\n  1. gsort -x\n  2. frame change b\n  3. gsort -y\n  4. end\ncould not restore sort order because variables were dropped\ncould not restore sort order because variables were dropped\n. fresh\n. program inner\n  1. frame change b\n  2. preserve\n  3. quietly replace y = 5\n  4. end\n. program h12\n  1. frame b: preserve, changed\n  2. frame b: quietly replace y = 5\n  3. frame b: capture preserve\n  4. say h12 second `=_rc'\n  5. preserve\n  6. quietly replace x = 5\n  7. end\n. program h13\n  1. preserve\n  2. quietly regress x in 1/4\n  3. quietly replace x = 9\n  4. frame change b\n  5. end\n  0\n  4\n. program h15\n  1. preserve\n  2. clear\n  3. frame change b\n  4. preserve\n  5. clear\n  6. end\n. program h19, byable(recall)\n  1. marksample t\n  2. preserve\n  3. quietly keep if `t'\n  4. frame b: quietly replace y = y + _byindex()\n  5. end\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 1\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 2\n\n---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------\n-> g = 3\n(encoding automatically selected: ISO-8859-1)\n(1 var, 36 obs)\n",
+    "output_files": {},
+    "completed": true
+  }
+}

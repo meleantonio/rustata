@@ -235,10 +235,12 @@ pub(super) fn progression(form: Form) -> Option<(f64, f64)> {
 }
 
 /// How many passes there are before one that reads a cell which an earlier pass has written, at
-/// most `n`. No pass before `first_read` reads one, and none before `first_write` writes one.
+/// most `n`. No pass before `first_read` reads one, and none before `first_write` writes one or any
+/// other that does not hold for `writes`.
 pub(super) fn before_meeting(
     (read, first_read): (&List, usize),
     (written, first_write): (&List, usize),
+    writes: impl Fn(usize) -> bool,
     is_after: bool,
     n: usize,
 ) -> usize {
@@ -278,10 +280,17 @@ pub(super) fn before_meeting(
     else {
         return 0;
     };
+    let distance = read as isize - written as isize;
+    if read_step == 0 && step != 0 {
+        // All passes read one cell, and at most one of them writes it.
+        let writer = Some(distance / step).filter(|writer| writer * step == distance);
+        let writer = (writer.and_then(|writer| usize::try_from(writer).ok()))
+            .filter(|&writer| writer < n && writes(writer));
+        return writer.map_or(n, |writer| before(writer + usize::from(!is_after)));
+    }
     if read_step != step {
         return 0;
     }
-    let distance = read as isize - written as isize;
     if step == 0 {
         // One cell for all passes, which read what was there before the block until one writes.
         return own;

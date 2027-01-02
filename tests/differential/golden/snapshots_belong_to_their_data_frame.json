@@ -1,0 +1,216 @@
+{
+  "schema_version": 1,
+  "case_id": "snapshots_belong_to_their_data_frame",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 45,
+      "variables": [
+        {
+          "name": "v1",
+          "storage_type": {
+            "kind": "str",
+            "width": 71
+          },
+          "label": null,
+          "display_format": "%71s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "g1 now b | default 6 <x> 21 1 | b 2 <y> 2 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "g2 now default | default 0 <> . 0 | b 2 <y> 2 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "g3 restore in the other 622"
+            },
+            {
+              "kind": "str",
+              "value": "g3 inside now b | default 6 <x new> 21 1 | b 2 <y> 2 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "g3 restore at home 0"
+            },
+            {
+              "kind": "str",
+              "value": "g3 home now default | default 6 <x> 21 1 | b 2 <y> 2 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "g3 now default | default 6 <x> 21 1 | b 2 <y> 2 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "g4 inside now default | default 6 <x> 30 1 | b 2 <y> 10 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "g4 now default | default 6 <x> 21 1 | b 2 <y> 2 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "g5 0"
+            },
+            {
+              "kind": "str",
+              "value": "g5 now default | default 6 <x> 21 1 | b 2 <y> 2 1 | c 3 <w> 6 1"
+            },
+            {
+              "kind": "str",
+              "value": "g6 inside now default | default 6 <x> 54 1 | b 2 <y> 18 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "g6 0"
+            },
+            {
+              "kind": "str",
+              "value": "g6 after now default | default 6 <x> 54 1 | b 2 <y> 2 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "g6 other 622"
+            },
+            {
+              "kind": "str",
+              "value": "g6 now default | default 6 <x> 54 1 | b 2 <y> 2 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "g8 c"
+            },
+            {
+              "kind": "str",
+              "value": "g8 now c | default 6 <x> 21 1 | b 2 <y> 2 1 | c 2 <y> 18 1"
+            },
+            {
+              "kind": "str",
+              "value": "g9 inside now default | default 6 <x> 21 1 | b 6 <x> 21 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "g9 0"
+            },
+            {
+              "kind": "str",
+              "value": "g9 now default | default 6 <x> 21 1 | b 2 <y> 2 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "g10 inside now default | default 6 <x> 21 1 | b 4 <q> 4 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "g10 0"
+            },
+            {
+              "kind": "str",
+              "value": "g10 now default | default 6 <x> 21 1 | b 2 <y> 2 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "inner restore 622"
+            },
+            {
+              "kind": "str",
+              "value": "inner preserve 0"
+            },
+            {
+              "kind": "str",
+              "value": "g11 after inner now default | default 6 <x> 54 1 | b 2 <y> 2 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "g11 now default | default 6 <x> 21 1 | b 2 <y> 2 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "g12 not in the other 622"
+            },
+            {
+              "kind": "str",
+              "value": "g12 preserve in the other 622"
+            },
+            {
+              "kind": "str",
+              "value": "g12 inside now default | default 6 <x> 42 1 | b 2 <y> 2 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "g12 now default | default 6 <x> 21 1 | b 2 <y> 2 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "g13 622"
+            },
+            {
+              "kind": "str",
+              "value": "g13 now b | default 6 <x> 21 1 | b 2 <y> 8 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "g14 7"
+            },
+            {
+              "kind": "str",
+              "value": "g14 now b | default 6 <x> 21 1 | b 2 <y> 2 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "top 622"
+            },
+            {
+              "kind": "str",
+              "value": "top second 0"
+            },
+            {
+              "kind": "str",
+              "value": "top now b | default 6 <x> 54 1 | b 2 <y> 18 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "top restored now default | default 6 <x> 21 1 | b 2 <y> 18 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "top both now b | default 6 <x> 21 1 | b 2 <y> 2 1 | c none"
+            },
+            {
+              "kind": "str",
+              "value": "reset 0"
+            },
+            {
+              "kind": "str",
+              "value": "restore after reset 0 default 6"
+            },
+            {
+              "kind": "str",
+              "value": "clear frames 0"
+            },
+            {
+              "kind": "str",
+              "value": "then 0"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "(file out.txt not found)\n. program all\n  1. local now `c(frame)'\n  2. local text `0' now `now'\n  3. foreach f in default b c {\n  4. capture confirm frame `f'\n  5. if _rc {\n  6. local text `text' | `f' none\n  7. continue\n  8. }\n  9. frame `f' {\n 10. local n = _N\n 11. local names\n 12. capture unab names : _all\n 13. local first : word 1 of `names'\n 14. local s .\n 15. if \"`first'\" != \"\" & `n' > 0 {\n 16. quietly summarize `first'\n 17. local s = r(sum)\n 18. }\n 19. local text `text' | `f' `n' <`names'> `s' `=c(changed)'\n 20. }\n 21. }\n 22. file write o `\"`text'\"' _n\n 23. end\n. program g9\n  1. frame b: preserve\n  2. frame copy default b, replace\n  3. all g9 inside\n  4. end\n. program inner\n  1. capture restore\n  2. say inner restore `=_rc'\n  3. capture preserve\n  4. say inner preserve `=_rc'\n  5. quietly replace x = -1\n  6. end\n. fresh\n. fresh\n(encoding automatically selected: ISO-8859-1)\n(1 var, 45 obs)\n",
+    "output_files": {},
+    "completed": true
+  }
+}

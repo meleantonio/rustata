@@ -3855,7 +3855,7 @@ impl Drop for OmittedTermsSkipped {
 
 /// What a thread knows about the terms of its fits beside their text. Another thread that makes
 /// some of the fits has to know it, too.
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct TermRules {
     skips_omitted: bool,
     skips_base: bool,

@@ -1913,6 +1913,7 @@ fn is_pure_header_expr_op(op: &BcOp, bf: &BytecodeFunc) -> bool {
             callee_idx,
             argc: 1,
             has_member_arg: false,
+            ..
         } => matches!(
             bf.callee_names[callee_idx as usize].as_ref(),
             "rows" | "cols" | "length"
@@ -10324,7 +10325,10 @@ real colvector r3_sim(real scalar B, real scalar P) {
 OUT = r3_sim(32, 2)
 "#;
         // The pilot measures wall time, so on a busy host the tiny call can look heavy and run in
-        // parallel too. Judge the heavy call after a tiny one that stayed serial.
+        // parallel too. Judge the heavy call after a tiny one that stayed serial. Without what only
+        // tests do for a loop: run it twice, and in blocks from its first pass on.
+        crate::number_loops::tests::RUNS_TWICE.set(false);
+        crate::number_loops::tests::STARTS_WITH_BLOCKS.set(false);
         let warmed = |procs: usize| {
             let mut vm = MataVm::new();
             vm.set_collect_counters(true);
@@ -10701,25 +10705,25 @@ real scalar r5_tri(real colvector x, real scalar n) {
 real rowvector r5_driver(real colvector x) {
     real scalar a, b, c, t
     a = 0
-    for (t = 50; t <= 450; t = t + 25) a = 0.5 * a + r5_tri(x, t)
+    for (t = 100; t <= 900; t = t + 50) a = 0.5 * a + r5_tri(x, t)
     b = 0
-    t = 100
-    while (t <= 800) {
+    t = 200
+    while (t <= 1600) {
         b = 0.5 * b + r5_tri(x, t)
         t = t * 2
     }
-    c = r5_tri(x, 800)
+    c = r5_tri(x, 1600)
     return((a, b, c))
 }
 rseed(5)
-X = rnormal(800, 1, 0, 1)
+X = rnormal(1600, 1, 0, 1)
 OUT = r5_driver(X)
 "#;
         let (cr_1t, _) = eval_prod(creep_src, 1);
         let (cr_4t, cr_cnt) = eval_prod(creep_src, 4);
         assert_values_bit_identical(&cr_1t, &cr_4t, "r5 creeping/doubling sequence 1T vs 4T");
         assert!(
-            cr_cnt.parallel_loops >= 3 && cr_cnt.parallel_loop_iters >= 1200,
+            cr_cnt.parallel_loops >= 3 && cr_cnt.parallel_loop_iters >= 2400,
             "expanding + exact-doubling sequence must wake up and run large calls in parallel, got {cr_cnt:?}"
         );
     }
@@ -10824,6 +10828,118 @@ Y = J(400, 400, 0)
 x = sin(1::700)
 x[33] = .
 "#;
+
+    /// The caller sees what a loop left in an argument, also where the loop itself used the value
+    /// up last.
+    #[test]
+    fn an_argument_keeps_its_last_value_after_a_loop_on_threads() {
+        let src = r#"
+void each_row(real matrix X, real colvector b, real colvector out, real rowvector d, real colvector t)
+{
+    real scalar i
+    for (i = 1; i <= rows(X); i++) {
+        d = X[i, .] * 2
+        t = d' :+ i
+        out[i] = d * b + sum(t :* t)
+    }
+}
+void twice(real matrix X, real colvector out, real rowvector d)
+{
+    real scalar i
+    for (i = 1; i <= rows(X); i++) {
+        d = X[i, .] :^ 2
+        out[i] = sum(d :+ 1)
+    }
+    for (i = 1; i <= rows(X); i++) {
+        d = X[i, .] :- 3
+        out[i] = out[i] + sum(d :* d)
+    }
+}
+void set_later(real matrix X, real colvector b, real colvector out, real rowvector d, real rowvector e)
+{
+    real scalar i
+    for (i = 1; i <= rows(X); i++) {
+        d = X[i, .] * 2
+        out[i] = d * b
+    }
+    out[1] = sum(e)
+    d = (9, 9, 9)
+}
+void look(real colvector out)
+{
+    external real rowvector seen
+    out[2] = sum(seen)
+}
+void set_after_a_look(real matrix X, real colvector b, real colvector out, real rowvector d)
+{
+    real scalar i
+    for (i = 1; i <= rows(X); i++) {
+        d = X[i, .] * 3
+        out[i] = d * b
+    }
+    look(out)
+    d = (8, 8, 8)
+}
+c = (1::400)
+X = (c, sqrt(c), c:^2)
+b = (1 \ 2 \ 3)
+out = second = third = fourth = J(400, 1, 0)
+d = J(1, 3, 1)
+e = f = seen = d
+t = J(0, 1, 0)
+each_row(X, b, out, d, t)
+twice(X, second, e)
+set_later(X, b, third, f, f)
+set_after_a_look(X, b, fourth, seen)
+"#;
+        let results = [
+            "out", "d", "t", "second", "e", "third", "f", "fourth", "seen",
+        ];
+        run_parity_1t_vs_nt(src, &results, 7, 4, true);
+    }
+
+    /// An error in a late pass leaves the caller with the values of the last whole pass.
+    #[test]
+    fn an_argument_keeps_its_value_when_a_later_pass_fails() {
+        let src = r#"
+void fails_late(real matrix X, real colvector b, real colvector first, real colvector out, real colvector at, real rowvector d)
+{
+    real scalar i
+    for (i = 1; i <= rows(X); i++) {
+        first[i] = X[at[i], 1]
+        d = X[i, .] * 2
+        out[i] = d * b
+    }
+    d = (9, 9, 9)
+}
+at = c = (1::4000)
+at[3990] = 4001
+X = (c, sqrt(c), c:^2)
+b = (1 \ 2 \ 3)
+first = out = J(4000, 1, 0)
+d = J(1, 3, 1)
+"#;
+        let of = |threads: usize| {
+            let mut vm = MataVm::new();
+            vm.set_collect_counters(true);
+            vm.set_parallel_force_dispatch(threads > 1);
+            let mut host = ParallelMockHost::new(7, threads);
+            vm.run(&mut host, src, &RunOptions::abort()).unwrap();
+            let call = "fails_late(X, b, first, out, at, d)";
+            let failed = vm.run(&mut host, call, &RunOptions::abort()).unwrap_err();
+            assert_eq!(vm.exec_counters().parallel_loops > 0, threads > 1);
+            (vm, failed.to_string())
+        };
+        let (one, error) = of(1);
+        for threads in [2, 4, 16] {
+            let (many, same_error) = of(threads);
+            assert_eq!(error, same_error);
+            for name in ["first", "out", "d"] {
+                let (expected, found) = (one.global(name).unwrap(), many.global(name).unwrap());
+                assert_values_bit_identical(expected, found, name);
+            }
+        }
+    }
 
     #[test]
     fn workers_run_translated_loops_with_the_same_numbers() {

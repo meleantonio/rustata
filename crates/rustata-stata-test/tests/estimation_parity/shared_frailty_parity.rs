@@ -60,6 +60,16 @@ fn residuals_with_shared_frailty_return_codes() {
     compare(case);
 }
 
+/// What is predicted from the risk sets needs the data of the fit: each variable on its own, with its
+/// storage type, in any order. The table can be shown again without them.
+#[test]
+fn changed_data_after_cox_fits() {
+    let case = DiffCase::new("stcox_changed_data", with_data(CHANGED))
+        .require_matrices(["CODES", "AGAIN"])
+        .tolerances(1e-7, 1e-6);
+    compare(case);
+}
+
 /// The index of a subject jumps so much that the hazard of late times is tiny next to that of the first.
 #[test]
 fn shared_frailty_with_far_offsets() {
@@ -310,6 +320,90 @@ note_codes
 quietly stcox x z, shared(g)
 rename g k
 note_codes
+"#;
+
+const CHANGED: &str = r#"
+DATA
+generate byte w = 1 + (runiform() < .5)
+generate byte s = 1 + (runiform() < .5)
+generate str2 name = cond(s == 1, "a", "b")
+generate byte three = 1 + mod(_n, 3)
+generate other = 1
+capture program drop note_codes
+program note_codes
+    matrix C = J(1, 7, .)
+    local i = 0
+    foreach statistic in mgale basesurv scaledsch xb {
+        capture drop p
+        capture drop q?
+        local new = cond("`statistic'" == "scaledsch", "q*", "p")
+        capture predict double `new', `statistic'
+        matrix C[1, `++i'] = _rc
+    }
+    capture drop p
+    if "`e(wtype)'" == "" {
+        capture estat phtest
+        matrix C[1, 5] = _rc
+    }
+    capture stcurve, survival nodraw
+    matrix C[1, 6] = _rc
+    capture stcox
+    matrix C[1, 7] = _rc
+    matrix CODES = nullmat(CODES) \ C
+end
+foreach fit in "x z" "x z, strata(s)" "x z, strata(name) offset(off)" "x z, vce(cluster g)" ///
+    "c.x##i.three" "w" {
+    local weight = cond("`fit'" == "w", "[pw=w]", "")
+    local fit = cond("`fit'" == "w", "x z", "`fit'")
+    quietly stset t `weight', failure(d)
+    foreach change in "replace x = x + 1 in 3" "replace _t = _t + 1 in 3" "replace _d = 1 - _d in 3" ///
+        "replace s = 3 - s in 3" "replace name = name + name in 3" "replace w = 3 - w in 3" ///
+        "replace off = 0 in 3" "replace g = 99 in 3" "replace three = 1 in 4" "replace other = 2" ///
+        "drop in 3" "drop x" "set obs 170" "gsort -t x" "recast float z" "expand 2 in 3" {
+        preserve
+        quietly stcox `fit'
+        quietly `change'
+        note_codes
+        restore
+    }
+}
+quietly stset t, failure(d)
+quietly stcox x z
+local third = x[3]
+quietly replace x = x[4] in 3
+quietly replace x = `third' in 4
+note_codes
+stset, clear
+capture estat phtest
+matrix CODES = CODES \ (_rc, J(1, 6, 0))
+quietly stset t, failure(d)
+local wanted1 "x z g off s name"
+local wanted2 "x z three"
+local wanted3 "z x three three"
+local i = 0
+foreach fit in "x z, strata(s name) offset(off) vce(cluster g)" "c.x##i.three z c.three" ///
+    "z i.three x c.three#c.x" {
+    local ++i
+    quietly stcox `fit'
+    assert "`e(datasignaturevars)'" == "_t _t0 _d `wanted`i''"
+}
+quietly stcox x z, strata(s) nolog
+local fitted "`e(cmdline)'"
+foreach options in "" "nohr" "hr" "level(90)" "coeflegend hr" "nohr hr" "noshow" "nolog" "efron" "strata(s)" ///
+    "basesurv(new)" "vce(robust)" "iterate(3)" "noheader" "junk" {
+    return clear
+    capture stcox, `options'
+    matrix A = (_rc, J(1, 4, .))
+    if !_rc {
+        matrix T = r(table)
+        matrix A = (0, T[1, 1], T[2, 1], T[5, 1], r(level))
+    }
+    matrix AGAIN = nullmat(AGAIN) \ A
+    assert "`e(cmdline)'" == "`fitted'"
+}
+drop _all
+capture stcox
+matrix AGAIN = AGAIN \ (_rc, e(N), e(ll), 0, 0)
 "#;
 
 const FAR: &str = r#"

@@ -267,7 +267,7 @@ impl OverCells {
         found: Vec<Vec<i64>>,
         k: usize,
     ) -> Result<(Self, Vec<usize>), SessionError> {
-        let empty_cells = session.data_glue_state().settings.get("emptycells");
+        let empty_cells = session.set_options().get("emptycells");
         let only_found = caller_version_major(session) < 16.0
             || empty_cells.is_some_and(|setting| setting.trim() == "drop");
         let level = |j: usize| found.iter().map(|key| key[j]).collect::<BTreeSet<i64>>();
@@ -1063,7 +1063,7 @@ fn exec_proportion_inner(session: &mut StataSession, rest: &str) -> Result<(), S
     let mut over_vars: Vec<String> = Vec::new();
     let mut over_nolabel = false;
     let mut percent = false;
-    let mut citype = "logit".to_string();
+    let mut citype = default_citype(session).to_string();
     let mut saw_citype = false;
     let mut saw_nolabel = false;
     let mut saw_nolegend = false;
@@ -1144,7 +1144,7 @@ fn exec_proportion_inner(session: &mut StataSession, rest: &str) -> Result<(), S
                 };
                 let raw = raw_opt.trim();
                 if raw.is_empty() {
-                    citype = "logit".to_string();
+                    citype = default_citype(session).to_string();
                     saw_citype = false;
                 } else if matches!(raw, "logit" | "wald" | "normal") {
                     citype = raw.to_string();
@@ -1217,7 +1217,7 @@ fn exec_proportion_inner(session: &mut StataSession, rest: &str) -> Result<(), S
             let replay_citype = if saw_citype {
                 citype
             } else {
-                "logit".to_string()
+                default_citype(session).to_string()
             };
             publish_proportion_r_table(
                 session,
@@ -2051,6 +2051,16 @@ fn exec_proportion_inner(session: &mut StataSession, rest: &str) -> Result<(), S
     Ok(())
 }
 
+/// How the limits of `proportion` are formed without `citype()`. Black-box Stata 19.5: the version
+/// under which the table is shown decides, also when it is shown again.
+pub(crate) fn default_citype(session: &StataSession) -> &'static str {
+    if session.version_num() < 13.0 {
+        "normal"
+    } else {
+        "logit"
+    }
+}
+
 /// Publish proportion-specific `r(table)` (clearing any stale `r()` from prior commands)
 /// with logit-transformed CIs by default (`citype(logit)`), Wald CIs for `citype(wald)`,
 /// and percentage scaling when `percent` is specified. The table is on screen, too.
@@ -2117,6 +2127,23 @@ pub(crate) fn store_proportion_r_table(
             MatrixCell::Missing(crate::session::StataMissing::Dot)
         }
     };
+    // Black-box Stata 19.5: with a standard error of zero, as where every row is the level, the old
+    // limits are the proportion. They are missing for a proportion of zero, for a group of one row, in
+    // surveys and without degrees of freedom.
+    let is_old = session.version_num() < 13.0;
+    let e = session.e_returns();
+    let has_limits = is_old
+        && citype != "logit"
+        && e.get_macro("prefix") != Some("svy")
+        && !matches!(e.get_scalar("df_r"), Some(StataScalar::Float(0.0)));
+    let rows = e.get_matrix("_N").map(|rows| rows.values.as_slice());
+    let has_one_row = |j: usize| match rows.and_then(|rows| rows.get(j)) {
+        Some(MatrixCell::Finite(rows)) => *rows < 2.0,
+        _ => false,
+    };
+    let is_exact =
+        |j: usize| has_limits && table_b[j] > 0.0 && table_v[j * p + j] == 0.0 && !has_one_row(j);
+    let exact: Vec<bool> = (0..p).map(is_exact).collect();
     for j in 0..p {
         let bj = table_b[j];
         let vjj = table_v[j * p + j];
@@ -2125,7 +2152,9 @@ pub(crate) fn store_proportion_r_table(
         } else {
             f64::NAN
         };
-        let (ll, ul) = if sej.is_finite() && sej > 0.0 && crit.is_finite() {
+        let (ll, ul) = if exact[j] {
+            (bj, bj)
+        } else if sej.is_finite() && sej > 0.0 && crit.is_finite() {
             if citype == "logit" && bj > 0.0 && bj < 1.0 {
                 let eta = (bj / (1.0 - bj)).ln();
                 let se_eta = sej / (bj * (1.0 - bj));
@@ -2168,6 +2197,16 @@ pub(crate) fn store_proportion_r_table(
         StataMatrix::new(9, p, row_stripes, table_stripes.to_vec(), tvals),
     );
     r.set_scalar("level", StataScalar::Float(level));
+    // `putdocx` names the kind of the limits, which an old version decides here.
+    let fit = session
+        .active_estimation()
+        .filter(|est| is_old && est.cmd == "proportion");
+    let replayed_est = fit.cloned().map(|mut est| {
+        est.esample.clear();
+        est.design.alias_snapshot = None;
+        est.macros.insert("citype".to_string(), citype.to_string());
+        Box::new(est)
+    });
     session.set_displayed_etable(Some(crate::session::DisplayedEtable::Estimation {
         cmd: "proportion".to_string(),
         level,
@@ -2176,6 +2215,6 @@ pub(crate) fn store_proportion_r_table(
         vsquish: false,
         beta: false,
         shown,
-        replayed_est: None,
+        replayed_est,
     }));
 }

@@ -4,6 +4,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
+use rustata_mata::stdlib::elementary;
 use serde::{Deserialize, Serialize};
 use statrs::distribution::{Continuous, ContinuousCDF, Normal};
 
@@ -472,6 +473,47 @@ pub struct EstimationResult {
 }
 
 impl EstimationResult {
+    /// A copy without the sample and the columns of the data.
+    #[cfg(any(test, debug_assertions))]
+    pub(crate) fn without_data(&self) -> Self {
+        Self {
+            v: self.v.clone(),
+            extra_matrices: self.extra_matrices.clone(),
+            ..self.without_data_and_matrices()
+        }
+    }
+
+    /// The same, also without `v` and the cells of the other matrices. No `..` here: whoever adds a
+    /// field has to say whether it holds any of them.
+    pub(crate) fn without_data_and_matrices(&self) -> Self {
+        let others = self.extra_matrices.iter();
+        Self {
+            esample: Vec::new(),
+            design: FittedDesignSpec {
+                alias_snapshot: None,
+                ..self.design.clone()
+            },
+            cmd: self.cmd.clone(),
+            depvar: self.depvar.clone(),
+            title: self.title.clone(),
+            stripes: self.stripes.clone(),
+            b: self.b.clone(),
+            v: Vec::new(),
+            scalars: self.scalars.clone(),
+            macros: self.macros.clone(),
+            extra_matrices: others
+                .map(|(name, matrix)| (name.clone(), matrix.without_cells()))
+                .collect(),
+            absorbed_fe: self.absorbed_fe.clone(),
+            absorbed_constant_shift: self.absorbed_constant_shift,
+            prediction_link: self.prediction_link,
+            use_t_dist: self.use_t_dist,
+            areg_sample_signature: self.areg_sample_signature.clone(),
+            ml_model: self.ml_model.clone(),
+            anova_state: self.anova_state.clone(),
+        }
+    }
+
     /// Build `e(b)` as a `1 × k` [`StataMatrix`] with canonical Stata stripes.
     #[must_use]
     pub fn b_matrix(&self) -> StataMatrix {
@@ -1066,8 +1108,9 @@ impl EstimationResult {
         }
         if !display.notable && !coefficient_table::is_shown_later(&self.cmd) {
             let stored = TABLE_COMMANDS.contains(&cmd);
-            let stored = session.r_returns().get_matrix("table").filter(|_| stored);
-            let table = match stored {
+            // Another command leaves `r()` as it was: nobody is noted who does not need it.
+            let stored = stored.then(|| session.r_returns().get_matrix("table"));
+            let table = match stored.flatten() {
                 Some(table) => std::borrow::Cow::Borrowed(table),
                 None => std::borrow::Cow::Owned(self.displayed_table(cmd, level, display.eform)),
             };
@@ -1192,16 +1235,15 @@ impl EstimationResult {
     /// The two-sided critical value at `level`%: Student-t on `df_r` degrees of freedom for
     /// t-based tables (missing, `None`, when `df_r` is zero), else the standard normal.
     fn critical_value(&self, level: f64, df_r: Option<f64>) -> Option<f64> {
-        let upper = 1.0 - (1.0 - level / 100.0) / 2.0;
         if self.use_t_dist
             && let Some(df) = df_r
         {
             if df <= 0.0 {
                 return None;
             }
-            return cached_students_t_inv_cdf(upper, df);
+            return cached_inv_t_tail(df, tail_at_level(level));
         }
-        cached_normal_inv_cdf(upper)
+        Some(normal_critical_value(level))
     }
 
     /// Stata's 9-row `r(table)` (`b se t|z pvalue ll ul df crit eform`) at `level`%, with
@@ -1536,16 +1578,15 @@ fn finite_cell(v: f64) -> MatrixCell {
 }
 
 type TInvCache = ([(u64, u64, Option<f64>); 16], usize);
-type NormalInvCache = ([(u64, Option<f64>); 8], usize);
 
-fn cached_students_t_inv_cdf(upper: f64, df: f64) -> Option<f64> {
+fn cached_inv_t_tail(df: f64, tail: f64) -> Option<f64> {
     use std::cell::RefCell;
     const CAP: usize = 16;
     thread_local! {
         static CACHE: RefCell<TInvCache> =
             const { RefCell::new(([(0, 0, None); CAP], 0)) };
     }
-    let key = (upper.to_bits(), df.to_bits());
+    let key = (tail.to_bits(), df.to_bits());
     CACHE.with(|cell| {
         let mut guard = cell.borrow_mut();
         let (entries, cursor) = &mut *guard;
@@ -1554,7 +1595,7 @@ fn cached_students_t_inv_cdf(upper: f64, df: f64) -> Option<f64> {
                 return val;
             }
         }
-        let val = crate::runtime::expr_ext::eval_inv_t_tail_pub(df, 1.0 - upper);
+        let val = crate::runtime::expr_ext::eval_inv_t_tail_pub(df, tail);
         if val.is_some() {
             let slot = *cursor % CAP;
             entries[slot] = (key.0, key.1, val);
@@ -1564,30 +1605,17 @@ fn cached_students_t_inv_cdf(upper: f64, df: f64) -> Option<f64> {
     })
 }
 
-fn cached_normal_inv_cdf(upper: f64) -> Option<f64> {
-    use std::cell::RefCell;
-    const CAP: usize = 8;
-    thread_local! {
-        static CACHE: RefCell<NormalInvCache> =
-            const { RefCell::new(([(0, None); CAP], 0)) };
-    }
-    let key = upper.to_bits();
-    CACHE.with(|cell| {
-        let mut guard = cell.borrow_mut();
-        let (entries, cursor) = &mut *guard;
-        for &(k, val) in entries.iter() {
-            if k == key && val.is_some() {
-                return val;
-            }
-        }
-        let val = Normal::new(0.0, 1.0).ok().map(|n| n.inverse_cdf(upper));
-        if val.is_some() {
-            let slot = *cursor % CAP;
-            entries[slot] = (key, val);
-            *cursor = cursor.wrapping_add(1);
-        }
-        val
-    })
+/// The share of a distribution above the upper limit of a `level`% confidence interval. Black-box
+/// Stata 19.5: it is this quotient; `(1 - level / 100) / 2` gives other last digits.
+#[must_use]
+pub(crate) fn tail_at_level(level: f64) -> f64 {
+    (100.0 - level) / 200.0
+}
+
+/// The normal critical value of a `level`% confidence interval, every digit as in Stata 19.5.
+#[must_use]
+pub(crate) fn normal_critical_value(level: f64) -> f64 {
+    -elementary::inv_normal(tail_at_level(level))
 }
 
 /// Stata's default confidence level (`c(level)`).
@@ -1934,7 +1962,7 @@ pub fn two_sided_tail(stat: f64, df: Option<f64>) -> f64 {
                 statrs::function::beta::beta_reg(df / 2.0, 0.5, x)
             }
         }
-        _ => two_sided_normal_tail(a),
+        _ => 2.0 * elementary::normal(-a),
     };
     // Stata has no subnormal results: `2*normal(-38)` is `0`, not `5.8e-317`.
     if p.is_nan() {
@@ -1944,53 +1972,6 @@ pub fn two_sided_tail(stat: f64, df: Option<f64>) -> f64 {
     } else {
         p.min(1.0)
     }
-}
-
-/// `2 * normal(-a)` for `a >= 0` to full double precision (statrs' `erfc` is off by ~1e-10).
-/// Below 1.5 it is `1 - erf(a / sqrt(2))` from erf's all-positive series; above, the Mills
-/// ratio continued fraction `phi(a) / (a + 1/(a + 2/(a + 3/(a + ...))))` (modified Lentz),
-/// with `exp(-a^2 / 2)` split so the exponent is exact.
-fn two_sided_normal_tail(a: f64) -> f64 {
-    if a > 40.0 {
-        // Below the smallest double (and Stata's `2*normal(-38.5)` is already 0).
-        return 0.0;
-    }
-    if a < 1.5 {
-        let x = a / std::f64::consts::SQRT_2;
-        let x2 = x * x;
-        let (mut term, mut sum) = (x, x);
-        for n in 1..200 {
-            term *= 2.0 * x2 / f64::from(2 * n + 1);
-            sum += term;
-            if term <= sum * 1e-17 {
-                break;
-            }
-        }
-        return 1.0 - std::f64::consts::FRAC_2_SQRT_PI * (-x2).exp() * sum;
-    }
-    let hs = (a * 16.0).trunc() / 16.0;
-    let density = (-0.5 * hs * hs).exp() * (-0.5 * (a - hs) * (a + hs)).exp()
-        / (2.0 * std::f64::consts::PI).sqrt();
-    const TINY: f64 = 1e-300;
-    let (mut f, mut c, mut d) = (a, a, 0.0_f64);
-    for n in 1..1000 {
-        let n = f64::from(n);
-        d = a + n * d;
-        if d.abs() < TINY {
-            d = TINY;
-        }
-        c = a + n / c;
-        if c.abs() < TINY {
-            c = TINY;
-        }
-        d = 1.0 / d;
-        let delta = c * d;
-        f *= delta;
-        if (delta - 1.0).abs() < 1e-16 {
-            break;
-        }
-    }
-    2.0 * density / f
 }
 
 thread_local! {
@@ -2003,6 +1984,15 @@ pub(crate) fn clear_last_explicit_level() {
 
 fn take_last_explicit_level() -> Option<f64> {
     LAST_EXPLICIT_LEVEL.with(|c| c.take())
+}
+
+/// The `level()` that waits for the command that shows results.
+pub(crate) fn last_explicit_level() -> Option<f64> {
+    LAST_EXPLICIT_LEVEL.with(std::cell::Cell::get)
+}
+
+pub(crate) fn set_last_explicit_level(level: Option<f64>) {
+    LAST_EXPLICIT_LEVEL.with(|c| c.set(level));
 }
 
 /// Parse a `level(#)` argument: a number with `10 <= # <= 99.99` in plain notation and with at
@@ -2135,6 +2125,32 @@ mod table_r_results_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every bit of `r(crit)` and of `r(table)`'s p-values, recorded from Stata 19.5 after
+    /// `ereturn post` of made-up estimates.
+    #[test]
+    fn critical_values_and_normal_tails_have_every_digit() {
+        for (level, bits) in [
+            (10.0, 0x3FC0_15AB_C78E_92CF_u64),
+            (33.3, 0x3FDB_8986_D75D_02B1),
+            (50.0, 0x3FE5_956B_8752_8A49),
+            (90.0, 0x3FFA_5152_0967_6ABD),
+            (95.0, 0x3FFF_5C03_31EE_FF83),
+            (99.0, 0x4004_9B4C_64D6_915F),
+            (99.99, 0x400F_1FEE_A391_D02E),
+        ] {
+            let crit = normal_critical_value(level);
+            assert_eq!(crit.to_bits(), bits, "level {level}: {crit}");
+        }
+        for (z, p) in [
+            (0x3FEF_A57D_7FD6_9CF1_u64, 0x3FD4_A6E6_F34F_7A28_u64),
+            (0xBFF7_B33D_ACB2_F49C, 0x3FC1_BB97_272C_C649),
+            (0xC034_E421_F0C8_6BAB, 0x2BF6_0775_6B00_4D3A),
+        ] {
+            let got = two_sided_tail(f64::from_bits(z), None);
+            assert_eq!(got.to_bits(), p, "z = {}: {got}", f64::from_bits(z));
+        }
+    }
 
     #[test]
     fn notes_of_joined_names_are_those_of_the_last_matrix() {

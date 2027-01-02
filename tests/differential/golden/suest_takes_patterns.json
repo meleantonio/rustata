@@ -1,0 +1,408 @@
+{
+  "schema_version": 1,
+  "case_id": "suest_takes_patterns",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 45,
+      "variables": [
+        {
+          "name": "list",
+          "storage_type": {
+            "kind": "str",
+            "width": 30
+          },
+          "label": null,
+          "display_format": "%30s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "lp1 lp2"
+            },
+            {
+              "kind": "str",
+              "value": "lp*"
+            },
+            {
+              "kind": "str",
+              "value": "lp?"
+            },
+            {
+              "kind": "str",
+              "value": "lp1 lp*"
+            },
+            {
+              "kind": "str",
+              "value": "lp* lp1"
+            },
+            {
+              "kind": "str",
+              "value": "lp10 lp?"
+            },
+            {
+              "kind": "str",
+              "value": "l*2 o*1"
+            },
+            {
+              "kind": "str",
+              "value": "_all"
+            },
+            {
+              "kind": "str",
+              "value": "*"
+            },
+            {
+              "kind": "str",
+              "value": "lp1 _all"
+            },
+            {
+              "kind": "str",
+              "value": "lp1 ."
+            },
+            {
+              "kind": "str",
+              "value": ". lp*"
+            },
+            {
+              "kind": "str",
+              "value": "lp1 lp1"
+            },
+            {
+              "kind": "str",
+              "value": "l*1"
+            },
+            {
+              "kind": "str",
+              "value": "nosuch*"
+            },
+            {
+              "kind": "str",
+              "value": "lp1 nosuch*"
+            },
+            {
+              "kind": "str",
+              "value": "lp1-lp10"
+            },
+            {
+              "kind": "str",
+              "value": "LP*"
+            },
+            {
+              "kind": "str",
+              "value": "lp*, vce(cluster g)"
+            },
+            {
+              "kind": "str",
+              "value": "ols?"
+            },
+            {
+              "kind": "str",
+              "value": "lp1 lp2"
+            },
+            {
+              "kind": "str",
+              "value": "lp*"
+            },
+            {
+              "kind": "str",
+              "value": "lp?"
+            },
+            {
+              "kind": "str",
+              "value": "lp1 lp*"
+            },
+            {
+              "kind": "str",
+              "value": "lp* lp1"
+            },
+            {
+              "kind": "str",
+              "value": "lp10 lp?"
+            },
+            {
+              "kind": "str",
+              "value": "l*2 o*1"
+            },
+            {
+              "kind": "str",
+              "value": "_all"
+            },
+            {
+              "kind": "str",
+              "value": "*"
+            },
+            {
+              "kind": "str",
+              "value": "lp1 _all"
+            },
+            {
+              "kind": "str",
+              "value": "lp1 ."
+            },
+            {
+              "kind": "str",
+              "value": ". lp*"
+            },
+            {
+              "kind": "str",
+              "value": "lp1 lp1"
+            },
+            {
+              "kind": "str",
+              "value": "l*1"
+            },
+            {
+              "kind": "str",
+              "value": "nosuch*"
+            },
+            {
+              "kind": "str",
+              "value": "lp1 nosuch*"
+            },
+            {
+              "kind": "str",
+              "value": "lp1-lp10"
+            },
+            {
+              "kind": "str",
+              "value": "LP*"
+            },
+            {
+              "kind": "str",
+              "value": "lp*, vce(cluster g)"
+            },
+            {
+              "kind": "str",
+              "value": "ols?"
+            },
+            {
+              "kind": "str",
+              "value": "ols1 r1"
+            },
+            {
+              "kind": "str",
+              "value": "_all"
+            },
+            {
+              "kind": "str",
+              "value": "r*"
+            },
+            {
+              "kind": "str",
+              "value": "_all"
+            },
+            {
+              "kind": "str",
+              "value": "*"
+            }
+          ]
+        },
+        {
+          "name": "line",
+          "storage_type": {
+            "kind": "str",
+            "width": 244
+          },
+          "label": null,
+          "display_format": "%244s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "0 lp1 lp2 / lp1_d lp2_d .03013585 .43232654"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 lp1 lp10 / lp2_d lp1_d lp10_d -.28234049 .80745034"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 lp1 / lp2_d lp1_d .03013585 .43232654"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp1 lp2 lp10 / lp1_d lp2_d lp10_d -.28234049 .80745034"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 lp1 lp10 / lp2_d lp1_d lp10_d -.28234049 .80745034"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp10 lp2 lp1 / lp10_d lp2_d lp1_d -.28234049 .80745034"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 ols1 / lp2_d ols1_mean ols1_lnvar 2.0660036 .06655224"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 lp1 lp10 ols1 ols2 / lp2_d lp1_d lp10_d ols1_mean ols1_lnvar ols2_mean ols2_lnvar 3.9874 .67504292"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 lp1 lp10 ols1 ols2 / lp2_d lp1_d lp10_d ols1_mean ols1_lnvar ols2_mean ols2_lnvar 3.9874 .67504292"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp1 lp2 lp10 ols1 ols2 / lp1_d lp2_d lp10_d ols1_mean ols1_lnvar ols2_mean ols2_lnvar 3.9874 .67504292"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp1 lp2 / lp1_d lp2_d .03013585 .43232654"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 lp1 lp10 / lp2_d lp1_d lp10_d -.28234049 .80745034"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp1 / d -.11397524 .19568459"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp1 / d -.11397524 .19568459"
+            },
+            {
+              "kind": "str",
+              "value": "111  /  . ."
+            },
+            {
+              "kind": "str",
+              "value": "111  /  . ."
+            },
+            {
+              "kind": "str",
+              "value": "111  /  . ."
+            },
+            {
+              "kind": "str",
+              "value": "111  /  . ."
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 lp1 lp10 / lp2_d lp1_d lp10_d -.28234049 .15483719"
+            },
+            {
+              "kind": "str",
+              "value": "0 ols1 ols2 / ols1_mean ols1_lnvar ols2_mean ols2_lnvar 4.2697405 .12185087"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp1 lp2 / lp1_d lp2_d .03013585 .43232654"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 lp1 lp10 / lp2_d lp1_d lp10_d -.28234049 .80745034"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 lp1 / lp2_d lp1_d .03013585 .43232654"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp1 lp2 lp10 / lp1_d lp2_d lp10_d -.28234049 .80745034"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 lp1 lp10 / lp2_d lp1_d lp10_d -.28234049 .80745034"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp10 lp2 lp1 / lp10_d lp2_d lp1_d -.28234049 .80745034"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 ols1 / lp2_d ols1_mean ols1_lnvar 2.0660036 .06655224"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 lp1 lp10 ols1 ols2 / lp2_d lp1_d lp10_d ols1_mean ols1_lnvar ols2_mean ols2_lnvar 3.9874 .67504292"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 lp1 lp10 ols1 ols2 / lp2_d lp1_d lp10_d ols1_mean ols1_lnvar ols2_mean ols2_lnvar 3.9874 .67504292"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp1 lp2 lp10 ols1 ols2 / lp1_d lp2_d lp10_d ols1_mean ols1_lnvar ols2_mean ols2_lnvar 3.9874 .67504292"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp1 . / lp1_d _LAST_d .03013585 .43232654"
+            },
+            {
+              "kind": "str",
+              "value": "0 . lp2 lp1 lp10 / _LAST_d lp2_d lp1_d lp10_d -.1382294 1.2584851"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp1 / d -.11397524 .19568459"
+            },
+            {
+              "kind": "str",
+              "value": "0 lp1 / d -.11397524 .19568459"
+            },
+            {
+              "kind": "str",
+              "value": "111  /  . ."
+            },
+            {
+              "kind": "str",
+              "value": "111  /  . ."
+            },
+            {
+              "kind": "str",
+              "value": "111  /  . ."
+            },
+            {
+              "kind": "str",
+              "value": "111  /  . ."
+            },
+            {
+              "kind": "str",
+              "value": "0 lp2 lp1 lp10 / lp2_d lp1_d lp10_d -.28234049 .15483719"
+            },
+            {
+              "kind": "str",
+              "value": "0 ols1 ols2 / ols1_mean ols1_lnvar ols2_mean ols2_lnvar 4.2697405 .12185087"
+            },
+            {
+              "kind": "str",
+              "value": "322"
+            },
+            {
+              "kind": "str",
+              "value": "322"
+            },
+            {
+              "kind": "str",
+              "value": "322"
+            },
+            {
+              "kind": "str",
+              "value": "198"
+            },
+            {
+              "kind": "str",
+              "value": "111"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 90.\n",
+    "output_files": {},
+    "completed": true
+  }
+}

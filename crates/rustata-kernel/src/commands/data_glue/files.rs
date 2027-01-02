@@ -1334,6 +1334,16 @@ fn after_web_scheme(name: &str) -> Option<&str> {
     })
 }
 
+/// Whether `name` is an address and not a file, also one that only Stata can reach.
+pub(crate) fn is_web_address(name: &str) -> bool {
+    after_web_scheme(name).is_some()
+        || (name.get(..6)).is_some_and(|start| start.eq_ignore_ascii_case("ftp://"))
+}
+
+pub(crate) fn writes_to_the_web() -> SessionError {
+    SessionError::runtime(633, "may not write files over Internet")
+}
+
 /// What `copy, text` makes of a file: every `\r\n` and `\r` is a line end, and the last line
 /// gets one if it has none (black-box Stata 19.5 on Linux).
 fn with_plain_line_ends(bytes: &[u8]) -> Vec<u8> {
@@ -1369,15 +1379,12 @@ fn exec_copy(session: &mut StataSession, rest: &str) -> Result<(), SessionError>
     };
     let (from, to) = (unquote_stata_string(from)?, unquote_stata_string(to)?);
     if after_web_scheme(&to).is_some() {
-        return Err(SessionError::runtime(
-            633,
-            "may not write files over Internet",
-        ));
+        return Err(writes_to_the_web());
     }
     if after_web_scheme(&from).is_some() {
         return copy_from_web(session, &from, &to, replace, text);
     }
-    if (from.get(..6)).is_some_and(|start| start.eq_ignore_ascii_case("ftp://")) {
+    if is_web_address(&from) {
         return Err(SessionError::not_implemented("copy from ftp://"));
     }
     let from = session.resolve_read_path(from)?;
@@ -1513,6 +1520,9 @@ fn exec_saveold(session: &mut StataSession, rest: &str) -> Result<(), SessionErr
     if file.is_empty() {
         return Err(SessionError::syntax("filename required"));
     }
+    if is_web_address(&file) {
+        return Err(writes_to_the_web());
+    }
     let (disk_path, recorded_path) = resolve_classic_default_ext(&file, ".dta");
     let path = session.resolve_write_path(disk_path)?;
     if session.fs_is_dir(&path) {
@@ -1610,19 +1620,17 @@ fn exec_sysuse(session: &mut StataSession, rest: &str) -> Result<(), SessionErro
             )),
         };
     }
-    let mut clear = false;
+    let (mut clear, mut replace) = (false, false);
     for opt in options {
-        match opt.name.as_str() {
-            "clear" => clear = true,
+        match opt.raw_name.as_str() {
+            "clear" if opt.arg.is_none() && !clear => clear = true,
+            "replace" if opt.arg.is_none() && !replace => replace = true,
             other => return Err(SessionError::option_not_allowed(other)),
         }
     }
     // Black-box Stata 19.5: `sysuse` appends `.dta` whenever the name does not already end with
     // case-sensitive `.dta` (it does not apply classic dot-stripping or dotfile rules).
-    let raw_file = unquote_stata_string(main.trim())?;
-    if raw_file.is_empty() {
-        return Err(SessionError::syntax("filename required"));
-    }
+    let raw_file = crate::commands::webuse::one_file_name(main)?;
     let file = if raw_file.ends_with(".dta") {
         raw_file
     } else {
@@ -1773,12 +1781,10 @@ fn exec_sysuse(session: &mut StataSession, rest: &str) -> Result<(), SessionErro
             (found_abs_text.clone(), found_abs_text)
         }
     });
-    let quoted = format!("`\"{use_path}\"'{}", if clear { ", clear" } else { "" });
-    crate::commands::io::exec_use(session, &quoted)?;
-    session.dataset_mut().set_source_path(Some(fn_text.clone()));
-    let r = session.r_returns_mut();
-    r.clear();
-    r.set_macro("fn", fn_text);
+    // Black-box Stata 19.5: `r(fn)` is there whether or not the file is then loaded.
+    session.r_returns_mut().set_macro("fn", fn_text.clone());
+    crate::commands::io::use_file(session, use_path, clear || replace, false)?;
+    session.dataset_mut().set_source_path(Some(fn_text));
     Ok(())
 }
 
@@ -1806,10 +1812,17 @@ fn sysuse_dir(session: &mut StataSession, all: bool) -> Result<(), SessionError>
         if dir.as_os_str().is_empty() {
             dir.push(".");
         }
+        // A folder outside the one that the session is confined to is not read.
+        if session.resolve_dir_path(&dir).is_err() {
+            continue;
+        }
         // A folder that cannot be read has nothing to offer.
         let folders = session.fs_list_dir(&dir, "dirs").unwrap_or_default();
         let folders = folders.iter().filter(|name| name.chars().count() == 1);
         for folder in folders.map(|name| dir.join(name)).chain([dir.clone()]) {
+            if session.resolve_dir_path(&folder).is_err() {
+                continue;
+            }
             let files = session.fs_list_dir(&folder, "files").unwrap_or_default();
             names.extend(files.into_iter().filter(|name| {
                 let stem = name.strip_suffix(".dta");

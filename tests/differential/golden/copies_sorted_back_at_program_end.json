@@ -1,0 +1,196 @@
+{
+  "schema_version": 1,
+  "case_id": "copies_sorted_back_at_program_end",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 40,
+      "variables": [
+        {
+          "name": "v1",
+          "storage_type": {
+            "kind": "str",
+            "width": 103
+          },
+          "label": null,
+          "display_format": "%103s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "a default rc 0 frame default k 2 sorted g draws 1290578679 g 1 2 2 2 2 5 5 5 5 x 5 6 1 9 4 7 2 8 3"
+            },
+            {
+              "kind": "str",
+              "value": "a other rc 0 frame other k 2 sorted g draws 1290578679 g 1 2 2 2 2 5 5 5 5 x 5 6 1 9 4 7 2 8 3"
+            },
+            {
+              "kind": "str",
+              "value": "a third rc 0 frame third k 2 sorted g draws 1290578679 g 1 2 2 2 2 5 5 5 5 x 5 6 1 9 4 7 2 8 3"
+            },
+            {
+              "kind": "str",
+              "value": "a by rc 110 frame other k 2 sorted g draws 1290578679 g 1 1 1 2 2 2 2 2 2 x 9 6 3 4 2 8 1 7 5"
+            },
+            {
+              "kind": "str",
+              "value": "a by rc 110 frame other k 2 sorted g draws 1290578679 g 1 1 1 2 2 2 2 2 2 x 9 6 3 4 2 8 1 7 5"
+            },
+            {
+              "kind": "str",
+              "value": "b default rc 0 frame default k 2 sorted g draws 2011772375 g 1 2 2 2 2 5 5 5 5 x 5 6 1 9 4 7 2 8 3"
+            },
+            {
+              "kind": "str",
+              "value": "b other rc 0 frame other k 2 sorted g draws 2011772375 g 1 2 2 2 2 5 5 5 5 x 5 6 1 9 4 7 2 8 3"
+            },
+            {
+              "kind": "str",
+              "value": "b third rc 0 frame third k 2 sorted g draws 2011772375 g 1 2 2 2 2 5 5 5 5 x 5 6 1 9 4 7 2 8 3"
+            },
+            {
+              "kind": "str",
+              "value": "b by rc 110 frame other k 2 sorted g draws 2036231399 g 1 1 1 2 2 2 2 2 2 x 9 6 3 4 2 8 1 7 5"
+            },
+            {
+              "kind": "str",
+              "value": "b by rc 110 frame other k 2 sorted g draws 2036231399 g 1 1 1 2 2 2 2 2 2 x 9 6 3 4 2 8 1 7 5"
+            },
+            {
+              "kind": "str",
+              "value": "c default rc 0 frame default k 2 sorted g draws 1290578679 g 1 2 2 2 2 5 5 5 5 x 5 6 1 9 4 7 2 8 3"
+            },
+            {
+              "kind": "str",
+              "value": "c other rc 0 frame other k 2 sorted g draws 1905934967 g 2 2 2 2 5 5 5 5 x 6 1 9 4 7 2 8 3"
+            },
+            {
+              "kind": "str",
+              "value": "c third rc 0 frame third k 2 sorted g draws 1905934967 g 2 2 2 2 5 5 5 5 x 6 1 9 4 7 2 8 3"
+            },
+            {
+              "kind": "str",
+              "value": "c by rc 110 frame other k 2 sorted g draws 1290578679 g 1 1 1 2 2 2 2 2 x 9 6 3 4 2 8 1 7"
+            },
+            {
+              "kind": "str",
+              "value": "c by rc 110 frame other k 2 sorted g draws 1290578679 g 1 1 1 2 2 2 2 2 x 9 6 3 4 2 8 1 7"
+            },
+            {
+              "kind": "str",
+              "value": "d default rc 0 frame default k 2 sorted g draws 1290578679 g 1 2 2 2 2 5 5 5 5 x 5 6 1 9 4 7 2 8 3"
+            },
+            {
+              "kind": "str",
+              "value": "d other rc 0 frame other k 1 sorted  draws 1290578679 x 5 6 1 9 4 7 2 8 3"
+            },
+            {
+              "kind": "str",
+              "value": "d third rc 0 frame third k 1 sorted  draws 1290578679 x 5 6 1 9 4 7 2 8 3"
+            },
+            {
+              "kind": "str",
+              "value": "d by rc 111 frame other k 1 sorted  draws 1290578679 x 9 6 3 4 2 8 1 7 5"
+            },
+            {
+              "kind": "str",
+              "value": "d by rc 111 frame other k 1 sorted  draws 1290578679 x 9 6 3 4 2 8 1 7 5"
+            },
+            {
+              "kind": "str",
+              "value": "e default rc 0 frame default k 2 sorted g draws 1290578679 g 1 2 2 2 2 5 5 5 5 x 5 6 1 9 4 7 2 8 3"
+            },
+            {
+              "kind": "str",
+              "value": "e other rc 0 frame other k 2 sorted g draws 2036231399 g -5 -5 -5 -5 -2 -2 -2 -2 -1 x 7 2 8 3 6 1 9 4 5"
+            },
+            {
+              "kind": "str",
+              "value": "e third rc 0 frame third k 2 sorted g draws 2036231399 g -5 -5 -5 -5 -2 -2 -2 -2 -1 x 7 2 8 3 6 1 9 4 5"
+            },
+            {
+              "kind": "str",
+              "value": "e by rc 110 frame other k 2 sorted g draws 2036231399 g -2 -2 -2 -2 -2 -2 -1 -1 -1 x 4 2 8 1 7 5 9 6 3"
+            },
+            {
+              "kind": "str",
+              "value": "e by rc 110 frame other k 2 sorted g draws 2036231399 g -2 -2 -2 -2 -2 -2 -1 -1 -1 x 4 2 8 1 7 5 9 6 3"
+            },
+            {
+              "kind": "str",
+              "value": "f default rc 0 frame default k 2 sorted g draws 1290578679 g 1 2 2 2 2 5 5 5 5 x 5 6 1 9 4 7 2 8 3"
+            },
+            {
+              "kind": "str",
+              "value": "f other rc 0 frame other k 2 sorted g draws 1103671959 g 1 2 2 2 5 5 x 5 6 9 4 7 8"
+            },
+            {
+              "kind": "str",
+              "value": "f third rc 0 frame third k 2 sorted g draws 1103671959 g 1 2 2 2 5 5 x 5 6 9 4 7 8"
+            },
+            {
+              "kind": "str",
+              "value": "f by rc 110 frame other k 2 sorted g draws 1103671959 g 1 1 2 2 2 2 x 9 6 4 8 7 5"
+            },
+            {
+              "kind": "str",
+              "value": "f by rc 110 frame other k 2 sorted g draws 1103671959 g 1 1 2 2 2 2 x 9 6 4 8 7 5"
+            },
+            {
+              "kind": "str",
+              "value": "h default rc 0 frame default k 2 sorted g draws 1212980407 g 1 2 2 2 2 5 5 5 5 x 5 6 1 9 4 7 2 8 3"
+            },
+            {
+              "kind": "str",
+              "value": "h other rc 0 frame other k 2 sorted g draws 1212980407 g 1 2 2 2 2 5 5 5 5 x 5 6 1 9 4 7 2 8 3"
+            },
+            {
+              "kind": "str",
+              "value": "h third rc 0 frame third k 2 sorted g draws 1212980407 g 1 2 2 2 2 5 5 5 5 x 5 6 1 9 4 7 2 8 3"
+            },
+            {
+              "kind": "str",
+              "value": "h by rc 110 frame other k 2 sorted g draws 2011772375 g 1 1 1 2 2 2 2 2 2 x 9 6 3 4 2 8 1 7 5"
+            },
+            {
+              "kind": "str",
+              "value": "h by rc 110 frame other k 2 sorted g draws 2011772375 g 1 1 1 2 2 2 2 2 2 x 9 6 3 4 2 8 1 7 5"
+            },
+            {
+              "kind": "str",
+              "value": "i default rc 0 frame default k 2 sorted g draws 1290578679 g 1 2 2 2 2 5 5 5 5 x 5 6 1 9 4 7 2 8 3"
+            },
+            {
+              "kind": "str",
+              "value": "i other rc 0 frame other k 0 sorted  draws 1290578679 "
+            },
+            {
+              "kind": "str",
+              "value": "i third rc 0 frame third k 0 sorted  draws 1290578679 "
+            },
+            {
+              "kind": "str",
+              "value": "i by rc 111 frame other k 0 sorted  draws 1290578679 "
+            },
+            {
+              "kind": "str",
+              "value": "i by rc 111 frame other k 0 sorted  draws 1290578679 "
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "(file out.txt not found)\n(encoding automatically selected: ISO-8859-1)\n(1 var, 40 obs)\n",
+    "output_files": {},
+    "completed": true
+  }
+}

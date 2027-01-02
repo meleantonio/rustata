@@ -1,0 +1,244 @@
+{
+  "schema_version": 1,
+  "case_id": "programs_that_end_with_an_error",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 52,
+      "variables": [
+        {
+          "name": "line",
+          "storage_type": {
+            "kind": "str",
+            "width": 500
+          },
+          "label": null,
+          "display_format": "%500s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "returns 2000: 2000 before <1> text <some text> mean <8.5> N <> outer <> code <> seen <> after <> columns <2> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "returns 198: 198 before <1> text <some text> mean <8.5> N <> outer <> code <> seen <> after <> columns <2> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "returns 1: 1 before <1> text <some text> mean <8.5> N <> outer <> code <> seen <> after <> columns <2> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "returns 0: 0 before <1> text <some text> mean <8.5> N <> outer <> code <> seen <> after <1> columns <2> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "plain 2000: 2000 before <> text <> mean <8.5> N <16> outer <> code <> seen <> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "plain 198: 198 before <> text <> mean <8.5> N <16> outer <> code <> seen <> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "plain 1: 1 before <> text <> mean <8.5> N <16> outer <> code <> seen <> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "plain 0: 0 before <> text <> mean <8.5> N <16> outer <> code <> seen <> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "parses 2000: 2000 before <2> text <> mean <> N <> outer <> code <> seen <> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "parses 198: 198 before <2> text <> mean <> N <> outer <> code <> seen <> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "parses 1: 1 before <2> text <> mean <> N <> outer <> code <> seen <> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "parses 0: 0 before <2> text <> mean <> N <> outer <> code <> seen <> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "exits 2000: 2000 before <3> text <> mean <> N <> outer <> code <> seen <> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "exits 198: 198 before <3> text <> mean <> N <> outer <> code <> seen <> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "exits 1: 1 before <3> text <> mean <> N <> outer <> code <> seen <> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "exits 0: 0 before <3> text <> mean <> N <> outer <> code <> seen <> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "nothing 2000: 2000 before <> text <> mean <> N <> outer <> code <> seen <> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "nothing 198: 198 before <> text <> mean <> N <> outer <> code <> seen <> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "nothing 1: 1 before <> text <> mean <> N <> outer <> code <> seen <> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "nothing 0: 0 before <> text <> mean <> N <> outer <> code <> seen <> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "outer 2000: 2000 before <> text <> mean <> N <> outer <5> code <> seen <> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "outer 198: 198 before <> text <> mean <> N <> outer <5> code <> seen <> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "outer 1: 1 before <> text <> mean <> N <> outer <5> code <> seen <> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "outer 0: 0 before <> text <> mean <> N <> outer <5> code <> seen <> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "captures 2000: 0 before <> text <> mean <> N <> outer <5> code <2000> seen <1> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "captures 198: 0 before <> text <> mean <> N <> outer <5> code <198> seen <1> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "captures 1: 0 before <> text <> mean <> N <> outer <5> code <1> seen <1> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "captures 0: 0 before <> text <> mean <> N <> outer <5> code <0> seen <1> after <> columns <> word <>"
+            },
+            {
+              "kind": "str",
+              "value": "strings 2000: 2000 before <> text <> mean <> N <16> outer <> code <> seen <> after <> columns <> word <kept>"
+            },
+            {
+              "kind": "str",
+              "value": "strings 198: 198 before <> text <> mean <> N <16> outer <> code <> seen <> after <> columns <> word <kept>"
+            },
+            {
+              "kind": "str",
+              "value": "strings 1: 1 before <> text <> mean <> N <16> outer <> code <> seen <> after <> columns <> word <kept>"
+            },
+            {
+              "kind": "str",
+              "value": "strings 0: 0 before <> text <> mean <> N <16> outer <> code <> seen <> after <> columns <> word <kept>"
+            },
+            {
+              "kind": "str",
+              "value": "error .4: 0"
+            },
+            {
+              "kind": "str",
+              "value": "error .5: 1"
+            },
+            {
+              "kind": "str",
+              "value": "error 1.5: 2"
+            },
+            {
+              "kind": "str",
+              "value": "error 2000.9: 2001"
+            },
+            {
+              "kind": "str",
+              "value": "error -.5: 0"
+            },
+            {
+              "kind": "str",
+              "value": "error -5: 100000"
+            },
+            {
+              "kind": "str",
+              "value": "error .: 100000"
+            },
+            {
+              "kind": "str",
+              "value": "error .a: 100000"
+            },
+            {
+              "kind": "str",
+              "value": "error 99999: 99999"
+            },
+            {
+              "kind": "str",
+              "value": "error 100000: 100000"
+            },
+            {
+              "kind": "str",
+              "value": "error 100001: 100000"
+            },
+            {
+              "kind": "str",
+              "value": "error 3e9: 100000"
+            },
+            {
+              "kind": "str",
+              "value": "error 198 199: 197"
+            },
+            {
+              "kind": "str",
+              "value": "error 198, x: 197"
+            },
+            {
+              "kind": "str",
+              "value": "error 198 if 1: 197"
+            },
+            {
+              "kind": "str",
+              "value": "error nosuch: 197"
+            },
+            {
+              "kind": "str",
+              "value": "error _pi: 3"
+            },
+            {
+              "kind": "str",
+              "value": "error without a code 197"
+            },
+            {
+              "kind": "str",
+              "value": "without a code 197 <1> <>"
+            },
+            {
+              "kind": "str",
+              "value": "without an argument 100 <> <>"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 16.\n",
+    "output_files": {},
+    "completed": true
+  }
+}

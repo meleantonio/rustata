@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "case_id": "columns_that_commands_make_for_themselves",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": {
+      "dataset_label": null,
+      "n_obs": 15,
+      "variables": [
+        {
+          "name": "line",
+          "storage_type": {
+            "kind": "str",
+            "width": 500
+          },
+          "label": null,
+          "display_format": "%500s",
+          "value_label_name": null,
+          "values": [
+            {
+              "kind": "str",
+              "value": "nothing 0 other keep __000000 __000001 __000002 __000003 __000004 __000005 here x y g"
+            },
+            {
+              "kind": "str",
+              "value": "only_a_name 0 other keep __000000 __000001 __000002 __000003 __000004 __000005 here x y g"
+            },
+            {
+              "kind": "str",
+              "value": "makes_one 0 other keep __000002 __000003 __000004 __000005 here x y g"
+            },
+            {
+              "kind": "str",
+              "value": "copies 0 other x y g __000000 here x y g"
+            },
+            {
+              "kind": "str",
+              "value": "makes_one_and_copies 0 other x y g here x y g"
+            },
+            {
+              "kind": "str",
+              "value": "makes_another 0 other keep __000001 __000002 __000003 __000004 __000005 here x y g"
+            },
+            {
+              "kind": "str",
+              "value": "many_names 0 other keep __000000 __000001 __000002 __000003 __000004 __000005 here x y g"
+            },
+            {
+              "kind": "str",
+              "value": "calls_nothing 0 other keep __000000 __000001 __000002 __000003 __000004 __000005 here x y g"
+            },
+            {
+              "kind": "str",
+              "value": "calls_makes_one 0 other keep __000003 __000004 __000005 here x y g"
+            },
+            {
+              "kind": "str",
+              "value": "makes_and_calls 0 other keep __000002 __000003 __000004 __000005 here x y g"
+            },
+            {
+              "kind": "str",
+              "value": "renames 0 other keep __000000 __000001 __000002 __000003 __000004 __000005 here x1 y1 g"
+            },
+            {
+              "kind": "str",
+              "value": "renames_all 0 other keep __000000 __000001 __000002 __000003 __000004 __000005 here X Y G"
+            },
+            {
+              "kind": "str",
+              "value": "renames_to_a_name 0 other keep __000001 __000002 __000003 __000004 __000005 here y g"
+            },
+            {
+              "kind": "str",
+              "value": "next __000001"
+            },
+            {
+              "kind": "str",
+              "value": "weighs 0 other keep __000000 __000001 __000002 __000003 __000004 __000005 here x y g"
+            }
+          ]
+        }
+      ],
+      "value_labels": {},
+      "characteristics": [],
+      "sort_keys": [],
+      "unordered_tie_keys": null
+    },
+    "stdout": "Number of observations (_N) was 0, now 8.\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 8.\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 8.\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 8.\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 8.\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 8.\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 8.\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 8.\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 8.\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 8.\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 8.\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 8.\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 8.\nNumber of observations (_N) was 0, now 2.\nNumber of observations (_N) was 0, now 8.\nNumber of observations (_N) was 0, now 2.\n",
+    "output_files": {},
+    "completed": true
+  }
+}

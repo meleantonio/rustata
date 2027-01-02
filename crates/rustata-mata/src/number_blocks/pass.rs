@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{Arithmetic, Lane, Value};
+use super::{Arithmetic, Lane, Record, Value};
 use crate::ast::BinaryOp;
 use crate::number_loops::{Do, Holds, Place};
 
@@ -17,6 +17,8 @@ pub(super) struct Pass<'a> {
     pub(super) stops: BTreeSet<usize>,
     /// The steps of each running value, by its place.
     pub(super) running: BTreeMap<Place, Vec<usize>>,
+    /// The comparison of each record.
+    pub(super) records: BTreeMap<usize, Record>,
     /// `None` for steps that no pass of a block reaches; else whether all passes reach it.
     pub(super) reach: Vec<Option<bool>>,
     /// Whether a jump leads to the step.
@@ -250,9 +252,16 @@ impl Pass<'_> {
         false
     }
 
-    /// The value of `place` comes from the pass before. Either it is a running value, or the steps
-    /// that change it under a condition end the block.
+    /// The value of `place` comes from the pass before. Either it is a running value or a record, or
+    /// the steps that change it under a condition end the block.
     pub(super) fn learn(&mut self, place: Place) -> Option<()> {
+        if self.records.values().all(|record| record.place != place)
+            && let Some((at, record)) = self.record_of(place)
+        {
+            self.records.insert(at, record);
+            return Some(());
+        }
+        self.records.retain(|_, record| record.place != place);
         if !self.running.contains_key(&place)
             && let Some(links) = self.links_of(place)
         {
@@ -274,7 +283,48 @@ impl Pass<'_> {
         self.stops.extend(conditional);
         // The other values may be different ones without these steps.
         self.running.clear();
+        self.records.clear();
         Some(())
+    }
+
+    /// The comparison of `if (x > z) z = x` with the `z` at `place`, if nothing else reads that.
+    fn record_of(&self, place: Place) -> Option<(usize, Record)> {
+        let &[sets] = self.written.get(&place)?.as_slice() else {
+            return None;
+        };
+        let Do::Copy { from: other, .. } = self.code[sets] else {
+            return None;
+        };
+        let mut reads = (self.steps()).filter(|(at, step)| {
+            !self.stops.contains(at) && step.reads().any(|read| read == place)
+        });
+        let (at, compares) = reads.next().filter(|&(at, _)| at < sets)?;
+        let Do::UnlessCompare { how, a, b, to } = compares else {
+            return None;
+        };
+        let is_first = a == place;
+        if reads.next().is_some()
+            || (a, b)
+                != if is_first {
+                    (place, other)
+                } else {
+                    (other, place)
+                }
+        {
+            return None;
+        }
+        // The passes for which the comparison holds are those that set it, to the same number.
+        let is_straight = (at + 1..=sets).all(|at| {
+            let step = self.code[at];
+            !self.is_entry[at - self.first] && !step.is_jump() && step.changes() != Some(other)
+        });
+        let record = Record {
+            place,
+            how,
+            is_first,
+            other,
+        };
+        (is_straight && other != place && self.is_inside(to)).then_some((at, record))
     }
 
     /// The steps that lead from the old value of `place` to the new one, if nothing else needs a
@@ -349,7 +399,7 @@ impl Do {
             )
     }
 
-    fn is_jump(&self) -> bool {
+    pub(crate) fn is_jump(&self) -> bool {
         matches!(
             self,
             Self::Jump { .. }

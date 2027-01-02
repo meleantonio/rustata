@@ -13,17 +13,21 @@ use std::borrow::Cow;
 use super::line_plan::{
     Name, Piece, Template, fill_text, forget_text, holds_brace, is_glued_to_macro, pieces,
 };
-use crate::commands::data::{simple_assertion, test_assertion};
+use crate::commands::data::{
+    in_row, replace_values, simple_assertion, simple_replacement, test_assertion,
+};
 use crate::commands::data_glue::{post_expressions, post_row};
 use crate::estimation::postest::has_matrix_ref_candidate;
+use crate::runtime::control_flow::argument_names;
 use crate::runtime::expr::{Expr, eval_expr, parse_expr, stata_value_to_scalar};
+use crate::runtime::repetitions::watched_command;
 use crate::runtime::source::is_valid_stata_name;
 use crate::runtime::{
-    BuiltIn, Count, DisplayItem, DisplayTarget, DisplayText, ReturnTarget, Shown, SmallPrefixes,
-    built_in, exec_full_setting, full_setting, is_free_text_command, is_valid_return_macro_name,
-    open_compound_quotes, peel_prefixes, read_display_items, relocate_clauses, return_scalar,
-    show_items, show_on_screen, split_command_word, supports_post_option_relocation,
-    write_to_handle,
+    BuiltIn, Count, DisplayItem, DisplayTarget, DisplayText, ReadSyntax, ReturnTarget, Shown,
+    SmallPrefixes, built_in, exec_full_setting, exec_read_syntax, full_setting,
+    is_free_text_command, is_valid_return_macro_name, open_compound_quotes, peel_prefixes,
+    read_display_items, relocate_clauses, return_scalar, show_items, show_on_screen,
+    split_command_word, supports_post_option_relocation, write_to_handle,
 };
 use crate::session::{FileHandleMode, SessionError, StataSession};
 
@@ -57,8 +61,20 @@ impl CommandPlan {
     /// A plan for `line`, if it can have one.
     pub(super) fn new(line: &str) -> Option<Self> {
         let (prefixes, body) = peel_prefixes(line);
-        built_in(split_command_word(body).0)?;
-        Some(Self {
+        let (word, rest) = split_command_word(body);
+        built_in(word)?;
+        // Every other `replace` has a better plan, or none.
+        (word != "replace" || Row::split(rest).is_some()).then(|| Self::with(prefixes))
+    }
+
+    /// A plan for `line`, which ran often enough to be read at once.
+    pub(super) fn of_known_word(line: &str) -> Option<Self> {
+        let misses = RUNS_BEFORE;
+        Self::new(line).map(|plan| Self { misses, ..plan })
+    }
+
+    const fn with(prefixes: SmallPrefixes) -> Self {
+        Self {
             prefixes,
             direct: None,
             misses: 0,
@@ -66,7 +82,7 @@ impl CommandPlan {
             runs: 0,
             parse_misses: 0,
             is_parsed: false,
-        })
+        }
     }
 
     /// Look up the macros of this pass. `None`, with nothing done, where the general way has to run
@@ -94,7 +110,10 @@ impl CommandPlan {
         }
         self.runs = self.runs.saturating_add(1).min(RUNS_BEFORE_PARSE + 1);
         self.is_parsed = false;
-        if let Some(parsed) = &mut self.parsed {
+        // Whoever watches goes by the text of a command.
+        if let Some(parsed) = &mut self.parsed
+            && !session.is_watched()
+        {
             if parsed.fill(session).is_some() {
                 (self.is_parsed, self.parse_misses) = (true, 0);
                 return Some(());
@@ -111,6 +130,9 @@ impl CommandPlan {
     pub(super) fn run(&self, session: &mut StataSession) -> Result<(), SessionError> {
         match (&self.parsed, &self.direct) {
             (Some(parsed), _) if self.is_parsed => parsed.run(session),
+            (_, Some(direct)) if session.is_watched() => {
+                watched_command(session, &direct.text, |session| direct.run(session))
+            }
             (_, Some(direct)) => direct.run(session),
             (_, None) => unreachable!("a command without a way was not filled in"),
         }
@@ -156,8 +178,10 @@ impl Direct {
         }
         let is = |full: &str, shortest: usize| word.len() >= shortest && full.starts_with(word);
         let is_matrix = is("matrix", 3);
-        let reads_references =
-            is_matrix || is("confirm", 4) || is("tokenize", 5) || matches!(word, "char" | "file");
+        let reads_references = is_matrix
+            || is("confirm", 4)
+            || is("tokenize", 5)
+            || matches!(word, "args" | "char" | "file" | "gettoken" | "syntax");
         Some(Self {
             run: built_in(word)?,
             typed: body.to_string(),
@@ -227,6 +251,32 @@ impl Target {
     }
 }
 
+/// The number of a row at the end of a command.
+#[derive(Debug)]
+struct Row(Name);
+
+impl Row {
+    /// What stands before ` in row`, and that row, if `text` ends with it.
+    fn split(text: &str) -> Option<(&str, Self)> {
+        let (before, row) = text.trim_end().rsplit_once(" in ")?;
+        let (row, rest) = Name::split(row.trim_start())?;
+        let is_number = |text: &str| text.bytes().all(|b| b.is_ascii_digit());
+        (rest.is_empty() && row.may_be(is_number)).then_some((before, Self(row)))
+    }
+
+    /// The row now, if the data have it.
+    fn now(&self, session: &StataSession) -> Option<isize> {
+        let mut text = String::new();
+        self.0.fill(session, &mut text)?;
+        let is_number = text.bytes().all(|b| b.is_ascii_digit());
+        let row: usize = is_number.then(|| text.parse().ok())??;
+        (1..=session.dataset().n_obs())
+            .contains(&row)
+            .then_some(())?;
+        isize::try_from(row).ok()
+    }
+}
+
 /// A command whose text was read.
 #[derive(Debug)]
 enum Parsed {
@@ -249,8 +299,20 @@ enum Parsed {
         name: Target,
         value: Template,
     },
+    /// `replace name = exp in row`
+    Replace {
+        variable: Target,
+        value: Template,
+        row: Row,
+        /// The place of the variable, and the row.
+        now: (usize, isize),
+    },
     /// `set name value` without macros, with its name in full, or `None` if it has no effect.
     Set(Option<String>),
+    /// `args name name ...` without macros
+    Args(Vec<String>),
+    /// `syntax description` without macros
+    Syntax(ReadSyntax),
 }
 
 impl Parsed {
@@ -282,8 +344,24 @@ impl Parsed {
             Self::read_return(ReturnTarget::R, rest)
         } else if is("ereturn", 4) {
             Self::read_return(ReturnTarget::E, rest)
+        } else if word == "replace" {
+            let (rest, row) = Row::split(rest)?;
+            let (variable, rest) = Target::split(rest)?;
+            let split = |text: &str| Some((vec![simple_replacement(text)?], ()));
+            let (value, ()) = Template::read_all(rest, false, split)?;
+            Some(Self::Replace {
+                variable,
+                value,
+                row,
+                now: (0, 0),
+            })
         } else if word == "set" && !rest.contains(['`', '$']) {
             full_setting(rest).ok().map(Self::Set)
+        } else if word == "args" && !rest.contains(['`', '$']) {
+            let names = argument_names(rest).ok()?.into_iter();
+            Some(Self::Args(names.map(str::to_string).collect()))
+        } else if word == "syntax" && !rest.contains(['`', '$']) {
+            ReadSyntax::new(rest).ok().map(Self::Syntax)
         } else {
             None
         }
@@ -316,7 +394,18 @@ impl Parsed {
                 is_valid_return_macro_name(name.fill(session)?).then_some(())?;
                 value.fill(session)
             }
-            Self::Set(_) => Some(()),
+            Self::Replace {
+                variable,
+                value,
+                row,
+                now,
+            } => {
+                let place = session.dataset().variable_index(variable.fill(session)?)?;
+                *now = (place, row.now(session)?);
+                value.fill(session)
+            }
+            Self::Set(_) | Self::Args(_) => Some(()),
+            Self::Syntax(syntax) => syntax.fill(session),
         }
     }
 
@@ -346,8 +435,20 @@ impl Parsed {
                     value.map(stata_value_to_scalar)
                 })
             }
+            Self::Replace { value, now, .. } => {
+                let (place, row) = *now;
+                let rows = (None, Some(&in_row(row)));
+                let result = replace_values(session, place, &value.exps()[0], rows, false);
+                session.note_memory();
+                result
+            }
             Self::Set(None) => Ok(()),
             Self::Set(Some(setting)) => exec_full_setting(session, setting),
+            Self::Args(names) => {
+                session.name_arguments(names);
+                Ok(())
+            }
+            Self::Syntax(syntax) => exec_read_syntax(session, syntax),
         }
     }
 
@@ -363,11 +464,16 @@ impl Parsed {
                 forget_text(&mut handle.text);
                 values.forget();
             }
-            Self::Return { name, value, .. } => {
+            Self::Return { name, value, .. }
+            | Self::Replace {
+                variable: name,
+                value,
+                ..
+            } => {
                 forget_text(&mut name.text);
                 value.forget();
             }
-            Self::Set(_) => {}
+            Self::Set(_) | Self::Args(_) | Self::Syntax(_) => {}
         }
     }
 }
@@ -447,8 +553,33 @@ mod tests {
     #[test]
     fn every_command_with_a_plan_is_built_into_stata() {
         let commands = [
-            "assert", "cd", "char", "confirm", "display", "ereturn", "file", "global", "gettoken",
-            "matrix", "post", "return", "set", "tempfile", "tempname", "tempvar", "timer",
+            "args",
+            "assert",
+            "c_local",
+            "cd",
+            "char",
+            "confirm",
+            "display",
+            "ereturn",
+            "file",
+            "gettoken",
+            "global",
+            "local",
+            "mark",
+            "markout",
+            "marksample",
+            "matrix",
+            "post",
+            "replace",
+            "return",
+            "scalar",
+            "set",
+            "sreturn",
+            "syntax",
+            "tempfile",
+            "tempname",
+            "tempvar",
+            "timer",
             "tokenize",
         ];
         for command in commands {
@@ -475,8 +606,13 @@ mod tests {
             r#"assert "`a'" != """#,
             r#"post `p' (`i') (x1 + 1) ("`a'")"#,
             "return scalar z`i' = x1 * `a'",
+            "replace x = `a' + x[2] in `i'",
+            "replace x`i' = 1 in 3",
+            r#"replace s = "`a' b" in `i'"#,
             "ereturn scalar z = 1",
             "set more off",
+            "args a b",
+            "syntax [anything] [if] [, Opt(integer 1) *]",
         ] {
             assert!(Parsed::read(body).is_some(), "{body}");
         }
@@ -494,13 +630,23 @@ mod tests {
             "return local z `a'",
             "set obs `a'",
             "matrix M[1,2] = `a'",
+            "args a-b",
+            "replace x = 1",
+            "replace x = 1 in 1/2",
+            "replace x = 1 in 2, nopromote",
+            "replace x = _b[y] in 2",
+            "replace x = 1 if y in 2",
+            "replace x in 1 = 1 in 2",
+            "args a `b'",
+            "syntax [, `a'(string)]",
+            "syntax Varlist",
         ] {
             assert!(Parsed::read(body).is_none(), "{body}");
         }
     }
 
     /// Statements of each kind; `i` counts the passes, and `a` holds one of the contents.
-    const STATEMENTS: [&str; 42] = [
+    const STATEMENTS: [&str; 78] = [
         "display x `a' \"|\" `i' _skip(1) `a' _n",
         r#"display "row `i' of `a'""#,
         r#"display `"row `a' "of" many"'"#,
@@ -543,6 +689,44 @@ mod tests {
         "set obs `a'",
         "set more off",
         "local d : display %5.2f `a' \"`a'\"",
+        "local d : word `a' of 1 2 3",
+        "local d : word 2 of `a' b c",
+        "local d : word count `a' b",
+        "local d : subinstr local a \"3\" \"`i'\"",
+        "local d : list a | i",
+        "local d : length local a",
+        "c_local d `a'",
+        "replace x = `i' in `a'",
+        "replace x = `a' in 2",
+        "replace x = x[_n-1] + `a' in 3",
+        "replace y = sum(`a') + _n in 4",
+        "replace s = \"`a'\" in 2",
+        "replace s = \"q`i'\" in `a'",
+        "replace `a' = `i' in 1",
+        "replace y = runiform() in `a'",
+        "gettoken d e : a\ndisplay `\"[`d'][`e']\"'",
+        "gettoken d : a, parse(\"`i'\")",
+        "args d e\ndisplay `\"[`d'][`e']\"'",
+        "args `a'",
+        "args d `a'",
+        "local 0 `a'\ncapture noisily syntax [anything] [if] [, Opt(string) *]\n\
+         display `\"[`anything'][`if'][`opt'][`options']\"'",
+        "local 0 , a(`a')\ncapture noisily syntax [, A(integer 4) B(real 1)]\ndisplay `\"`a' `b'\"'",
+        "local 0 `a'\ncapture noisily syntax varlist(max=1) [in] [, *]\n\
+         display `\"[`varlist'][`in'][`options']\"'",
+        "syntax [`a']",
+        "syntax [, `a'(string)]",
+        "marksample d",
+        "sreturn local z `a'",
+        "callee",
+        "callee `a' `i'",
+        "callee `i' \"`a'\"",
+        "callee \"`i'\" `a'",
+        "noisily callee `a'",
+        "taker `a'",
+        "taker x, `a'",
+        "taker `a', opt(`i')",
+        "taker x if x == `a', other(`i') opt(`a')",
     ];
 
     /// A session can hold thousands of lines that each saw a long text once.
@@ -571,7 +755,7 @@ mod tests {
     }
 
     /// Statements with a macro at the end of a word, or an operand that can be a word of the syntax.
-    const GLUED: [&str; 58] = [
+    const GLUED: [&str; 82] = [
         "local d : di`a'",
         "local d : display`a' x1",
         "local d : di${v`i'}",
@@ -630,6 +814,30 @@ mod tests {
         "assert `a'==1 & x1 > 1",
         "display `a' + 1",
         "scalar s = `a' + 1",
+        "replace`a' y = 1 in 2",
+        "replace y`a' = 1 in 2",
+        "replace y =`a' in 2",
+        "replace y = 1`a' in 2",
+        "replace y = 1 in`a' 2",
+        "replace y = 1 in 2`a'",
+        "callee`a'",
+        "callee`a' 1",
+        "callee${v`i'}",
+        "call`a' 1",
+        "cap`a' callee 1",
+        "quietly`a' callee 1",
+        "taker`a'",
+        "taker x`a'",
+        "args`a' d",
+        "args d`a'",
+        "syntax`a' [anything]",
+        "syntax [anything`a']",
+        "gettoken`a' d : a",
+        "gettoken d`a' : a",
+        "gettoken d :`a' i",
+        "local d : word`a' 1 of x",
+        "marksample`a' d",
+        "c_local`a' d 3",
     ];
 
     /// What a macro holds: numbers for as long as a statement needs to be read, then everything else.
@@ -701,11 +909,18 @@ mod tests {
         let mut session = StataSession::new(dir);
         session
             .run_script(
-                "set seed 5\nset obs 4\ngenerate x = _n - 1\nscalar x1 = 3.14159\n\
+                "set seed 5\nset obs 4\ngenerate x = _n - 1\ngenerate byte y = _n\n\
+                 generate s = \"a\"\nscalar x1 = 3.14159\n\
                  scalar using = 1\nscalar if = 1\nscalar in = 2\n\
                  scalar text = \"some text\"\nmatrix M = (1, 2 \\ 3, 4)\n\
                  file open h using h.txt, write text replace\n\
-                 postfile p a b str9 c using p.dta, replace\n",
+                 postfile p a b str9 c using p.dta, replace\n\
+                 program callee, rclass\nargs a b\n\
+                 display `\"callee [`0'][`1'][`2'][`*'][`a'][`b'][`3']\"'\n\
+                 return scalar z = 7\nend\n\
+                 program taker, rclass\nsyntax [anything] [if] [in] [, Opt(string) *]\n\
+                 display `\"taker [`anything'][`if'][`in'][`opt'][`options']\"'\n\
+                 return local opt `\"`opt'\"'\nend\n",
             )
             .unwrap();
         for (i, content) in contents().iter().enumerate() {
@@ -719,6 +934,7 @@ mod tests {
         session
             .run_script(
                 "capture noisily scalar list\ncapture noisily matrix list M\nreturn list\n\
+                 describe\nformat x y %21x\nlist\n\
                  display runiform() \" \" _N\nfile close _all\ncapture postclose p\n\
                  capture noisily use p.dta, clear\nformat a b %21x\ncapture noisily list\n",
             )

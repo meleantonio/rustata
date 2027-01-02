@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "case_id": "proportion_test_against_all_variables",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": null,
+    "stdout": "_all 111 .\n* 198 .\nb 0 1\n",
+    "output_files": {},
+    "completed": true
+  }
+}

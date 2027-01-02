@@ -215,7 +215,7 @@ fn eval_numeric_exp_opt(
                 cols: crate::runtime::expr::ColumnView::All(ds.variables()),
                 n_obs,
                 by_ctx,
-                e_sample: ds.active_sample(),
+                e_sample: ds.live_sample(),
             };
             let mut out = vec![MISSING; len];
             match mask {
@@ -252,7 +252,7 @@ fn eval_numeric_exp_opt(
     }
     if !any_on && len > 0 {
         // Still type-check the expression (Stata evaluates it even when no row is selected).
-        let probe = eval_expr(&ast, session, Some(0))?;
+        let probe = session.without_drawing(|| eval_expr(&ast, session, Some(0)))?;
         if probe.is_string() {
             return Err(SessionError::type_mismatch("type mismatch"));
         }
@@ -922,6 +922,21 @@ fn exec_egen(session: &mut StataSession, rest: &str) -> Result<(), SessionError>
             | "rank"
             | "std"
     ) && storage.is_none_or(|storage| !storage.is_string());
+    if n_obs == 0 && (reads_its_rows_only || matches!(func.as_str(), "mode" | "pc")) {
+        // Black-box Stata 19.5: the argument is read without any observation, too. There are no
+        // groups then, and most functions end without their variable.
+        let argument = parse_expr(&args)?;
+        let value = crate::commands::data::probe_expr_side_effect_free(session, &argument, None)?;
+        if func != "mode" {
+            value.as_num()?;
+            if !by_vars.is_empty() {
+                return Err(SessionError::runtime(
+                    111,
+                    format!("variable {newvar} not found"),
+                ));
+            }
+        }
+    }
     let few_rows = selection.few_rows(n_obs).filter(|_| reads_its_rows_only);
     let mask = match selection {
         RowSelection::Mask(mask) => mask,
@@ -8333,7 +8348,7 @@ fn exec_tabi(session: &mut StataSession, rest: &str) -> Result<(), SessionError>
             "pop",
             ColumnData::from_finite_doubles(p_col),
         ))?;
-        *session.dataset_mut() = ds;
+        session.exchange_dataset(ds);
     }
 
     let row_labels: Vec<String> = (1..=n_rows).map(|i| i.to_string()).collect();
@@ -8592,7 +8607,7 @@ fn exec_uselabel(session: &mut StataSession, rest: &str) -> Result<(), SessionEr
     ))?;
     let trunc_col = numeric_column(StataStorageType::Byte, &truncs)?;
     ds.add_variable(StataVariable::new("trunc", trunc_col))?;
-    *session.dataset_mut() = ds;
+    session.exchange_dataset(ds);
     Ok(())
 }
 

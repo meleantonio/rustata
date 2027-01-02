@@ -623,7 +623,7 @@ pub fn exec_simulate(
     let mut marks = String::from(".");
     let first_run = first_run.filter(|_| !options.noisily);
     let again = |session: &mut StataSession, _| match call(session) {
-        Err(error) if error.is_interrupted() => Err(error),
+        Err(error) if error.ends_repetitions() => Err(error),
         Err(_) => {
             session.r_returns_mut().clear();
             Ok((false, vec![NONE; stats.len()]))

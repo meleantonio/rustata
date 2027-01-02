@@ -4,7 +4,8 @@
 //! holds, and it takes and clears temporary values. Such a loop is translated once more here, into
 //! [`Do`] steps on a list of numbers: its scalar variables, its temporary values and its constants.
 //! All that is checked once per loop (each variable is a real scalar or a real matrix) needs no
-//! check per pass.
+//! check per pass. A member of a struct or class instance (`s.y`, `this.k`) is a variable like any
+//! other: see [`Member`].
 //!
 //! Whatever else a loop contains leads out of it: an instruction that is not a [`Do`], a subscript
 //! that no cell has, a missing argument of `sqrt()`. [`Stop`] then names an instruction before which
@@ -15,13 +16,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 
-use crate::ast::{BinaryOp, UnaryOp};
+use crate::ast::{BinaryOp, IncDecOp, UnaryOp};
 use crate::bytecode::{BcLoopMeta, BcOp, BytecodeFunc};
 use crate::number_blocks;
-use crate::number_order::{self, BlockLoop, Made, Ordered, Wait};
+use crate::number_order::{self, BlockLoop, Made, Now, Ordered, Wait};
+use crate::shortcuts::MAX_STEPS;
 use crate::stdlib::{Arguments, OfReals, of_reals};
 use crate::value::MataReal;
 use crate::vm::{arith, real_bool, scalar_binary_real, truth, unary_real};
+
+#[cfg(any(test, debug_assertions))]
+mod checks;
 
 /// Place of a number in the list.
 pub(crate) type Place = u16;
@@ -38,6 +43,12 @@ const PASSES_BEFORE_BLOCKS: u64 = PASSES_PER_LOOK;
 /// them in any case: it runs again and again.
 const PASSES_FOR_BLOCKS: u64 = 8 * PASSES_PER_LOOK;
 
+/// The translation with fewer passes is not worth its start.
+const PASSES_WORTH_A_START: u64 = 4;
+
+/// A loop that goes on after so many guesses in a row about its end gets no other one.
+const MOST_GUESSES: u8 = 2;
+
 /// The longest wait after passes that were too few to be worth the start of the translation.
 const LONGEST_WAIT: u8 = 250;
 
@@ -49,6 +60,9 @@ const MOST_INSTRUCTIONS: usize = 4_000;
 
 /// A loop that reads more columns of a matrix gets all of them.
 const MOST_COLUMNS: usize = 16;
+
+/// How often a loop is read again because ways meet with a value in different places.
+const MOST_READS: usize = 8;
 
 /// The most built-in functions in a loop: [`Stop::called`] has one bit for each.
 const MOST_CALLS: usize = 64;
@@ -363,9 +377,28 @@ pub(crate) struct Exit {
 pub(crate) enum Holds {
     Local(u16),
     Constant(u16),
+    /// The number 1.
+    One,
     Temporary,
     /// The `place` of a [`Part::Column`].
     Column,
+}
+
+/// A member that a loop uses like a variable. It is taken from its instance when the loop starts and
+/// is back there when it stops, so nobody sees it anywhere else. Its position comes from an inline
+/// cache, which holds only what the function may use, or is looked up with the same checks.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Member {
+    /// The variable that holds the instance.
+    pub(crate) base: u16,
+    pub(crate) path: Vec<MemberStep>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct MemberStep {
+    pub(crate) field_idx: u16,
+    /// The inline caches of all places in the loop that name this member.
+    pub(crate) caches: Vec<u16>,
 }
 
 /// A matrix that the loop does not change, or a part of it.
@@ -402,12 +435,19 @@ pub(crate) struct Call {
 #[derive(Debug, Default)]
 pub(crate) struct Plan {
     /// The steps as the bytecode has them, and in the order in which they run: first without blocks
-    /// of passes, and with them after [`PASSES_BEFORE_BLOCKS`].
+    /// of passes, then with them, and then also in loops whose inner loops take longer to write out:
+    /// see [`Ordered::to_write_out`].
     code: Vec<Do>,
     ordered: Ordered,
     with_blocks: OnceLock<Ordered>,
-    /// The passes that were made without blocks.
+    with_inner_loops: OnceLock<Ordered>,
+    /// The passes that were made before the last of these.
     passes: AtomicU64,
+    /// See [`Plan::run_for`]: how many passes the run that stopped there has made for each one of the
+    /// outermost loop, as the bits of a double. 0 if nobody knows, and after the next start.
+    passes_per_pass: AtomicU64,
+    /// How often in a row a run has gone by that.
+    guesses: AtomicU8,
     pub(crate) numbers: Vec<Holds>,
     pub(crate) exits: Vec<Exit>,
     /// The scalar variables that the loop changes.
@@ -418,6 +458,10 @@ pub(crate) struct Plan {
     pub(crate) calls: Vec<Call>,
     /// The function in `calls`, whether the matrix is one of `own`, and its number there.
     pub(crate) sizes: Vec<(u16, bool, u16)>,
+    /// The members among the variables above. Their numbers are larger than those of registers.
+    pub(crate) members: BTreeMap<u16, Member>,
+    #[cfg(any(test, debug_assertions))]
+    needs: number_order::checks::Needs,
 }
 
 /// The cells of a matrix during a loop.
@@ -485,6 +529,17 @@ pub(crate) struct Surroundings<'a> {
     pub(crate) calls: Vec<Option<Function>>,
 }
 
+impl Surroundings<'_> {
+    /// What `size` says about the matrix, which the loop changes if it `is_own`.
+    pub(crate) fn size(&self, size: Size, is_own: bool, matrix: u16) -> MataReal {
+        if is_own {
+            self.own[matrix as usize].size(size)
+        } else {
+            self.read[matrix as usize].size(size)
+        }
+    }
+}
+
 /// How a loop stopped.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Stop {
@@ -524,7 +579,7 @@ impl Compare {
     }
 
     /// The comparison that holds if this one does not.
-    fn opposite(self) -> Self {
+    pub(crate) fn opposite(self) -> Self {
         match self {
             Self::Less => Self::GreaterEqual,
             Self::LessEqual => Self::Greater,
@@ -594,6 +649,11 @@ impl Clone for Memory {
     }
 }
 
+/// So many passes, and at least one. `None` if that is no number of passes that a loop can have left.
+fn at_least_one(passes: f64) -> Option<u64> {
+    (passes > 0.0).then_some((passes as u64).max(1))
+}
+
 #[cfg(not(test))]
 const fn starts_with_blocks() -> bool {
     false
@@ -603,6 +663,11 @@ const fn starts_with_blocks() -> bool {
 use tests::starts_with_blocks;
 
 impl Plan {
+    /// The instruction that goes on after `stop`.
+    pub(crate) fn next(&self, stop: &Stop) -> usize {
+        self.exits[stop.exit as usize].pc as usize
+    }
+
     /// Run the loop from the start of a pass until it ends or stops.
     pub(crate) fn run(
         &self,
@@ -614,23 +679,118 @@ impl Plan {
         if made < PASSES_BEFORE_BLOCKS && !starts_with_blocks() {
             // The first look for the Break key ends the run.
             let stop = self.run_ordered(&self.ordered, memory, around, &|| true);
-            self.passes.store(made + stop.passes, Ordering::Relaxed);
+            self.passes.fetch_add(stop.passes, Ordering::Relaxed);
             return stop;
         }
         if made < PASSES_FOR_BLOCKS && !self.has_enough_left(memory, around) {
-            let looks = std::cell::Cell::new(0);
-            let most = (PASSES_FOR_BLOCKS - made).div_ceil(PASSES_PER_LOOK);
-            let stop = self.run_ordered(&self.ordered, memory, around, &|| {
-                looks.set(looks.get() + 1);
-                looks.get() == most || is_interrupted()
-            });
-            self.passes.store(made + stop.passes, Ordering::Relaxed);
-            return stop;
+            let more = PASSES_FOR_BLOCKS - made;
+            return self.run_for(more, &self.ordered, memory, around, is_interrupted);
         }
-        let ordered = self.with_blocks.get_or_init(|| {
-            number_order::order(true, &self.code, &self.numbers, &self.calls, &self.sizes)
-        });
+        if let Some(ordered) = self.with_inner_loops.get() {
+            return self.run_ordered(ordered, memory, around, is_interrupted);
+        }
+        let left = self.all_passes_left(memory, around);
+        if let Some(left) = left
+            && left < PASSES_FOR_BLOCKS
+            && self.with_blocks.get().is_none()
+        {
+            // If there are far more, the run stops, and the next start knows better.
+            return self.run_for(2 * left, &self.ordered, memory, around, is_interrupted);
+        }
+        let now = Now {
+            numbers: &memory.numbers,
+            around,
+        };
+        // A new run promises as many passes as were made until now.
+        let passes = match left {
+            _ if starts_with_blocks() => u64::MAX,
+            left => left.unwrap_or(made),
+        };
+        let ordered = (self.with_blocks).get_or_init(|| self.in_blocks(now, passes));
+        let Some(enough) = ordered.to_write_out else {
+            return self.run_ordered(ordered, memory, around, is_interrupted);
+        };
+        if passes < enough.passes {
+            let more = enough.passes.max(2 * made) - made;
+            return self.run_for(more, ordered, memory, around, is_interrupted);
+        }
+        let left = self.passes_left(memory, around);
+        if left.is_some_and(|left| left < enough.around) {
+            return self.run_ordered(ordered, memory, around, is_interrupted);
+        }
+        let ordered = (self.with_inner_loops).get_or_init(|| self.in_blocks(now, u64::MAX));
         self.run_ordered(ordered, memory, around, is_interrupted)
+    }
+
+    /// The steps with blocks, if the loop makes about so many passes.
+    fn in_blocks(&self, now: Now<'_>, passes: u64) -> Ordered {
+        let ordered = number_order::order(
+            Some((now, passes)),
+            &self.code,
+            &self.numbers,
+            &self.calls,
+            &self.sizes,
+        );
+        #[cfg(any(test, debug_assertions))]
+        for steps in [&ordered.steps, &ordered.past_blocks] {
+            if steps.is_empty() {
+                continue;
+            }
+            number_order::checks::check_steps(steps, &ordered.blocks, &self.numbers, &self.needs);
+        }
+        ordered
+    }
+
+    /// Run the loop for about `more` passes, at least one. The next start is to decide about blocks
+    /// once more.
+    fn run_for(
+        &self,
+        more: u64,
+        ordered: &Ordered,
+        memory: &mut Memory,
+        around: &mut Surroundings<'_>,
+        is_interrupted: &dyn Fn() -> bool,
+    ) -> Stop {
+        let most = more.div_ceil(PASSES_PER_LOOK).max(1);
+        let looks = std::cell::Cell::new(0);
+        let before = self.passes_left(memory, around);
+        let stop = self.run_ordered(ordered, memory, around, &|| {
+            looks.set(looks.get() + 1);
+            if looks.get() >= most {
+                return true;
+            }
+            let is_break = is_interrupted();
+            #[cfg(test)]
+            tests::BREAKS_BEFORE_BLOCKS
+                .set(tests::BREAKS_BEFORE_BLOCKS.get() + u64::from(is_break));
+            is_break
+        });
+        self.passes.fetch_add(stop.passes, Ordering::Relaxed);
+        if looks.get() >= most
+            && let Some(before) = before
+            && let Some(left) = self.passes_left(memory, around)
+        {
+            let passes_per_pass = stop.passes as f64 / (before - left).max(1.0);
+            (self.passes_per_pass).store(passes_per_pass.to_bits(), Ordering::Relaxed);
+        }
+        stop
+    }
+
+    /// About how many passes this run has left with those of inner loops, and at least 1. Each pass
+    /// has as many of these as there were until the last run stopped in [`Self::run_for`], which may
+    /// not have been this one. `None` if nobody knows, and if the run went on after the last two of
+    /// these numbers: the loop changes its limit, or hardly ever its variable.
+    fn all_passes_left(&self, memory: &Memory, around: &Surroundings<'_>) -> Option<u64> {
+        let passes_per_pass = self.passes_per_pass.load(Ordering::Relaxed);
+        let guesses = self.guesses.load(Ordering::Relaxed);
+        if passes_per_pass == 0 || guesses >= MOST_GUESSES {
+            self.guesses.store(0, Ordering::Relaxed);
+            return None;
+        }
+        self.guesses.store(guesses + 1, Ordering::Relaxed);
+        self.passes_per_pass.store(0, Ordering::Relaxed);
+        let left = self.passes_left(memory, around)?;
+        at_least_one(left * f64::from_bits(passes_per_pass))
     }
 
     /// Whether this run has so many passes left that blocks are worth what it takes to write them.
@@ -639,17 +799,17 @@ impl Plan {
         if self.with_blocks.get().is_some() || starts_with_blocks() {
             return true;
         }
+        let left = self.passes_left(memory, around);
+        left.is_some_and(|left| !self.ordered.has_inner && left >= PASSES_FOR_BLOCKS as f64)
+    }
+
+    /// See [`Ordered::passes_left`].
+    fn passes_left(&self, memory: &Memory, around: &Surroundings<'_>) -> Option<f64> {
         let size = |which: u16| {
             let (call, is_own, matrix) = self.sizes[which as usize];
-            let size = self.calls[call as usize].size?;
-            Some(if is_own {
-                around.own[matrix as usize].size(size)
-            } else {
-                around.read[matrix as usize].size(size)
-            })
+            Some(around.size(self.calls[call as usize].size?, is_own, matrix))
         };
-        let left = (self.ordered).passes_left(&memory.numbers, &self.numbers, size);
-        left.is_some_and(|left| left >= PASSES_FOR_BLOCKS as f64)
+        (self.ordered).passes_left(&memory.numbers, &self.numbers, size)
     }
 
     fn run_ordered(
@@ -738,7 +898,7 @@ impl Plan {
             waits,
         } = memory;
         let numbers = &mut numbers[..self.numbers.len()];
-        let code = ordered.steps.as_slice();
+        let mut code = ordered.steps.as_slice();
         let mut at = 0;
         // Numbers of their own, which stay in registers.
         let (mut passes, mut called, mut wrote_missing) = (0u64, 0u64, false);
@@ -1095,6 +1255,8 @@ impl Plan {
                     }
                 }
                 Do::Blocks { which } => {
+                    #[cfg(test)]
+                    tests::COMES_TO_BLOCKS.set(tests::COMES_TO_BLOCKS.get() + 1);
                     let wait = &mut waits[which as usize];
                     let lp = &ordered.blocks[which as usize];
                     if passes < wait.until || !lp.is_worth_it(numbers) {
@@ -1115,6 +1277,11 @@ impl Plan {
                     next_look = look_after(passes).min(wait.until);
                     match made {
                         Made::Nothing => {}
+                        Made::OtherInnerPasses => {
+                            if which == 0 && !ordered.past_blocks.is_empty() {
+                                code = &ordered.past_blocks;
+                            }
+                        }
                         Made::Passes => at = lp.start as usize,
                         Made::UntilBreak => return stop,
                     }
@@ -1123,22 +1290,35 @@ impl Plan {
         }
     }
 
-    /// Translate the loop `lp` of `func`. `None` if no pass can stay in the translation.
-    pub(crate) fn of(func: &BytecodeFunc, lp: &BcLoopMeta) -> Option<Self> {
+    /// Translate the loop `lp` of `func`. `None` if no pass can stay in the translation. Without
+    /// `with_members`, an instruction that uses one leads out of the loop.
+    fn of(func: &BytecodeFunc, lp: &BcLoopMeta, with_members: bool) -> Option<Self> {
         let pcs = lp.header_pc as usize..lp.exit_pc as usize;
         if pcs.len() > MOST_INSTRUCTIONS {
             return None;
         }
-        let mut reader = Reader::new(func, pcs.start);
-        for pc in pcs {
-            reader.read(pc);
+        let mut meetings = BTreeSet::new();
+        for _ in 0..MOST_READS {
+            let mut reader = Reader::new(func, pcs.start, meetings);
+            reader.with_members = with_members;
+            for pc in pcs.clone() {
+                reader.read(pc);
+            }
+            reader.leave();
+            if reader.is_lost {
+                return None;
+            }
+            if reader.is_complete {
+                return reader.finish(lp.exit_pc);
+            }
+            meetings = reader.meetings;
         }
-        reader.finish(lp.exit_pc)
+        None
     }
 }
 
 /// A subscripted matrix, or a function, whose arguments are being read.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 enum Waiting {
     Cell {
         local: u16,
@@ -1152,6 +1332,12 @@ enum Waiting {
         /// The two arguments stand in one matrix.
         is_joined: bool,
     },
+    /// An instance, and the members on the way to the one that is meant: `field_idx` and `ic_idx`.
+    Part {
+        base: u16,
+        path: Vec<(u16, u16)>,
+        is_changed: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1162,7 +1348,7 @@ enum Kind {
 }
 
 /// `(a, b)` or `(a \ b)`, where `a` can stand for several numbers.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct Pair {
     a: Place,
     b: Place,
@@ -1175,40 +1361,123 @@ struct Pair {
 struct Before {
     pc: u32,
     steps: usize,
-    kinds: BTreeMap<u16, Kind>,
+    /// How long [`Reader::old_kinds`] was.
+    kinds: usize,
     held: BTreeMap<u16, Place>,
-    homes: BTreeMap<u16, Place>,
     exit: Option<u16>,
+}
+
+/// What is known at an instruction after one way to it.
+///
+/// A place in it is a constant, a variable, or the result of one step: no step on the way changes it
+/// after that. If a variable changes, what stands for its old number moves first ([`Reader::changed`]).
+#[derive(Debug, Clone, Default, PartialEq)]
+struct State {
+    /// Where the value of a temporary register is. One that is not here has no value any more.
+    held: BTreeMap<u16, Place>,
+    waiting: Vec<Waiting>,
+    /// Temporary registers with `(a, b)`, which only `min()` and `max()` read.
+    pairs: BTreeMap<u16, Pair>,
+    /// The new numbers of variables that change while something waits. They get them when nothing
+    /// waits any more: until then a step can lead back to the start of the statement part, which
+    /// changes them once more.
+    moved: BTreeMap<u16, Place>,
+}
+
+/// What a value in a [`State`] is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Use {
+    Register(u16),
+    /// The number of one that waits, and of its subscript or argument.
+    Waiting(usize, usize),
+    /// A register with a pair, and whether this is the second number of it.
+    Pair(u16, bool),
+    /// A variable that has moved.
+    Moved(u16),
+    /// No value: only later instructions lead to this start of a pass.
+    Start,
+}
+
+impl State {
+    fn values(&mut self) -> impl Iterator<Item = (Use, &mut Place)> {
+        let held = (self.held.iter_mut()).map(|(&reg, place)| (Use::Register(reg), place));
+        let waiting = self
+            .waiting
+            .iter_mut()
+            .enumerate()
+            .flat_map(|(which, waiting)| {
+                let places = match waiting {
+                    Waiting::Cell { subscripts, .. } => subscripts.as_mut_slice(),
+                    Waiting::Call { arguments, .. } => arguments.as_mut_slice(),
+                    Waiting::Part { .. } => &mut [],
+                };
+                (places.iter_mut().enumerate())
+                    .map(move |(n, place)| (Use::Waiting(which, n), place))
+            });
+        let pairs = self.pairs.iter_mut().flat_map(|(&reg, Pair { a, b, .. })| {
+            [(Use::Pair(reg, false), a), (Use::Pair(reg, true), b)]
+        });
+        let moved = (self.moved.iter_mut()).map(|(&local, place)| (Use::Moved(local), place));
+        held.chain(waiting).chain(pairs).chain(moved)
+    }
+
+    /// What waits, whatever the places of its values.
+    fn form(&self) -> State {
+        let mut form = self.clone();
+        form.held.clear();
+        form.moved.clear();
+        form.values().for_each(|(_, place)| *place = 0);
+        form
+    }
+}
+
+/// A way to an instruction further on.
+#[derive(Debug)]
+struct Way {
+    /// The step that jumps there.
+    step: usize,
+    state: State,
+    /// [`Reader::before`] of what waits.
+    before: Before,
 }
 
 struct Reader<'a> {
     func: &'a BytecodeFunc,
     first: usize,
-    /// Whether a jump leads to the instruction, for all from `first` on.
-    is_target: Vec<bool>,
+    /// Whether a later instruction leads back to the instruction, for all from `first` on.
+    is_head: Vec<bool>,
     /// The step that each instruction from `first` on begins with.
-    starts: Vec<u32>,
+    starts: Vec<Option<u32>>,
     code: Vec<Do>,
-    /// Where the steps begin that follow the last instruction to which jumps lead. The ones before
-    /// belong to one of several ways to it: to move or to leave out one of them would miss the
-    /// other ways.
+    /// Where the steps begin that follow the last instruction at which ways met. The ones before
+    /// belong to one of these ways: to move or to leave out one of them would miss the others.
     since_target: usize,
     numbers: Vec<Holds>,
     kinds: BTreeMap<u16, Kind>,
+    /// What was there before each change of `kinds`.
+    old_kinds: Vec<(u16, Option<Kind>)>,
     changed: BTreeSet<u16>,
     exits: Vec<Exit>,
     calls: Vec<Call>,
+    with_members: bool,
+    /// The members that have numbers as variables, from `func.num_regs` on.
+    members: Vec<Member>,
     /// The function and the variable of each [`Do::Size`].
     sizes: Vec<(u16, u16)>,
     /// Where each of them is.
     size_places: Vec<Place>,
-    /// Where the value of a temporary register is. Each step gives its value a place of its own, and
-    /// only where several steps lead to one do all of them put it at one place, its home.
-    held: BTreeMap<u16, Place>,
-    homes: BTreeMap<u16, Place>,
-    waiting: Vec<Waiting>,
-    /// Temporary registers with `(a, b)`, which only `min()` and `max()` read.
-    pairs: BTreeMap<u16, Pair>,
+    /// What is known here.
+    state: State,
+    /// The ways to instructions further on, by these.
+    ways: BTreeMap<usize, Vec<Way>>,
+    /// Instructions at which ways meet that have a value at different places. Each of them gets a
+    /// place of its own for that, to which every way brings the value.
+    meetings: BTreeSet<(usize, Use)>,
+    /// These places. Only the ways to a meeting write there, each time that they lead to it, and
+    /// nothing may still stand for the number before that then: see [`Self::bring`].
+    homes: BTreeMap<(usize, Use), Place>,
+    /// The instructions behind the loop to which it leads, and what is known there.
+    ends: BTreeMap<u32, BTreeMap<u16, Place>>,
     /// Steps, without the places of their results, and where these are. What such a step reads has
     /// not changed since.
     known: Vec<(Do, Place)>,
@@ -1217,101 +1486,297 @@ struct Reader<'a> {
     before: Before,
     /// Steps can be reached here.
     is_reached: bool,
+    /// Nothing was added to `meetings`: the steps can be used.
+    is_complete: bool,
+    /// The instructions are not as this expects them.
+    is_lost: bool,
+    #[cfg(any(test, debug_assertions))]
+    facts: checks::Facts,
 }
 
 impl<'a> Reader<'a> {
-    fn new(func: &'a BytecodeFunc, first: usize) -> Self {
-        let mut is_target = vec![false; func.ops.len() + 1 - first];
-        is_target[0] = true;
-        for op in &func.ops {
+    fn new(func: &'a BytecodeFunc, first: usize, meetings: BTreeSet<(usize, Use)>) -> Self {
+        let mut is_head = vec![false; func.ops.len() + 1 - first];
+        is_head[0] = true;
+        for (pc, op) in func.ops.iter().enumerate() {
             if let BcOp::Jump { target }
             | BcOp::JumpBack { target }
             | BcOp::JumpIfFalse { target, .. }
             | BcOp::JumpIfNotOptBuiltin { target, .. } = *op
-                && let Some(is_target) = (target as usize)
+                && target as usize <= pc
+                && let Some(is_head) = (target as usize)
                     .checked_sub(first)
-                    .and_then(|i| is_target.get_mut(i))
+                    .and_then(|i| is_head.get_mut(i))
             {
-                *is_target = true;
+                *is_head = true;
             }
         }
         Self {
             func,
             first,
-            is_target,
+            is_head,
             starts: Vec::new(),
             code: Vec::new(),
             since_target: 0,
             numbers: Vec::new(),
             kinds: BTreeMap::new(),
+            old_kinds: Vec::new(),
             changed: BTreeSet::new(),
             exits: Vec::new(),
             calls: Vec::new(),
+            with_members: true,
+            members: Vec::new(),
             sizes: Vec::new(),
             size_places: Vec::new(),
-            held: BTreeMap::new(),
+            state: State::default(),
+            ways: BTreeMap::new(),
+            meetings,
             homes: BTreeMap::new(),
-            waiting: Vec::new(),
-            pairs: BTreeMap::new(),
+            ends: BTreeMap::new(),
             known: Vec::new(),
             joined: Vec::new(),
             before: Before::default(),
-            is_reached: false,
+            is_reached: true,
+            is_complete: true,
+            is_lost: false,
+            #[cfg(any(test, debug_assertions))]
+            facts: checks::Facts::of(func),
         }
     }
 
     fn read(&mut self, pc: usize) {
-        if self.is_target[pc - self.first] {
-            if self.is_reached && !self.waiting.is_empty() {
-                self.give_up();
-            }
-            if self.is_reached {
-                self.settle(true);
-            }
-            self.held.clear();
-            self.known.clear();
-            self.since_target = self.code.len();
-            self.is_reached = true;
-        }
-        self.starts.push(self.code.len() as u32);
+        self.meet(pc);
+        let start = self.is_reached.then_some(self.code.len() as u32);
+        self.starts.push(start);
         if !self.is_reached {
             return;
         }
-        if self.waiting.is_empty() {
+        if self.state.waiting.is_empty() {
             self.before = Before {
                 pc: pc as u32,
                 steps: self.code.len(),
-                kinds: self.kinds.clone(),
-                held: self.held.clone(),
-                homes: self.homes.clone(),
+                kinds: self.old_kinds.len(),
+                held: self.state.held.clone(),
                 exit: None,
             };
         }
-        if self.instruction(pc).is_none() {
+        let has_read = self.instruction(pc).and_then(|()| self.settle());
+        if has_read.is_none() {
             self.give_up();
         }
+        #[cfg(any(test, debug_assertions))]
+        self.check_state(pc);
+    }
+
+    /// The ways to the instruction `pc` meet. This is all that decides what is known after that:
+    ///
+    /// - What stands at the same place after every way stays there.
+    /// - A variable that only some of the ways have moved is where it was after the others.
+    /// - A register that one of the ways has no value of has none here. Nothing reads it.
+    /// - A value at different places gets a place for this meeting, to which each way brings it: see
+    ///   [`Self::bring`]. The steps of the ways are there already if this is news, so the loop is
+    ///   read once more.
+    /// - At the start of a pass, nobody knows yet what the later way leads there with. No register
+    ///   may have a value there. None has one between two statements.
+    /// - No step before this one may be moved or left out after it.
+    fn meet(&mut self, pc: usize) {
+        let mut ways = self.ways.remove(&pc).unwrap_or_default();
+        let is_head = self.is_head[pc - self.first];
+        if ways.is_empty() && !self.is_reached {
+            if self.meetings.contains(&(pc, Use::Start)) {
+                self.start_here();
+            }
+            return;
+        }
+        if ways.is_empty() && !is_head {
+            return;
+        }
+        if self.is_reached {
+            self.bring(pc, true);
+            ways.push(Way {
+                step: self.code.len(),
+                state: std::mem::take(&mut self.state),
+                before: std::mem::take(&mut self.before),
+            });
+        }
+        let moved = ways.iter().flat_map(|way| way.state.moved.keys().copied());
+        for local in moved.collect::<BTreeSet<_>>() {
+            let Some(place) = self.variable(local) else {
+                continue;
+            };
+            for way in &mut ways {
+                way.state.moved.entry(local).or_insert(place);
+            }
+        }
+        let mut ways = ways.into_iter();
+        let Some(Way {
+            mut state, before, ..
+        }) = ways.next()
+        else {
+            return;
+        };
+        let form = state.form();
+        let mut has_one_form = true;
+        let mut differ = BTreeSet::new();
+        for mut way in ways {
+            has_one_form &= way.state.form() == form;
+            self.is_lost |= !state.waiting.is_empty() && way.before.pc != before.pc;
+            state.held.retain(|reg, _| way.state.held.contains_key(reg));
+            let others: BTreeMap<Use, Place> =
+                (way.state.values().map(|(of, place)| (of, *place))).collect();
+            let other = state
+                .values()
+                .filter(|(of, place)| others.get(of) != Some(place));
+            differ.extend(other.map(|(of, _)| of));
+        }
+        self.is_lost |= is_head && !(state.held.is_empty() && state.waiting.is_empty());
+        if !has_one_form {
+            // As `rows(a ? A : 3)`. All of the statement part is given up.
+            self.is_lost |= state.waiting.is_empty();
+            self.before = before;
+            self.give_up();
+            return;
+        }
+        for (of, place) in state.values() {
+            if differ.contains(&of) {
+                self.is_complete &= !self.meetings.insert((pc, of));
+                *place = self.home(pc, of);
+            }
+        }
+        self.state = state;
+        self.before = before;
+        self.start_here();
+    }
+
+    /// No step before the next one may be moved or left out after it, and no result is known.
+    fn start_here(&mut self) {
+        self.known.clear();
+        self.since_target = self.code.len();
+        #[cfg(any(test, debug_assertions))]
+        self.facts.ways.clone_from(&self.code);
+        self.is_reached = true;
+    }
+
+    /// The place for the value `of` something where ways meet at `pc`.
+    fn home(&mut self, pc: usize, of: Use) -> Place {
+        if let Some(&home) = self.homes.get(&(pc, of)) {
+            return home;
+        }
+        // Without a place left, the plan is dropped (see `finish`).
+        let home = self.new_place(Holds::Temporary).unwrap_or(Place::MAX);
+        self.homes.insert((pc, of), home);
+        home
+    }
+
+    /// The values that the way from here to `to` has to bring to other places, where they are, and
+    /// these places.
+    fn values_for(&mut self, to: usize) -> Vec<(Use, Place, Place)> {
+        let moved = self.meetings.iter().filter_map(|&(pc, of)| match of {
+            Use::Moved(local) if pc == to => Some(local),
+            _ => None,
+        });
+        for local in moved.collect::<Vec<_>>() {
+            if let Some(place) = self.variable(local) {
+                self.state.moved.entry(local).or_insert(place);
+            }
+        }
+        let meetings = &self.meetings;
+        let values = (self.state.values()).filter(|(of, _)| meetings.contains(&(to, *of)));
+        let values: Vec<(Use, Place)> = values.map(|(of, place)| (of, *place)).collect();
+        (values.into_iter())
+            .map(|(of, from)| (of, from, self.home(to, of)))
+            .collect()
+    }
+
+    /// Bring what the meeting at `to` needs to its places. The last step can give its value to
+    /// such a place at once if it `can_move`.
+    fn bring(&mut self, to: usize, can_move: bool) {
+        for (of, from, home) in self.values_for(to) {
+            if from == home {
+                continue;
+            }
+            // Another value is still there. No code that is known leads here.
+            self.is_lost |= !self.is_free(home, None);
+            self.forget(home);
+            match self.last_for(from, Some(of)).filter(|_| can_move) {
+                Some(step) => {
+                    self.code.pop();
+                    self.forget(from);
+                    self.push(step.with_result(home));
+                }
+                None => self.push(Do::Copy { dst: home, from }),
+            }
+            let brought = self.state.values().filter(|value| value.0 == of);
+            brought.for_each(|(_, place)| *place = home);
+        }
+    }
+
+    /// The last step leads to the instruction `to`, with this state.
+    fn go(&mut self, from: usize, to: usize, state: State) {
+        // The start of a pass knows what it needs.
+        if to > from {
+            let before = if state.waiting.is_empty() {
+                Before::default()
+            } else {
+                self.before.clone()
+            };
+            self.ways.entry(to).or_default().push(Way {
+                step: self.code.len() - 1,
+                state,
+                before,
+            });
+        }
+    }
+
+    /// The ways out of the loop.
+    fn leave(&mut self) {
+        // The last instruction leads back to the start of a pass.
+        self.is_lost |= self.is_reached;
+        while let Some(&to) = self.ways.keys().next() {
+            self.meet(to);
+            if std::mem::take(&mut self.is_reached) {
+                let state = std::mem::take(&mut self.state);
+                self.is_lost |= !state.waiting.is_empty() || !state.pairs.is_empty();
+                self.ends.insert(to as u32, state.held);
+            }
+        }
+    }
+
+    /// Every step is added here.
+    fn push(&mut self, step: Do) {
+        #[cfg(any(test, debug_assertions))]
+        self.check_change(&step);
+        self.code.push(step);
     }
 
     /// Leave the loop before the statement part that is being read.
     fn give_up(&mut self) {
-        self.waiting.clear();
-        self.pairs.clear();
+        self.state = State::default();
         self.code.truncate(self.before.steps);
-        self.kinds = std::mem::take(&mut self.before.kinds);
+        for ways in self.ways.values_mut() {
+            ways.retain(|way| way.step < self.before.steps);
+        }
+        while self.old_kinds.len() > self.before.kinds
+            && let Some((reg, old)) = self.old_kinds.pop()
+        {
+            match old {
+                Some(kind) => self.kinds.insert(reg, kind),
+                None => self.kinds.remove(&reg),
+            };
+        }
         let exit = self.exit();
-        self.code.push(Do::Leave { exit });
+        self.push(Do::Leave { exit });
         self.is_reached = false;
     }
 
     /// The exit before the statement part that is being read.
     fn exit(&mut self) -> u16 {
+        #[cfg(any(test, debug_assertions))]
+        self.check_exit();
         if let Some(exit) = self.before.exit {
             return exit;
         }
-        // A register that nothing reads any more can hold anything.
-        let mut temporaries = self.before.homes.clone();
-        temporaries.extend(&self.before.held);
-        let exit = self.new_exit(self.before.pc, temporaries);
+        let exit = self.new_exit(self.before.pc, self.before.held.clone());
         self.before.exit = Some(exit);
         exit
     }
@@ -1332,17 +1797,69 @@ impl<'a> Reader<'a> {
     }
 
     fn is_temporary(&self, reg: u16) -> bool {
-        reg >= self.func.num_locals
+        (self.func.num_locals..self.func.num_regs).contains(&reg)
+    }
+
+    /// The number as a variable of the member that `path` leads to. Without a path, `base` itself.
+    fn member(&mut self, base: u16, path: &[(u16, u16)]) -> Option<u16> {
+        if path.is_empty() {
+            return Some(base);
+        }
+        if !self.with_members || path.len() > MAX_STEPS {
+            return None;
+        }
+        let is_it = |member: &Member| {
+            let fields = member.path.iter().map(|step| step.field_idx);
+            member.base == base && fields.eq(path.iter().map(|&(field_idx, _)| field_idx))
+        };
+        let place = match self.members.iter().position(is_it) {
+            Some(place) => place,
+            None => {
+                let step = |&(field_idx, _): &(u16, u16)| MemberStep {
+                    field_idx,
+                    caches: Vec::new(),
+                };
+                let path = path.iter().map(step).collect();
+                self.members.push(Member { base, path });
+                self.members.len() - 1
+            }
+        };
+        for (step, &(_, cache)) in self.members[place].path.iter_mut().zip(path) {
+            if !step.caches.contains(&cache) {
+                step.caches.push(cache);
+            }
+        }
+        self.func.num_regs.checked_add(u16::try_from(place).ok()?)
+    }
+
+    /// The member that has just been named without a subscript, and whether it is to be changed.
+    fn named(&mut self) -> Option<(u16, bool)> {
+        let Waiting::Part {
+            base,
+            path,
+            is_changed,
+        } = self.state.waiting.pop()?
+        else {
+            return None;
+        };
+        Some((self.member(base, &path)?, is_changed))
     }
 
     /// Where the scalar in `reg` is.
     fn number(&mut self, reg: u16) -> Option<Place> {
         if self.is_temporary(reg) {
-            if self.pairs.contains_key(&reg) {
-                return None;
-            }
-            return (self.held.get(&reg)).or(self.homes.get(&reg)).copied();
+            // A pair is not a number.
+            let is_number = !self.state.pairs.contains_key(&reg);
+            return (self.state.held.get(&reg)).copied().filter(|_| is_number);
         }
+        match self.state.moved.get(&reg) {
+            Some(place) => Some(*place),
+            None => self.variable(reg),
+        }
+    }
+
+    /// The place of the scalar variable `reg`, whether or not it gets a new number.
+    fn variable(&mut self, reg: u16) -> Option<Place> {
         match self.kinds.get(&reg) {
             Some(Kind::Scalar(place)) => Some(*place),
             Some(Kind::Matrix(_)) => None,
@@ -1352,7 +1869,7 @@ impl<'a> Reader<'a> {
                     Some(place) => place as Place,
                     None => self.new_place(Holds::Local(reg))?,
                 };
-                self.kinds.insert(reg, Kind::Scalar(place));
+                self.becomes(reg, Kind::Scalar(place));
                 Some(place)
             }
         }
@@ -1362,7 +1879,7 @@ impl<'a> Reader<'a> {
     fn operand(&mut self, reg: u16, is_last: bool) -> Option<Place> {
         let place = self.number(reg)?;
         if is_last {
-            self.held.remove(&reg);
+            self.state.held.remove(&reg);
         }
         Some(place)
     }
@@ -1371,11 +1888,17 @@ impl<'a> Reader<'a> {
         if self.is_temporary(local) {
             return None;
         }
-        match self.kinds.entry(local).or_insert(Kind::Matrix(is_changed)) {
-            Kind::Matrix(was_changed) => *was_changed |= is_changed,
-            Kind::Scalar(_) => return None,
+        match self.kinds.get(&local) {
+            Some(Kind::Scalar(_)) => return None,
+            Some(Kind::Matrix(was_changed)) if *was_changed || !is_changed => {}
+            _ => self.becomes(local, Kind::Matrix(is_changed)),
         }
         Some(())
+    }
+
+    fn becomes(&mut self, reg: u16, kind: Kind) {
+        let old = self.kinds.insert(reg, kind);
+        self.old_kinds.push((reg, old));
     }
 
     fn constant(&mut self, k: u16) -> Option<Place> {
@@ -1386,6 +1909,14 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// The place with the number 1.
+    fn one(&mut self) -> Option<Place> {
+        match self.numbers.iter().position(|&n| n == Holds::One) {
+            Some(place) => Some(place as Place),
+            None => self.new_place(Holds::One),
+        }
+    }
+
     /// The place of the result of `step`, which has none yet. A step that is known has made it.
     fn value(&mut self, step: Do) -> Option<Place> {
         let known = self.known.iter().find(|(known, _)| *known == step.plain());
@@ -1393,8 +1924,8 @@ impl<'a> Reader<'a> {
             return Some(place);
         }
         let place = self.new_place(Holds::Temporary)?;
-        self.code.push(step.with_result(place));
-        // A jump may take the place of a condition: see `leave_unless`.
+        self.push(step.with_result(place));
+        // A jump may stand for a condition: see `leave_unless`.
         let is_condition = matches!(
             step,
             Do::Compare { .. }
@@ -1415,69 +1946,126 @@ impl<'a> Reader<'a> {
             .retain(|(step, place)| *place != changed && step.reads().all(|read| read != changed));
     }
 
-    /// Put the temporary values to their homes: other steps lead to the next one, too. If nothing
-    /// `can_move`, the last step keeps the place of its result.
-    fn settle(&mut self, can_move: bool) {
-        while let Some((reg, place)) = self.held.pop_first() {
-            self.bring_home(reg, place, can_move);
-        }
-    }
-
-    fn bring_home(&mut self, reg: u16, from: Place, can_move: bool) {
-        let home = match self.homes.get(&reg) {
-            Some(&home) => home,
-            None => {
-                // Without a place left, the plan is dropped (see `finish`).
-                let home = self.new_place(Holds::Temporary).unwrap_or(Place::MAX);
-                self.homes.insert(reg, home);
-                home
-            }
-        };
-        if home == from {
-            return;
-        }
-        self.forget(home);
-        match self.last_for(from).filter(|_| can_move) {
-            Some(step) => {
-                self.code.pop();
-                self.forget(from);
-                self.code.push(step.with_result(home));
-            }
-            None => self.code.push(Do::Copy { dst: home, from }),
-        }
-    }
-
-    /// The steps that every way to the next one has made.
+    /// The steps that every way to the next one has made, and that nobody goes back behind.
     fn sure_steps(&self) -> &[Do] {
-        self.code.get(self.since_target..).unwrap_or_default()
+        let since = if self.state.waiting.is_empty() {
+            self.since_target
+        } else {
+            self.since_target.max(self.before.steps)
+        };
+        self.code.get(since..).unwrap_or_default()
     }
 
-    /// The last step, if it gives the temporary number at `place` and no register stands for that.
-    fn last_for(&self, place: Place) -> Option<Do> {
-        let is_free = self.numbers[place as usize] == Holds::Temporary
-            && self.held.values().all(|&held| held != place);
+    /// Whether `place` holds the result of a step that nothing stands for, `but` perhaps this.
+    fn is_free(&mut self, place: Place, but: Option<Use>) -> bool {
+        (self.numbers.get(place as usize)).is_some_and(|&holds| holds == Holds::Temporary)
+            && (self.state.values()).all(|(of, other)| *other != place || Some(of) == but)
+    }
+
+    /// The last step, if it gives the temporary number at `place` and nothing stands for that, `but`
+    /// perhaps this.
+    fn last_for(&mut self, place: Place, but: Option<Use>) -> Option<Do> {
         let last = self.sure_steps().last().copied();
-        last.filter(|step| is_free && step.result() == Some(place))
+        last.filter(|step| step.result() == Some(place) && self.is_free(place, but))
     }
 
     /// The place of the scalar variable `local`, which gets a new value. What else is read from it
     /// has to be copied before.
     fn changed(&mut self, local: u16) -> Option<Place> {
-        if self.is_temporary(local) || !self.waiting.is_empty() {
+        let is_settled = self.state.waiting.is_empty() && self.state.moved.is_empty();
+        if self.is_temporary(local) || !is_settled {
             return None;
         }
-        let place = self.number(local)?;
-        let copies: Vec<u16> = (self.held.iter())
-            .filter(|&(_, &held)| held == place)
-            .map(|(&reg, _)| reg)
-            .collect();
-        for reg in copies {
-            self.held.remove(&reg);
-            self.bring_home(reg, place, false);
+        let place = self.variable(local)?;
+        if self.state.held.values().any(|&held| held == place) {
+            let copy = self.new_place(Holds::Temporary)?;
+            self.push(Do::Copy {
+                dst: copy,
+                from: place,
+            });
+            let all = self.state.held.values_mut();
+            (all.filter(|held| **held == place)).for_each(|held| *held = copy);
         }
         self.forget(place);
         self.changed.insert(local);
         Some(place)
+    }
+
+    /// The variable `local` gets the number at `from` when nothing waits any more. Returns where that
+    /// number is until then.
+    fn moves(&mut self, local: u16, from: Place) -> Option<Place> {
+        if self.is_temporary(local) || self.has_open_arguments() {
+            return None;
+        }
+        self.variable(local)?;
+        let mut place = from;
+        // Another variable may change first.
+        if let Holds::Local(_) = self.numbers[from as usize] {
+            place = self.new_place(Holds::Temporary)?;
+            self.push(Do::Copy { dst: place, from });
+        }
+        self.state.moved.insert(local, place);
+        Some(place)
+    }
+
+    /// Whether a function still waits for its next argument. The bytecode hands over variables and
+    /// members by reference, so `mod(a, a++)` gets the new number of `a` twice. The translation has
+    /// read the first argument by then.
+    fn has_open_arguments(&self) -> bool {
+        (self.state.waiting.iter()).any(|waiting| match waiting {
+            Waiting::Call { arguments, .. } => !arguments.is_empty(),
+            Waiting::Cell { .. } | Waiting::Part { .. } => false,
+        })
+    }
+
+    /// If nothing waits any more, the variables that have moved get their numbers.
+    fn settle(&mut self) -> Option<()> {
+        if !self.state.waiting.is_empty() {
+            return Some(());
+        }
+        for (local, from) in std::mem::take(&mut self.state.moved) {
+            if from != self.variable(local)? {
+                let dst = self.changed(local)?;
+                self.push(Do::Copy { dst, from });
+            }
+        }
+        Some(())
+    }
+
+    /// `local++` and the like. `dst` gets the old or the new number.
+    fn add_one(&mut self, local: u16, op: IncDecOp, dst: Option<u16>) -> Option<()> {
+        let old = self.number(local)?;
+        if !self.state.waiting.is_empty() {
+            let one = self.one()?;
+            let step = match op.is_increment() {
+                true => Do::Add {
+                    dst: 0,
+                    a: old,
+                    b: one,
+                },
+                false => Do::Subtract {
+                    dst: 0,
+                    a: old,
+                    b: one,
+                },
+            };
+            let new = self.value(step)?;
+            self.moves(local, new)?;
+            let place = if op.is_prefix() { new } else { old };
+            return dst.map_or(Some(()), |reg| self.hold(reg, place));
+        }
+        let place = self.changed(local)?;
+        if let Some(reg) = dst.filter(|_| !op.is_prefix()) {
+            let old = self.new_place(Holds::Temporary)?;
+            self.push(Do::Copy {
+                dst: old,
+                from: place,
+            });
+            self.hold(reg, old)?;
+        }
+        self.push(Do::add_one(place, op.is_increment()));
+        let reg = dst.filter(|_| op.is_prefix());
+        reg.map_or(Some(()), |reg| self.hold(reg, place))
     }
 
     fn binary(op: BinaryOp, a: Place, b: Place) -> Option<Do> {
@@ -1505,6 +2093,7 @@ impl<'a> Reader<'a> {
     fn simple(&self, step: Do) -> Do {
         let is_one = |place: Place| match self.numbers[place as usize] {
             Holds::Constant(k) => self.func.const_reals[k as usize].to_stata_double() == 1.0,
+            Holds::One => true,
             _ => false,
         };
         match step {
@@ -1533,27 +2122,76 @@ impl<'a> Reader<'a> {
                 consume_src,
                 expr_dst,
                 ..
+            } => self.store(local, (src, consume_src), expr_dst)?,
+            BcOp::GetFieldLocal {
+                dst,
+                local,
+                field_idx,
+                ic_idx,
             } => {
-                let is_plain = expr_dst.is_none_or(|reg| self.is_temporary(reg));
-                if self.is_temporary(local) || !self.waiting.is_empty() || !is_plain {
+                let member = self.member(local, &[(field_idx, ic_idx)])?;
+                let place = self.number(member)?;
+                self.hold(dst, place)?;
+            }
+            BcOp::SetFieldLocal {
+                local,
+                field_idx,
+                ic_idx,
+                src,
+                consume_src,
+                expr_dst,
+                ..
+            } => {
+                let member = self.member(local, &[(field_idx, ic_idx)])?;
+                self.store(member, (src, consume_src), expr_dst)?;
+            }
+            BcOp::EolPushLocal { local, .. } => self.state.waiting.push(Waiting::Part {
+                base: local,
+                path: Vec::new(),
+                is_changed: false,
+            }),
+            BcOp::PlacePushLocal { local, .. } => self.state.waiting.push(Waiting::Part {
+                base: local,
+                path: Vec::new(),
+                is_changed: true,
+            }),
+            BcOp::EolStepField {
+                field_idx,
+                ic_idx,
+                arrow: false,
+            }
+            | BcOp::PlaceStepField { field_idx, ic_idx } => match self.state.waiting.last_mut()? {
+                Waiting::Part { path, .. } => path.push((field_idx, ic_idx)),
+                _ => return None,
+            },
+            BcOp::EolPushShape | BcOp::PlacePushShape => {
+                let (local, is_changed) = self.named()?;
+                self.subscripted(local, is_changed)?;
+            }
+            BcOp::PlaceStepIndex => {
+                let Waiting::Cell { .. } = self.state.waiting.last()? else {
                     return None;
+                };
+            }
+            BcOp::EolToReg { dst } => {
+                let (local, _) = self.named()?;
+                let place = self.number(local)?;
+                self.hold(dst, place)?;
+            }
+            BcOp::PlaceWritePop {
+                src,
+                consume_src,
+                expr_dst,
+                keep_place: false,
+                ..
+            } => {
+                if let Waiting::Part { .. } = self.state.waiting.last()? {
+                    let (local, _) = self.named()?;
+                    return self.store(local, (src, consume_src), expr_dst);
                 }
-                let from = self.operand(src, consume_src)?;
-                let dst = self.changed(local)?;
-                // The step before gave the value: it can give it to the variable at once.
-                match self.last_for(from).filter(|_| consume_src) {
-                    Some(step) => {
-                        self.code.pop();
-                        let step = self.simple(step.with_result(dst));
-                        self.code.push(step);
-                        let known = self.known.iter_mut();
-                        (known.filter(|known| known.1 == from)).for_each(|known| known.1 = dst);
-                    }
-                    None if from != dst => self.code.push(Do::Copy { dst, from }),
-                    None => {}
-                }
+                let from = self.write_cell(src, consume_src)?;
                 if let Some(reg) = expr_dst {
-                    self.hold(reg, dst)?;
+                    self.hold(reg, from)?;
                 }
             }
             BcOp::AssignLocalCompound {
@@ -1567,27 +2205,22 @@ impl<'a> Reader<'a> {
             } => {
                 let a = self.operand(cur, consume_cur)?;
                 let b = self.operand(rhs, consume_rhs)?;
+                if !self.state.waiting.is_empty() {
+                    let value = self.value(Self::binary(op, a, b)?)?;
+                    let place = self.moves(local, value)?;
+                    return expr_dst.map_or(Some(()), |reg| self.hold(reg, place));
+                }
                 let dst = self.changed(local)?;
                 let step = self.simple(Self::binary(op, a, b)?.with_result(dst));
-                self.code.push(step);
+                self.push(step);
                 if let Some(reg) = expr_dst {
                     self.hold(reg, dst)?;
                 }
             }
-            BcOp::IncDecLocal { dst, local, op } => {
-                let place = self.changed(local)?;
-                if let Some(reg) = dst.filter(|_| !op.is_prefix()) {
-                    let old = self.new_place(Holds::Temporary)?;
-                    self.code.push(Do::Copy {
-                        dst: old,
-                        from: place,
-                    });
-                    self.hold(reg, old)?;
-                }
-                self.code.push(Do::add_one(place, op.is_increment()));
-                if let Some(reg) = dst.filter(|_| op.is_prefix()) {
-                    self.hold(reg, place)?;
-                }
+            BcOp::IncDecLocal { dst, local, op } => self.add_one(local, op, dst)?,
+            BcOp::PlaceIncDecPop { dst, op } => {
+                let (local, _) = self.named()?;
+                self.add_one(local, op, dst)?;
             }
             BcOp::Unary {
                 dst,
@@ -1619,8 +2252,7 @@ impl<'a> Reader<'a> {
                 let step = Self::binary(op, a, b)?;
                 let value = self.value(step)?;
                 self.hold(dst, value)?;
-                let is_temporary = |place| self.numbers[place as usize] == Holds::Temporary;
-                if consume_lhs && consume_rhs && a != b && is_temporary(a) && is_temporary(b) {
+                if a != b && self.is_free(a, None) && self.is_free(b, None) {
                     self.joined.push(step.with_result(value));
                 }
             }
@@ -1652,141 +2284,105 @@ impl<'a> Reader<'a> {
                 self.number(lhs)?;
                 self.number(rhs)?;
             }
-            BcOp::TryParallelFor { .. } if self.waiting.is_empty() => {}
-            BcOp::Jump { target } if self.waiting.is_empty() => {
-                self.settle(true);
-                self.code.push(Do::Jump { to: target });
+            BcOp::TryParallelFor { .. } if self.state.waiting.is_empty() => {}
+            BcOp::Jump { target } => {
+                self.bring(target as usize, true);
+                self.push(Do::Jump { to: target });
+                let state = std::mem::take(&mut self.state);
+                self.go(pc, target as usize, state);
                 self.is_reached = false;
             }
-            BcOp::JumpBack { target } if self.waiting.is_empty() => {
+            BcOp::JumpBack { target } if self.state.waiting.is_empty() => {
                 // A `goto` to a label in front of this loop, or to itself, is no loop of steps.
-                let start = (target as usize).checked_sub(self.first);
-                let start = start.and_then(|at| self.starts.get(at));
-                if start.is_none_or(|&start| start as usize >= self.code.len()) {
-                    return None;
+                let start = (target as usize).checked_sub(self.first)?;
+                match *self.starts.get(start)? {
+                    Some(start) if (start as usize) < self.code.len() => {}
+                    Some(_) => return None,
+                    // Nothing else leads there: the loop is read once more.
+                    None => {
+                        self.is_lost |= !self.state.held.is_empty();
+                        self.meetings.insert((target as usize, Use::Start));
+                        self.is_complete = false;
+                    }
                 }
-                self.settle(true);
+                self.bring(target as usize, true);
                 let exit = self.exit();
-                self.code.push(Do::Back { to: target, exit });
+                self.push(Do::Back { to: target, exit });
+                self.state = State::default();
                 self.is_reached = false;
             }
             BcOp::JumpIfFalse {
                 cond,
                 consume_cond,
                 target,
-            } if self.waiting.is_empty() => {
+            } => {
                 let condition = self.operand(cond, consume_cond)?;
-                let is_only_use =
-                    consume_cond && self.numbers[condition as usize] == Holds::Temporary;
-                // Copies that come from here stand between the comparison and the jump.
-                self.settle(false);
-                if is_only_use {
-                    self.leave_unless(condition, target, pc as u32 + 1);
-                } else {
-                    self.code.push(Do::Unless {
-                        condition,
-                        to: target,
-                    });
+                // The start of the other branch, to which nothing else leads while a value waits.
+                if !self.values_for(target as usize).is_empty() {
+                    return None;
                 }
+                self.leave_unless(condition, target, pc as u32 + 1);
+                self.go(pc, target as usize, self.state.clone());
             }
             BcOp::PushLocalShape { local } => self.subscripted(local, false)?,
             BcOp::PushLocalShapeForAssign { local, .. } => self.subscripted(local, true)?,
-            BcOp::RequireVectorShape => match self.waiting.last_mut()? {
+            BcOp::PushFieldLocalShape {
+                local,
+                field_idx,
+                ic_idx,
+            } => {
+                let member = self.member(local, &[(field_idx, ic_idx)])?;
+                self.subscripted(member, false)?;
+            }
+            BcOp::RequireVectorShape => match self.state.waiting.last_mut()? {
                 Waiting::Cell { is_vector, .. } => *is_vector = true,
-                Waiting::Call { .. } => return None,
+                _ => return None,
             },
             BcOp::DimSelReg {
                 reg, consume_reg, ..
             } => {
                 let place = self.operand(reg, consume_reg)?;
-                match self.waiting.last_mut()? {
+                match self.state.waiting.last_mut()? {
                     Waiting::Cell { subscripts, .. } => subscripts.push(place),
-                    Waiting::Call { .. } => return None,
+                    _ => return None,
                 }
             }
-            BcOp::IndexLocalRead { dst, .. } => {
-                let at = self.waiting.pop()?;
+            BcOp::IndexLocalRead { dst, .. }
+            | BcOp::GetFieldElemLocal { dst, .. }
+            | BcOp::EolReadIndex { dst } => {
+                let at = self.state.waiting.pop()?;
                 self.read_cell(&at, dst)?;
             }
             BcOp::IndexLocalPeekRead { dst, .. } => {
-                let at = self.waiting.last()?.clone();
+                let at = self.state.waiting.last()?.clone();
                 self.read_cell(&at, dst)?;
             }
             BcOp::AssignIndexLocal {
                 rhs, consume_rhs, ..
             } => {
-                let from = self.operand(rhs, consume_rhs)?;
-                let at = self.waiting.pop()?;
-                // More would have to happen again if this one leads out of the loop.
-                if !self.waiting.is_empty() {
-                    return None;
-                }
-                let exit = self.exit();
-                let Waiting::Cell {
-                    local,
-                    is_vector,
-                    subscripts,
-                } = at
-                else {
-                    return None;
-                };
-                self.code.push(match (is_vector, subscripts.as_slice()) {
-                    (true, &[at]) => Do::SetItem {
-                        from,
-                        matrix: local,
-                        at,
-                        exit,
-                    },
-                    (false, &[row, col]) => Do::SetCell {
-                        from,
-                        matrix: local,
-                        row,
-                        col,
-                        exit,
-                    },
-                    _ => return None,
-                });
-                self.known.retain(|(step, _)| {
-                    !matches!(step, Do::Cell { matrix, .. } | Do::Item { matrix, .. } if *matrix == local)
-                });
-                let read = Do::cell(local, is_vector, &subscripts, exit)?;
-                self.known.push((read.plain(), from));
+                self.write_cell(rhs, consume_rhs)?;
             }
-            BcOp::CallDirectBegin {
-                callee_idx,
-                has_member_arg: false,
-                ..
-            } => self.waiting.push(Waiting::Call {
+            BcOp::CallDirectBegin { callee_idx, .. } => self.state.waiting.push(Waiting::Call {
                 callee_idx,
                 arguments: Vec::new(),
                 matrix: None,
                 is_joined: false,
             }),
-            BcOp::CallPushLocal { local } => {
-                let Some(Waiting::Call { callee_idx, .. }) = self.waiting.last() else {
-                    return None;
-                };
-                let is_size = Size::of(self.func.callee_names[*callee_idx as usize].as_ref());
-                if is_size.is_some() {
-                    self.matrix(local, false)?;
-                    let Some(Waiting::Call { matrix, .. }) = self.waiting.last_mut() else {
-                        return None;
-                    };
-                    return matrix.replace(local).is_none().then_some(());
-                }
-                let place = self.number(local)?;
-                self.argument(place)?;
+            BcOp::CallPushLocal { local } => self.variable_argument(local)?,
+            BcOp::CallPushEol => {
+                let (local, _) = self.named()?;
+                self.variable_argument(local)?;
             }
             BcOp::CallPushTemp {
                 src,
                 consume_src: true,
-            } if self.pairs.contains_key(&src) => {
-                let Pair { a, b, .. } = self.pairs.remove(&src)?;
+            } if self.state.pairs.contains_key(&src) => {
+                let Pair { a, b, .. } = self.state.pairs.remove(&src)?;
                 self.argument(a)?;
                 self.argument(b)?;
-                match self.waiting.last_mut()? {
+                match self.state.waiting.last_mut()? {
                     Waiting::Call { is_joined, .. } => *is_joined = true,
-                    Waiting::Cell { .. } => return None,
+                    _ => return None,
                 }
             }
             BcOp::CallPushTemp { src, consume_src } => {
@@ -1799,15 +2395,24 @@ impl<'a> Reader<'a> {
         Some(())
     }
 
-    /// Jump to `to` unless `condition` is true. Nothing else reads it, so a comparison need not put
-    /// its result anywhere, and `a & b` is two jumps. The next instruction is `next`.
+    /// Jump to `to` unless `condition` is true. If nothing else reads it, a comparison need not put its
+    /// result anywhere, and `a & b` is two jumps. The next instruction is `next`.
     fn leave_unless(&mut self, condition: Place, to: u32, next: u32) {
-        if let [
-            ..,
-            Do::Compare { how, dst, a, b },
-            Do::Compare { dst: second, .. },
-            or,
-        ] = *self.sure_steps()
+        if !self.is_free(condition, None) {
+            self.push(Do::Unless { condition, to });
+            return;
+        }
+        // Another way would miss what this one brings to a meeting at the next instruction.
+        let meets_there = to == next
+            || self.ways.contains_key(&(next as usize))
+            || self.is_head[next as usize - self.first];
+        if !meets_there
+            && let [
+                ..,
+                Do::Compare { how, dst, a, b },
+                Do::Compare { dst: second, .. },
+                or,
+            ] = *self.sure_steps()
             && let Do::Other {
                 op: BinaryOp::Or | BinaryOp::ColonOr,
                 dst: result,
@@ -1819,13 +2424,18 @@ impl<'a> Reader<'a> {
         {
             self.code.pop();
             let at = self.code.len() - 2;
+            #[cfg(any(test, debug_assertions))]
+            let taken = self.code[at];
             self.code[at] = Do::UnlessCompare {
                 how: how.opposite(),
                 a,
                 b,
                 to: next,
             };
-            return self.leave_unless(second, to, next);
+            #[cfg(any(test, debug_assertions))]
+            self.check_taken(&taken, at);
+            self.leave_unless(second, to, next);
+            return;
         }
         let mut open = vec![condition];
         let mut jumps = Vec::new();
@@ -1842,6 +2452,8 @@ impl<'a> Reader<'a> {
                     },
                 ) if self.joined.contains(&and) => {
                     self.code.pop();
+                    #[cfg(any(test, debug_assertions))]
+                    self.check_taken(&and, self.code.len());
                     open.extend([a, b]);
                     continue;
                 }
@@ -1851,9 +2463,86 @@ impl<'a> Reader<'a> {
                 }
             };
             self.code.pop();
+            #[cfg(any(test, debug_assertions))]
+            last.iter()
+                .for_each(|step| self.check_taken(step, self.code.len()));
             jumps.push(jump);
         }
         self.code.extend(jumps.into_iter().rev());
+    }
+
+    /// The variable `local` gets the value of the register `src`, which may be read for the last time.
+    fn store(
+        &mut self,
+        local: u16,
+        (src, is_last): (u16, bool),
+        expr_dst: Option<u16>,
+    ) -> Option<()> {
+        let is_plain = expr_dst.is_none_or(|reg| self.is_temporary(reg));
+        if self.is_temporary(local) || !is_plain {
+            return None;
+        }
+        let from = self.operand(src, is_last)?;
+        if !self.state.waiting.is_empty() {
+            let place = self.moves(local, from)?;
+            return expr_dst.map_or(Some(()), |reg| self.hold(reg, place));
+        }
+        let dst = self.changed(local)?;
+        // The step before gave the value: it can give it to the variable at once.
+        match self.last_for(from, None).filter(|_| is_last) {
+            Some(step) => {
+                self.code.pop();
+                let step = self.simple(step.with_result(dst));
+                self.push(step);
+                let known = self.known.iter_mut();
+                (known.filter(|known| known.1 == from)).for_each(|known| known.1 = dst);
+            }
+            None if from != dst => self.push(Do::Copy { dst, from }),
+            None => {}
+        }
+        expr_dst.map_or(Some(()), |reg| self.hold(reg, dst))
+    }
+
+    /// The cell whose subscripts have just been read gets the value of the register `src`. Returns
+    /// where that is.
+    fn write_cell(&mut self, src: u16, is_last: bool) -> Option<Place> {
+        let from = self.operand(src, is_last)?;
+        let at = self.state.waiting.pop()?;
+        // More would have to happen again if this one leads out of the loop.
+        if !self.state.waiting.is_empty() {
+            return None;
+        }
+        let exit = self.exit();
+        let Waiting::Cell {
+            local,
+            is_vector,
+            subscripts,
+        } = at
+        else {
+            return None;
+        };
+        self.push(match (is_vector, subscripts.as_slice()) {
+            (true, &[at]) => Do::SetItem {
+                from,
+                matrix: local,
+                at,
+                exit,
+            },
+            (false, &[row, col]) => Do::SetCell {
+                from,
+                matrix: local,
+                row,
+                col,
+                exit,
+            },
+            _ => return None,
+        });
+        self.known.retain(|(step, _)| {
+            !matches!(step, Do::Cell { matrix, .. } | Do::Item { matrix, .. } if *matrix == local)
+        });
+        let read = Do::cell(local, is_vector, &subscripts, exit)?;
+        self.known.push((read.plain(), from));
+        Some(from)
     }
 
     /// The temporary register `reg` stands for the number at `place`, which stays there.
@@ -1861,14 +2550,14 @@ impl<'a> Reader<'a> {
         if !self.is_temporary(reg) {
             return None;
         }
-        self.pairs.remove(&reg);
-        self.held.insert(reg, place);
+        self.state.pairs.remove(&reg);
+        self.state.held.insert(reg, place);
         Some(())
     }
 
     fn subscripted(&mut self, local: u16, is_changed: bool) -> Option<()> {
         self.matrix(local, is_changed)?;
-        self.waiting.push(Waiting::Cell {
+        self.state.waiting.push(Waiting::Cell {
             local,
             is_vector: false,
             subscripts: Vec::new(),
@@ -1891,11 +2580,28 @@ impl<'a> Reader<'a> {
     }
 
     fn argument(&mut self, place: Place) -> Option<()> {
-        match self.waiting.last_mut()? {
+        match self.state.waiting.last_mut()? {
             Waiting::Call { arguments, .. } => arguments.push(place),
-            Waiting::Cell { .. } => return None,
+            _ => return None,
         }
         Some(())
+    }
+
+    /// The variable `local` is an argument: its shape is all that `rows()` needs of it.
+    fn variable_argument(&mut self, local: u16) -> Option<()> {
+        let Some(Waiting::Call { callee_idx, .. }) = self.state.waiting.last() else {
+            return None;
+        };
+        let is_size = Size::of(self.func.callee_names[*callee_idx as usize].as_ref());
+        if is_size.is_some() {
+            self.matrix(local, false)?;
+            let Some(Waiting::Call { matrix, .. }) = self.state.waiting.last_mut() else {
+                return None;
+            };
+            return matrix.replace(local).is_none().then_some(());
+        }
+        let place = self.number(local)?;
+        self.argument(place)
     }
 
     /// `(a, b)` for `min()` and `max()`, which need no matrix to be made of them. `None` if the
@@ -1906,7 +2612,7 @@ impl<'a> Reader<'a> {
             callee_idx,
             ref arguments,
             ..
-        }) = self.waiting.last()
+        }) = self.state.waiting.last()
         else {
             return None;
         };
@@ -1922,8 +2628,8 @@ impl<'a> Reader<'a> {
             BinaryOp::RowJoin if cols == more_cols => (rows + more_rows, cols),
             _ => return None,
         };
-        self.held.remove(&dst);
-        self.pairs.insert(dst, Pair { a, b, shape });
+        self.state.held.remove(&dst);
+        self.state.pairs.insert(dst, Pair { a, b, shape });
         Some(())
     }
 
@@ -1934,7 +2640,7 @@ impl<'a> Reader<'a> {
         callee_idx: u16,
         (reg, is_last): (u16, bool),
     ) -> Option<(Place, (usize, usize))> {
-        let Some(Pair { a: x, b: y, shape }) = self.pairs.remove(&reg) else {
+        let Some(Pair { a: x, b: y, shape }) = self.state.pairs.remove(&reg) else {
             return Some((self.operand(reg, is_last)?, (1, 1)));
         };
         if !is_last {
@@ -1987,13 +2693,14 @@ impl<'a> Reader<'a> {
             arguments,
             matrix,
             is_joined,
-        } = self.waiting.pop()?
+        } = self.state.waiting.pop()?
         else {
             return None;
         };
         let size = Size::of(self.func.callee_names[callee_idx as usize].as_ref());
         let how = match (is_joined, arguments.len()) {
             (true, 2) => Arguments::Joined,
+            (false, 0) if size.is_none() => Arguments::None,
             (false, 0 | 1) => Arguments::One,
             (false, 2) => Arguments::Two,
             _ => return None,
@@ -2013,14 +2720,21 @@ impl<'a> Reader<'a> {
                 }
             };
             let place = self.size_places[which];
-            self.code.push(Do::Size {
+            self.push(Do::Size {
                 dst: place,
                 which: u16::try_from(which).ok()?,
                 exit,
             });
             return self.hold(dst, place);
         }
-        let value = self.value(match (size, matrix, arguments.as_slice()) {
+        let step = match (size, matrix, arguments.as_slice()) {
+            // A function without an argument does not look at the number that it gets.
+            (None, None, &[]) => Do::CallOne {
+                dst: 0,
+                call,
+                x: self.one()?,
+                exit,
+            },
             (None, None, &[x]) => Do::CallOne {
                 dst: 0,
                 call,
@@ -2035,7 +2749,8 @@ impl<'a> Reader<'a> {
                 exit,
             },
             _ => return None,
-        })?;
+        };
+        let value = self.value(step)?;
         self.hold(dst, value)
     }
 
@@ -2044,7 +2759,6 @@ impl<'a> Reader<'a> {
         if self.is_reached || self.numbers.len() >= Place::MAX as usize {
             return None;
         }
-        let homes = self.homes.clone();
         let mut ends = BTreeMap::new();
         for at in 0..self.code.len() {
             let mut step = self.code[at];
@@ -2052,12 +2766,14 @@ impl<'a> Reader<'a> {
                 let inside = (*to >= self.first as u32 && *to < end)
                     .then(|| self.starts[*to as usize - self.first]);
                 *to = match inside {
-                    Some(start) => start,
+                    // An instruction to which no way leads has no steps.
+                    Some(start) => start?,
                     None => match ends.get(to) {
                         Some(&step) => step,
                         None => {
-                            let exit = self.new_exit(*to, homes.clone());
-                            self.code.push(Do::Leave { exit });
+                            let held = self.ends.remove(to).unwrap_or_default();
+                            let exit = self.new_exit(*to, held);
+                            self.push(Do::Leave { exit });
                             let step = (self.code.len() - 1) as u32;
                             ends.insert(*to, step);
                             step
@@ -2067,6 +2783,8 @@ impl<'a> Reader<'a> {
                 self.code[at] = step;
             }
         }
+        #[cfg(any(test, debug_assertions))]
+        self.check_code();
         if !self.can_stay() {
             return None;
         }
@@ -2138,11 +2856,20 @@ impl<'a> Reader<'a> {
                 holds => holds,
             })
             .collect::<Vec<_>>();
-        let ordered = number_order::order(false, &self.code, &numbers, &self.calls, &sizes);
+        let ordered = number_order::order(None, &self.code, &numbers, &self.calls, &sizes);
+        #[cfg(any(test, debug_assertions))]
+        let needs = self.needs();
+        #[cfg(any(test, debug_assertions))]
+        number_order::checks::check_steps(&ordered.steps, &[], &numbers, &needs);
+        let members = (self.func.num_regs..).zip(self.members);
+        let members = members.filter(|(local, _)| self.kinds.contains_key(local));
         Some(Plan {
             ordered,
             with_blocks: OnceLock::new(),
+            with_inner_loops: OnceLock::new(),
             passes: AtomicU64::new(0),
+            passes_per_pass: AtomicU64::new(0),
+            guesses: AtomicU8::new(0),
             code: self.code,
             numbers,
             exits: self.exits,
@@ -2151,6 +2878,9 @@ impl<'a> Reader<'a> {
             own,
             calls: self.calls,
             sizes,
+            members: members.collect(),
+            #[cfg(any(test, debug_assertions))]
+            needs,
         })
     }
 
@@ -2163,7 +2893,7 @@ impl<'a> Reader<'a> {
                 Do::Item { matrix, .. } if matrix == local => return None,
                 Do::Cell { matrix, col, .. } if matrix == local => {
                     let is_fixed = match self.numbers[col as usize] {
-                        Holds::Constant(_) => true,
+                        Holds::Constant(_) | Holds::One => true,
                         Holds::Local(local) => !self.changed.contains(&local),
                         Holds::Temporary | Holds::Column => false,
                     };
@@ -2245,7 +2975,15 @@ impl Do {
 
     /// The places that the step reads.
     pub(crate) fn reads(&self) -> impl Iterator<Item = Place> + use<> {
-        let places = match *self {
+        let mut step = *self;
+        (step.read_places().map(|place| place.copied()))
+            .into_iter()
+            .flatten()
+    }
+
+    /// The places that it reads, to change them.
+    fn read_places(&mut self) -> [Option<&mut Place>; 3] {
+        match self {
             Self::Copy { from, .. } | Self::Negate { from, .. } | Self::Not { from, .. } => {
                 [Some(from), None, None]
             }
@@ -2285,9 +3023,14 @@ impl Do {
             | Self::Back { .. }
             | Self::Leave { .. }
             | Self::Count { .. }
-            | Self::Blocks { .. } => [None; 3],
-        };
-        places.into_iter().flatten()
+            | Self::Blocks { .. } => [None, None, None],
+        }
+    }
+
+    /// Call `f` for each place of the step.
+    pub(crate) fn each_place(&mut self, f: &mut impl FnMut(&mut Place)) {
+        self.read_places().into_iter().flatten().for_each(&mut *f);
+        self.result_place().into_iter().for_each(f);
     }
 
     /// The place whose number the step changes.
@@ -2304,8 +3047,12 @@ impl Do {
     }
 
     /// Where the step puts its value.
-    fn result(&self) -> Option<Place> {
-        match *self {
+    fn result(mut self) -> Option<Place> {
+        self.result_place().copied()
+    }
+
+    fn result_place(&mut self) -> Option<&mut Place> {
+        match self {
             Self::Copy { dst, .. }
             | Self::Add { dst, .. }
             | Self::Subtract { dst, .. }
@@ -2327,22 +3074,8 @@ impl Do {
     }
 
     fn with_result(mut self, place: Place) -> Self {
-        match &mut self {
-            Self::Copy { dst, .. }
-            | Self::Add { dst, .. }
-            | Self::Subtract { dst, .. }
-            | Self::Multiply { dst, .. }
-            | Self::Divide { dst, .. }
-            | Self::Other { dst, .. }
-            | Self::Compare { dst, .. }
-            | Self::Negate { dst, .. }
-            | Self::Not { dst, .. }
-            | Self::Cell { dst, .. }
-            | Self::Item { dst, .. }
-            | Self::Size { dst, .. }
-            | Self::CallOne { dst, .. }
-            | Self::CallTwo { dst, .. } => *dst = place,
-            _ => {}
+        if let Some(dst) = self.result_place() {
+            *dst = place;
         }
         self
     }
@@ -2412,6 +3145,17 @@ impl Do {
 pub(crate) struct NumberLoop {
     meta: BcLoopMeta,
     plan: OnceLock<Option<Box<Plan>>>,
+    /// For the time in which the members in `plan` cannot be variables: the loop may only seldom
+    /// come to where it uses them.
+    plan_without_members: OnceLock<Option<Box<Plan>>>,
+    /// The tries that go to `plan_without_members` before the next one with members.
+    without_members: AtomicU8,
+    member_failures: AtomicU8,
+    /// The passes of `plan_without_members`.
+    #[cfg(test)]
+    made_without_members: AtomicU64,
+    #[cfg(test)]
+    tries_with_members: AtomicU64,
     /// The passes that the bytecode makes before the next try, or `u8::MAX`: no more tries.
     wait: AtomicU8,
     /// What `wait` was at first.
@@ -2437,6 +3181,13 @@ impl NumberLoop {
         Self {
             meta,
             plan: OnceLock::new(),
+            plan_without_members: OnceLock::new(),
+            without_members: AtomicU8::new(0),
+            member_failures: AtomicU8::new(0),
+            #[cfg(test)]
+            made_without_members: AtomicU64::new(0),
+            #[cfg(test)]
+            tries_with_members: AtomicU64::new(0),
             wait: AtomicU8::new(PASSES_BEFORE),
             waited: AtomicU8::new(PASSES_BEFORE),
             failures: AtomicU8::new(0),
@@ -2461,11 +3212,63 @@ impl NumberLoop {
     pub(crate) fn plan(&self, func: &BytecodeFunc) -> Option<&Plan> {
         let plan = self
             .plan
-            .get_or_init(|| Plan::of(func, &self.meta).map(Box::new));
+            .get_or_init(|| Plan::of(func, &self.meta, true).map(Box::new));
         if plan.is_none() {
             self.wait.store(u8::MAX, Ordering::Relaxed);
         }
         plan.as_deref()
+    }
+
+    pub(crate) fn plan_without_members(&self, func: &BytecodeFunc) -> Option<&Plan> {
+        self.plan_without_members
+            .get_or_init(|| Plan::of(func, &self.meta, false).map(Box::new))
+            .as_deref()
+    }
+
+    /// Whether members are to be variables in the next try.
+    pub(crate) fn is_turn_of_members(&self) -> bool {
+        self.without_members.load(Ordering::Relaxed) == 0
+    }
+
+    /// Whether a try that has made `passes` and led to `next` says nothing about members: there were
+    /// hardly any passes left.
+    fn was_late(&self, (passes, next): (u64, usize)) -> bool {
+        let pcs = self.meta.header_pc as usize..self.meta.exit_pc as usize;
+        passes < PASSES_WORTH_A_START && !pcs.contains(&next)
+    }
+
+    /// The translation with members has made some passes and led to an instruction, or `None`: it
+    /// could not start. Then this try and the next ones go without them, more of them each time.
+    pub(crate) fn has_tried_members(&self, end: Option<(u64, usize)>) {
+        #[cfg(test)]
+        self.tries_with_members.fetch_add(1, Ordering::Relaxed);
+        let failures = self.member_failures.load(Ordering::Relaxed);
+        let (failures, without) = match end {
+            Some(end) if self.was_late(end) => (failures, 0),
+            Some(_) => (0, 0),
+            None => ((failures + 1).min(5), 2 << failures),
+        };
+        self.member_failures.store(failures, Ordering::Relaxed);
+        self.without_members.store(without, Ordering::Relaxed);
+        if let Some((passes, _)) = end {
+            self.has_made(passes);
+        }
+    }
+
+    /// The same for the translation without members. It has the next tries only while it is worth
+    /// them.
+    pub(crate) fn has_made_without_members(&self, end: Option<(u64, usize)>) {
+        let passes = end.map_or(0, |(passes, _)| passes);
+        let left = match self.without_members.load(Ordering::Relaxed) {
+            left if passes >= PASSES_WORTH_A_START => left.saturating_sub(1),
+            left if end.is_some_and(|end| self.was_late(end)) => left,
+            _ => 0,
+        };
+        self.without_members.store(left, Ordering::Relaxed);
+        #[cfg(test)]
+        self.made_without_members
+            .fetch_add(passes, Ordering::Relaxed);
+        self.has_made(passes);
     }
 
     /// The translation has made `passes`, or could not start: the next try waits longer after each
@@ -2477,7 +3280,7 @@ impl NumberLoop {
         let before = self.passes.load(Ordering::Relaxed);
         self.passes
             .store(before.saturating_add(passes), Ordering::Relaxed);
-        if passes >= 4 {
+        if passes >= PASSES_WORTH_A_START {
             self.failures.store(0, Ordering::Relaxed);
             return;
         }
@@ -2546,6 +3349,36 @@ impl NumberLoops {
         self.list.get((place as usize).wrapping_sub(1))
     }
 
+    /// Whether a translated loop has made passes in the end, with its members as variables.
+    #[cfg(test)]
+    pub(crate) fn has_run(&self) -> bool {
+        self.list.iter().any(|lp| {
+            matches!(lp.plan.get(), Some(Some(_)))
+                && lp.failures.load(Ordering::Relaxed) == 0
+                && lp.member_failures.load(Ordering::Relaxed) == 0
+        })
+    }
+
+    /// Whether a loop has made passes without its members.
+    #[cfg(test)]
+    pub(crate) fn has_run_without_members(&self) -> bool {
+        self.passes_without_members() >= PASSES_WORTH_A_START
+    }
+
+    /// The most passes that a loop has made without its members.
+    #[cfg(test)]
+    pub(crate) fn passes_without_members(&self) -> u64 {
+        let made = (self.list.iter()).map(|lp| lp.made_without_members.load(Ordering::Relaxed));
+        made.max().unwrap_or(0)
+    }
+
+    /// The most tries of a loop with its members as variables.
+    #[cfg(test)]
+    pub(crate) fn tries_with_members(&self) -> u64 {
+        let tries = (self.list.iter()).map(|lp| lp.tries_with_members.load(Ordering::Relaxed));
+        tries.max().unwrap_or(0)
+    }
+
     /// What the loops between these instructions have done up to now.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn made_between(
@@ -2572,10 +3405,14 @@ impl NumberLoops {
 #[cfg(test)]
 pub(crate) mod tests {
     use std::cell::Cell;
-    use std::sync::atomic::Ordering;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
 
     use crate::host::MataHost;
-    use crate::number_order::tests::{CALLS, PASSES_IN_BLOCKS, PASSES_TRIED};
+    use crate::number_order::tests::{
+        BREAKS_IN_BLOCKS, CALLS, OTHER_INNER_PASSES, PASSES_IN_BLOCKS, PASSES_TRIED, WRITTEN_OUT,
+    };
     use crate::vm::tests::TestHost;
     use crate::vm::{MataEngineMode, MataVm, RunOptions};
 
@@ -2605,6 +3442,10 @@ return(s)
         pub(crate) static STARTS_WITH_BLOCKS: Cell<bool> = const { Cell::new(true) };
         /// Whether each loop runs once more to compare, which takes far longer than the loop.
         pub(crate) static RUNS_TWICE: Cell<bool> = const { Cell::new(true) };
+        /// How often a pass came to [`super::Do::Blocks`].
+        pub(crate) static COMES_TO_BLOCKS: Cell<u64> = const { Cell::new(0) };
+        /// How often the Break key ended a run that was to decide about blocks later.
+        pub(crate) static BREAKS_BEFORE_BLOCKS: Cell<u64> = const { Cell::new(0) };
     }
 
     pub(super) fn starts_with_blocks() -> bool {
@@ -2657,10 +3498,7 @@ st_matrix("z", z)
         let end = vm.run(&mut host, &b"f()"[..], &RunOptions::abort());
         let has_run = ["f", "product"].into_iter().any(|name| {
             let function = vm.lookup_function_in_scope(name, None).unwrap();
-            let loops = function.bytecode.as_ref().map(|code| &code.number_loops);
-            loops.into_iter().flat_map(|loops| &loops.list).any(|lp| {
-                matches!(lp.plan.get(), Some(Some(_))) && lp.failures.load(Ordering::Relaxed) == 0
-            })
+            (function.bytecode.as_ref()).is_some_and(|code| code.number_loops.has_run())
         });
         let held: Vec<String> = ["A", "B", "x", "r", "rest", "z"]
             .iter()
@@ -2764,7 +3602,142 @@ st_matrix("z", z)
             (
                 "for (i = 1; i <= n; i++) z = z + x[(i == 12 ? . : i)]",
                 3200,
+                true,
+            ),
+            // Something waits while the ways divide.
+            (
+                "for (i = 1; i <= n; i++) z = z + abs(x[i] < 3 ? -x[i] : i)",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) z = z + min((x[i], i - (x[i] < 3 ? 0 : 9))) * max(((x[i] > 2 ? i : 4), 7))",
+                0,
+                true,
+            ),
+            // A variable changes while something waits.
+            ("for (i = 1; i <= n; i++) z = z + x[k++]", 0, true),
+            ("for (i = 1; i <= n; i++) z = z + x[++j] * k", 0, true),
+            (
+                "for (i = 1; i <= n; i++) x[++j] = x[i] + (k = j) + x[k + 1]",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) { z = z + x[(mod(i, 3) ? k++ : k)] + k; b = b + k; }",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) z = z * .5 + x[k++] * x[k] - k",
+                3301,
+                true,
+            ),
+            (
+                "for (i = 1; i <= 9; i++) z = z + x[k++ + k++] + abs(a = a - k--) + a",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) x[(i == 9 ? 21 : i)] = abs(i > 3 ? -i : z++)",
+                3301,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) z = z + min(((a = i), (b = a + b))) + (abs(k = i) > 4 ? abs(j = k + a) : j)",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) x[(j = i)] = j + (i > 2 ? x[(j = j - 1)] : j) + j",
+                0,
+                true,
+            ),
+            (
+                "while (k <= n) x[k++] = x[k] + (k < 6 ? abs(z++) : z)",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) z = z + pi() * i + abs(pi())",
+                0,
+                true,
+            ),
+            // `x[i] > 2 ? i : (4, 7)`: a number on one way and a pair on the other one.
+            (
+                "for (i = 1; i <= n; i++) z = z + max((x[i] > 2 ? i : 4, 7))",
+                0,
                 false,
+            ),
+            (
+                "for (i = 1; i <= n; i++) x[(x[i] > 4 ? i : 1)] = i",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= 12; i++) A[(mod(i, 5) ? 1 : 2), (i > 9 ? 2 : 1)] = A[(i > 4 ? 4 : i), (i < 3 ? 3 : 1)] + z",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) z = z + (i > 5 ? abs(i > 7 ? -z : 1) : min((i, (z > 4 ? 3 : z))))",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) z = i * 2 + (mod(i, 3) ? (z = i > 8 ? z + 1 : 4) : z) - z",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) { a = z + (i > 3 ? (z = z + i) : 5) * (z = 2 + (i == 7 ? z : i)) + z; b = b + a; }",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) z = z + (i > 14 ? x[i] : x[(i == 13 ? 30 : i)])",
+                3301,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) x[(i == 9 ? 21 : i)] = abs(i > 3 ? -i : z)",
+                3301,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) x[(i == 9 ? . : 2)] = x[2] + abs(i > 3 ? -i : 1)",
+                3200,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) z = z * .5 + abs(i > 13 ? log(14 - i) : i)",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) if (abs(i > 7 ? z : i) > 3 | (i < 4 ? b : x[i]) == 1) { z = z - i; b = !b; }",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) { if (mod(i, 4) == (i > 9 ? 1 : 2)) continue; if (abs(i > 12 ? i : 0) > 14) break; z = z + i; }",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= 6; i++) for (j = (i > 3 ? i : 1); j <= abs(i < 3 ? -4 : 6); j++) z = z + abs(i > j ? i - j : j) * x[(j > 5 ? i : j)]",
+                0,
+                true,
+            ),
+            (
+                "i = 0; while (i++ < n) z = z + (i > 3 ? i : max((z, (i == 2 ? 4 : z))))",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) z = z + (x[i] > 2 ? (x[i] > 4 ? 1 : (x[i] > 3 ? z : i)) : (x[i] < 1 ? b : (a = z)))",
+                0,
+                true,
             ),
             ("for (i = 1; i <= n; i++) z = z + A[i]", 3201, false),
             ("for (i = 1; i <= n; i++) x[i] = (i > 9 ? .b : i)", 0, true),
@@ -2850,7 +3823,32 @@ st_matrix("z", z)
             (
                 "for (i = 1; i <= n; i++) x[(j = mod(i, 5)) + 1] = (j = j + x[j + 1]) - j++",
                 0,
-                false,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) { j = 1; z = z + x[(mod(i, 2) ? 3 : (j = 2))] * j; }",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) { j = 1; z = z + x[(mod(i, 2) ? (j = 2) : 3)] * j; }",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) { j = 1; z = z + abs((mod(i, 3) ? j++ : (mod(i, 2) ? 5 : ++j))) * j; }",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) { a = i; b = 2 * i; z = z + abs((j = a) + (a = b)) * j - a; }",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) { a = mod(i, 5) + 1; b = 7 - a; z = z + x[(k = a) + (a = b) - a] * k - a; }",
+                0,
+                true,
             ),
             // What a pass has computed or read before is not computed again, unless it has changed.
             (
@@ -2917,7 +3915,7 @@ st_matrix("z", z)
             (
                 "for (i = 1; i <= n; i++) z = max((z, i)) + max((x[i], (a = i)))",
                 0,
-                false,
+                true,
             ),
             ("for (i = 1; i <= n; i++) z = z + sum((x[i], 1))", 0, false),
             ("for (i = 1; i <= n; i++) z = max((z, i, B))", 3200, false),
@@ -2970,6 +3968,32 @@ st_matrix("z", z)
             ),
             (
                 "for (i = 1; i <= n; i++) { if (a = i > 4 | i == 2) z = z + a; if (x[i] & i - 7) b = b + 1; }",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) { p = &(x[i]); z = z + *p; }",
+                0,
+                false,
+            ),
+            // A cell gets the value of several branches and is read again.
+            (
+                "for (i = 1; i <= n; i++) { a = x[i] = (i > 5 ? i : b); z = z + ((b + 1) + (x[i] + (i > 3 ? 1 : 2))); }",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) { b = x[i] = (i > 5 ? a + i : i); z = a + (x[i] + (a = a + 1)); }",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) { b = x[i] = (i > 5 ? a + i : i); z = a + (a = x[i]); }",
+                0,
+                true,
+            ),
+            (
+                "for (i = 1; i <= n; i++) if ((x[i] = (i > 5 && b < 9)) > 0) b = b + (x[i] + (i > 8 ? b : 1));",
                 0,
                 true,
             ),
@@ -3329,6 +4353,41 @@ z = 0
 for (i = 1; i <= rows(x); i++) z = z + x[i]
 return(z)
 }
+real scalar table(real scalar n, real scalar m) {
+real scalar i, j, z
+z = 0
+for (i = 1; i <= n; i++) for (j = 1; j <= m; j++) z = z + i * j
+return(z)
+}
+real scalar cube(real scalar n) {
+real scalar i, j, k, z
+z = 0
+for (i = 1; i <= n; i++) for (j = 1; j <= 3; j++) for (k = 1; k <= 4; k++) z = z + i * j - k
+return(z)
+}
+real scalar box(real scalar n, real scalar m) {
+real scalar i, j, k, z
+z = 0
+for (i = 1; i <= n; i++) for (j = 1; j <= m; j++) for (k = 1; k <= 25; k++) z = z + i * j - k
+return(z)
+}
+real scalar growing(real scalar n) {
+real scalar i, j, k, z
+z = 0
+for (i = 1; i <= n; i++) {
+for (j = 1; j <= i; j = j + 20) for (k = 1; k <= 5; k++) z = z + j * k
+}
+return(z)
+}
+real scalar open_table(real scalar n) {
+real scalar i, j, z
+i = z = 0
+while (i < n & i != -5) {
+i = i + 1
+for (j = 1; j <= 5; j++) z = z + i * j
+}
+return(z)
+}
 ";
         for (text, has_blocks) in [
             ("z = total(300)", false),
@@ -3344,11 +4403,346 @@ return(z)
             ("z = open(1900)", false),
             ("z = open(9000)", true),
             ("for (k = 1; k <= 20; k++) z = open(300)", true),
+            // To write out the inner loops takes longer.
+            ("z = table(400, 5)", false),
+            ("z = table(900, 5)", false),
+            ("z = table(4000, 5)", true),
+            ("for (k = 1; k <= 20; k++) z = table(400, 5)", true),
+            ("z = growing(80)", false),
+            ("z = growing(700)", true),
+            ("z = open_table(600)", false),
+            ("z = open_table(3000)", true),
         ] {
             let passes = passes_in_blocks(SUM, text);
             assert_eq!(passes > 0, has_blocks, "{text}: {passes}");
         }
+        for (text, is_written) in [
+            ("for (k = 1; k <= 900; k++) z = table(40, 30)", false),
+            ("for (k = 1; k <= 900; k++) z = table(50, 30)", true),
+            (
+                "for (k = 1; k <= 900; k++) z = table(20, 30); z = table(50000, 30)",
+                true,
+            ),
+            // Without blocks of its own, each pass of a short inner loop saves more.
+            ("z = cube(300)", false),
+            ("z = cube(1200)", true),
+            // A loop in the middle that is too short for blocks of its own gets none.
+            ("z = box(900, 10)", false),
+            ("z = box(900, 29)", false),
+            ("z = box(900, 30)", true),
+            ("z = box(900, 50)", true),
+        ] {
+            WRITTEN_OUT.set(0);
+            passes_in_blocks(SUM, text);
+            let written = WRITTEN_OUT.get();
+            assert_eq!(written, u64::from(is_written), "{text}");
+        }
         STARTS_WITH_BLOCKS.set(true);
+    }
+
+    /// A run that stops to decide about blocks may end before it starts again. What it knew about
+    /// its own passes says nothing about the next call.
+    #[test]
+    fn the_end_of_one_call_does_not_keep_the_next_from_blocks() {
+        STARTS_WITH_BLOCKS.set(false);
+        const SUM: &str = "
+real scalar ends(real scalar n, real scalar m, real scalar at, real scalar how) {
+real scalar i, k, z
+z = 0
+for (k = 1; k <= n; k++) {
+for (i = 1; i <= m; i++) z = z + i * k
+if (k == at) {
+if (how == 1) break
+if (how == 2) return(z)
+if (how == 3) goto out
+}
+}
+z = z + 1
+out:
+return(z)
+}
+";
+        for at in 15..=35 {
+            for how in 1..=3 {
+                let first = format!("{SUM}z = ends(35, 100, {at}, {how})");
+                // The same passes as before, and fewer of them with far more inner ones.
+                for (next, all) in [("400, 100", 40_400), ("9, 5000", 45_009)] {
+                    let passes = passes_in_blocks(&first, &format!("z = ends({next}, 0, 0)"));
+                    assert!(
+                        passes > all - 12_000,
+                        "{next} after an end at {at} ({how}): {passes} of {all}"
+                    );
+                }
+            }
+        }
+        STARTS_WITH_BLOCKS.set(true);
+    }
+
+    /// Passes get blocks only where that is faster for certain: enough passes, and with inner loops
+    /// only if all make the same number of passes of these and none reads what others write.
+    #[test]
+    fn blocks_are_only_for_loops_that_win() {
+        const INNER: &str = "
+void nested(real scalar m, real scalar d) {
+real scalar i, k, a, s
+real colvector x, y, w
+real matrix B
+s = a = 0
+x = w = mod((1::400) :* 7, 41)
+y = J(400, 1, 1)
+B = J(400, 8, 2)
+for (k = 1; k <= 400; k++) { @; }
+if (s + a + sum(y) + sum(B) == .) _error(3498)
+}
+nested(5, 0)
+";
+        for (body, least) in [
+            (
+                "a = 0; for (i = 1; i <= 5; i++) a = a + w[i] * x[k]; y[k] = a",
+                2_000,
+            ),
+            ("for (i = 1; i <= m; i++) s = s + w[i] * x[k]", 2_000),
+            ("for (i = m; i >= 1; i--) s = s + w[i] * x[k]", 2_000),
+            ("for (i = 1; i <= cols(B); i++) s = s + B[k, i]", 2_000),
+            ("for (i = 1; i <= cols(B); i++) B[k, i] = i * x[k]", 2_000),
+            (
+                "for (i = 1; i <= 2; i++) for (a = 1; a <= m; a++) s = s + a * i",
+                2_000,
+            ),
+            (
+                "for (i = 1; i <= m; i++) s = s + normal(i); s = s + exp(x[k])",
+                2_000,
+            ),
+            (
+                "for (i = 1; i <= m; i++) { if (w[i] > x[k]) break; s = s + 1; }",
+                800,
+            ),
+            (
+                "a = cols(B); for (i = 1; i <= a; i++) s = s + B[k, i]",
+                2_000,
+            ),
+            // Every pass can make another number of passes.
+            ("for (i = 1; i <= mod(k, 5); i++) s = s + w[i] * x[k]", 0),
+            ("for (i = mod(k, 5); i <= m; i++) s = s + i * x[k]", 0),
+            (
+                "if (mod(k, 2)) i = 1; while (i <= m) { s = s + w[i] * x[k]; i++; }",
+                0,
+            ),
+            ("a = x[k]; while (a > 1) a = a / 2; s = s + a", 0),
+            (
+                "for (i = 1; i <= m; i++) { s = s + 1; if (w[i] > x[k]) i++; }",
+                0,
+            ),
+            (
+                "a = cols(B); a = a - 1; for (i = 1; i <= a; i++) s = s + B[k, i]",
+                0,
+            ),
+            (
+                "if (x[k] > 30) a = cols(B); for (i = 1; i <= a; i++) s = s + B[k, i]",
+                0,
+            ),
+            // Another pass may have written the cell.
+            ("for (i = 1; i <= m; i++) y[k] = y[k] + w[i]", 0),
+            ("for (i = 1; i <= m; i++) B[k, i] = B[k, 1] + w[i]", 0),
+            ("s = s + y[k]; for (i = 1; i <= m; i++) y[i] = w[i]", 0),
+        ] {
+            PASSES_TRIED.set(0);
+            let passes = passes_in_blocks(&INNER.replace('@', body), "nested(5, 0)");
+            let tried = PASSES_TRIED.get();
+            // An inner loop that nobody knows the end of tries a few.
+            let is_right = if least == 0 {
+                tried < 200
+            } else {
+                passes >= least
+            };
+            assert!(is_right, "{body}: {passes}, {tried} tried");
+        }
+        // Long inner loops have blocks of their own in each of the 400 passes.
+        for (count, is_long) in [(32, false), (33, true)] {
+            let body = format!("for (i = 1; i <= {count}; i++) s = s + i * x[k]");
+            PASSES_TRIED.set(0);
+            passes_in_blocks(&INNER.replace('@', &body), "nested(5, 0)");
+            let tried = PASSES_TRIED.get();
+            assert_eq!(tried > 400 * 32, is_long, "{body}: {tried} tried");
+        }
+        // So do those of a loop that makes too few passes itself. The bytecode makes its first.
+        for (around, count) in [(12, 16), (20, 20), (30, 25), (40, 30)] {
+            let [few, enough] = [around, around + 1].map(|passes| {
+                let text = format!(
+                    "real scalar f(real scalar n) {{
+real scalar i, k, s
+s = 0
+for (k = 1; k <= n; k++) for (i = 1; i <= {count}; i++) s = s + (i + 1) * (k + 2) * (i + 3) - i
+return(s)
+}}
+"
+                );
+                PASSES_TRIED.set(0);
+                let calls = format!("for (r = 1; r <= 20; r++) z = f({passes})");
+                passes_in_blocks(&text, &calls);
+                PASSES_TRIED.get()
+            });
+            // The blocks of the outer loop are fewer: one for each call.
+            assert!(
+                few > 4 * enough,
+                "{count} in {around}: {few} and {enough} tried"
+            );
+        }
+        // The steps make the passes if an inner loop makes more or fewer, without a try.
+        let inner = INNER.replace('@', "for (i = 1; i <= m; i++) s = s + w[i] * x[k]");
+        for (text, has_blocks) in [
+            ("nested(6, 0)", false),
+            ("nested(4, 0)", false),
+            ("nested(0, 0)", false),
+            ("nested(5, 0)", true),
+            ("nested(6, 0); nested(5, 0)", true),
+        ] {
+            let [(_, none), (passes, tried)] = ["x = 1", text].map(|text| {
+                PASSES_TRIED.set(0);
+                OTHER_INNER_PASSES.set(0);
+                (passes_in_blocks(&inner, text), PASSES_TRIED.get())
+            });
+            // It does not ask in each of the 400 passes.
+            let asked = OTHER_INNER_PASSES.get();
+            assert!(asked <= 30, "{text}: asked {asked} times");
+            assert!(none > 0, "the first call has blocks");
+            assert_eq!(passes >= 2_000, has_blocks, "{text}: {passes}");
+            assert_eq!(tried > none, has_blocks, "{text}: {tried} tried");
+        }
+        // Nor does it come to the blocks in each of them if these can end early.
+        let inner = INNER.replace(
+            '@',
+            "for (i = 1; i <= m; i++) { if (w[i] > 99) break; s = s + x[k]; }",
+        );
+        for text in ["nested(6, 0)", "nested(4, 0)", "nested(0, 0)"] {
+            let [none, all] = ["x = 1", text].map(|text| {
+                COMES_TO_BLOCKS.set(0);
+                passes_in_blocks(&inner, text);
+                COMES_TO_BLOCKS.get()
+            });
+            // Inner loops have some of their own, to which each of their starts comes.
+            assert!(all - none <= 450, "{text}: {}", all - none);
+        }
+        const MANY: &str = "s = s + (w[i + 1] + 1) * (i + 2) * (i + 3) - i / 3";
+        for (body, fewest) in [
+            (MANY, 12),
+            (&format!("{MANY}; if (w[i + 1] > m) m = w[i + 1]"), 12),
+            (&format!("{MANY}; if (w[i + 1] > 9) s = s + 1"), 16),
+            (&format!("{MANY}; if (w[i + 1] > 99) break"), 12),
+            (&format!("{MANY}; s = s + w[i + 1]^i"), 16),
+            (
+                &format!("{MANY}; s = s + (i == 2 ? 5 : 1) * w[i + 1]^i"),
+                20,
+            ),
+            (&format!("{MANY}; if (mod(i, 2)) s = s + 1"), 12),
+        ] {
+            let text = "x = mod((1::400) :* 7, 41)\nz = f(x, 3, 0)";
+            for (passes, has_blocks) in [(fewest - 1, false), (fewest, true)] {
+                let function = format!(
+                    "real scalar f(real colvector w, real scalar m, real scalar s) {{
+real scalar i, k
+for (k = 1; k <= 400; k++) {{
+w[400] = w[400] + 1
+for (i = 0; i < {passes}; i++) {{ {body}; }}
+}}
+return(s)
+}}
+"
+                );
+                let made = passes_in_blocks(&function, text);
+                assert_eq!(made > 0, has_blocks, "{passes} passes of {body}: {made}");
+            }
+        }
+    }
+
+    /// A comparison that does not end the loop says nothing about the passes until then.
+    #[test]
+    fn loops_that_end_elsewhere_get_blocks() {
+        STARTS_WITH_BLOCKS.set(false);
+        // Each loop ends after 400 passes. Those of the inner loop count, too.
+        const INNER: &str = "for (j = 1; j <= 50; j++) s = s + i * j";
+        for (start, body, all) in [
+            ("for (i = 1; i > 0; i++)", INNER, 20_400_u64),
+            ("for (i = 1; i >= 1; i++)", INNER, 20_400),
+            ("for (i = 1; 0 < i; i++)", INNER, 20_400),
+            ("for (i = -1; i < 0; i--)", INNER, 20_400),
+            ("for (i = -1; i < .; i--)", INNER, 20_400),
+            ("for (i = -1; 0 >= i; i--)", INNER, 20_400),
+            // Inner loops with few passes are written out.
+            (
+                "for (i = 1; i > 0; i++)",
+                "for (j = 1; j <= 5; j++) s = s + i * j",
+                2_400,
+            ),
+        ] {
+            for calls in [1, 30] {
+                let made = passes_in_blocks(&ends_elsewhere(start, body), &run(calls));
+                // One call of the last loop ends before its blocks are written.
+                let fewest = if calls == 1 {
+                    all.saturating_sub(8_000)
+                } else {
+                    calls * all * 8 / 10
+                };
+                assert!(made >= fewest, "{start} {body}: {made} of {}", calls * all);
+            }
+        }
+        // No inner loop.
+        let made = passes_in_blocks(
+            &ends_elsewhere("for (i = 1; i > 0; i++)", "s = s + i"),
+            &run(30),
+        );
+        assert!(made > 30 * 300, "{made}");
+        STARTS_WITH_BLOCKS.set(true);
+    }
+
+    /// The loop has always half a pass left, and two others about one.
+    #[test]
+    fn wrong_guesses_about_the_end_come_to_an_end() {
+        STARTS_WITH_BLOCKS.set(false);
+        const INNER: &str = "for (j = 1; j <= 50; j++) s = s + i * j";
+        for (start, body) in [
+            ("for (i = 1; i < n; i++)", format!("{INNER}; n = i + 1.5")),
+            ("for (i = 1; i <= n; i++)", format!("{INNER}; n = n + 1")),
+            ("for (i = 1; i <= i; i++)", INNER.to_string()),
+        ] {
+            let made = passes_in_blocks(&ends_elsewhere(start, &body), &run(1));
+            assert!(made > 10_000, "{start} {body}: {made}");
+        }
+        STARTS_WITH_BLOCKS.set(true);
+    }
+
+    fn ends_elsewhere(start: &str, body: &str) -> String {
+        format!(
+            "real scalar f(real scalar n) {{
+real scalar i, j, s, count
+s = count = 0
+{start} {{
+{body}
+if (++count == 400) break
+}}
+return(s)
+}}
+"
+        )
+    }
+
+    fn run(calls: u64) -> String {
+        format!("for (k = 1; k <= {calls}; k++) z = f(1.5)")
+    }
+
+    #[test]
+    fn a_loop_has_no_negative_number_of_passes_left() {
+        for (passes, count) in [
+            (-1e9, None),
+            (-0.5, None),
+            (0.0, None),
+            (f64::NAN, None),
+            (0.5, Some(1)),
+            (300.7, Some(300)),
+            (f64::INFINITY, Some(u64::MAX)),
+        ] {
+            assert_eq!(super::at_least_one(passes), count, "{passes}");
+        }
     }
 
     /// The Break key stops a loop that never ends.
@@ -3356,7 +4750,7 @@ return(z)
     fn a_loop_without_an_end_can_be_stopped() {
         for (body, is_in_blocks) in [
             ("while (1) z = z + 1", true),
-            ("while (1) for (i = 1; i <= 5; i++) x[i] = i", false),
+            ("while (1) for (i = 1; i <= 5; i++) x[i] = i", true),
             ("for (i = 1; i <= 1e15; i++) z = z + i", true),
             ("for (i = 1; i <= 1e15; i++) x[mod(i, 20) + 1] = i", true),
             (
@@ -3375,6 +4769,93 @@ return(z)
             let end = vm.run(&mut host, text.as_bytes(), &RunOptions::abort());
             assert_eq!(end.map_or_else(|e| e.stata_rc(), |_| 0), 1, "{body}");
             assert_eq!(PASSES_IN_BLOCKS.get() > before, is_in_blocks, "{body}");
+        }
+    }
+
+    /// It stops each part of a run at the next look: the passes that are made until the loop decides
+    /// about blocks, and the blocks.
+    #[test]
+    fn the_break_key_stops_a_loop_wherever_it_is() {
+        STARTS_WITH_BLOCKS.set(false);
+        for (body, decides_later) in [
+            ("for (i = 1; i <= 2e6; i++) { z = z + i; y[1] = i; }", false),
+            (
+                "while (1) { i = i + 1; z = z + i; y[1] = i; if (i > 2e6) break; }",
+                true,
+            ),
+            (
+                "for (i = 1; i <= 4e5; i++) { for (j = 1; j <= 5; j++) z = z + 1; y[1] = i; }",
+                true,
+            ),
+            (
+                "for (k = 1; k <= 2e4; k++) { for (j = 1; j <= 90; j++) z = z + 1; y[1] = k; }",
+                true,
+            ),
+        ] {
+            let mut in_part = [0, 0];
+            let mut last = 0.0;
+            for polls in 0..40 {
+                let before = [&BREAKS_BEFORE_BLOCKS, &BREAKS_IN_BLOCKS].map(|n| n.get());
+                let mut vm = MataVm::new();
+                let mut host = TestHost::default();
+                // The argument holds what the loop has done.
+                let text = format!("void f(y) {{{VARIABLES}{body}\n}}\ny = J(1, 1, 0)\n");
+                vm.run(&mut host, text.as_bytes(), &RunOptions::abort())
+                    .unwrap();
+                host.polls.set(0);
+                host.interrupt_after = Some(polls);
+                let end = vm.run(&mut host, &b"f(y)"[..], &RunOptions::abort());
+                assert!(
+                    matches!(end, Err(crate::error::MataError::Interrupted)),
+                    "{body} after {polls}"
+                );
+                // The one that ended the run, and the one of the bytecode there.
+                let more = host.polls.get() - polls;
+                assert!((1..=2).contains(&more), "{body} after {polls}: {more} more");
+                host.interrupt_after = None;
+                vm.run(
+                    &mut host,
+                    &b"st_numscalar(\"passes\", y[1])"[..],
+                    &RunOptions::abort(),
+                )
+                .unwrap();
+                let passes = host.scalars["passes"].to_stata_double();
+                assert!(passes >= last, "{body} after {polls}: {passes} < {last}");
+                last = passes;
+                let after = [&BREAKS_BEFORE_BLOCKS, &BREAKS_IN_BLOCKS].map(|n| n.get());
+                for (part, count) in in_part.iter_mut().enumerate() {
+                    *count += after[part] - before[part];
+                }
+            }
+            assert_eq!(in_part[0] > 4, decides_later, "{body}: {in_part:?}");
+            assert!(in_part[1] > 4, "{body}: {in_part:?}");
+        }
+        STARTS_WITH_BLOCKS.set(true);
+    }
+
+    /// Another thread sets the sign for Break while the blocks run.
+    #[test]
+    fn another_thread_stops_the_blocks() {
+        for body in [
+            "for (i = 1; i <= 4e9; i++) z = z + i",
+            "for (i = 1; i <= 1e9; i++) for (j = 1; j <= 5; j++) x[j] = j",
+        ] {
+            let before = BREAKS_IN_BLOCKS.get();
+            let break_key = Arc::new(AtomicBool::new(false));
+            let mut host = TestHost {
+                break_key: break_key.clone(),
+                ..TestHost::default()
+            };
+            let text = format!("void f() {{{VARIABLES}{body}\n}}\nf()\n");
+            std::thread::scope(|scope| {
+                scope.spawn(move || {
+                    std::thread::sleep(Duration::from_millis(100));
+                    break_key.store(true, Ordering::Relaxed);
+                });
+                let end = MataVm::new().run(&mut host, text.as_bytes(), &RunOptions::abort());
+                assert!(matches!(end, Err(crate::error::MataError::Interrupted)));
+            });
+            assert_eq!(BREAKS_IN_BLOCKS.get() - before, 1, "{body}");
         }
     }
 }

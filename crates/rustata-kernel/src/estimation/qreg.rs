@@ -2817,11 +2817,7 @@ fn draw_resample(session: &StataSession, n: usize) -> Result<Vec<usize>, Session
         (0..n)
             .map(|_| Some(session.rng_uniform()).filter(|u| u.is_finite()))
             .collect::<Option<Vec<f64>>>()
-            .ok_or_else(|| {
-                SessionError::not_implemented(
-                    "bsqreg with a random-number generator state Rustata cannot draw from",
-                )
-            })
+            .ok_or_else(|| SessionError::not_implemented(rustata_mata::stdlib::random::NO_DRAWS))
     };
     let index = uniforms()?;
     let key = uniforms()?;

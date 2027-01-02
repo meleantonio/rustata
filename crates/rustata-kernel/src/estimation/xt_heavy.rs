@@ -24,7 +24,6 @@
 //! against StataNow/SE 19.5.
 
 use std::borrow::Cow;
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::f64::consts::PI;
 use std::ops::Range;
@@ -46,7 +45,9 @@ use crate::estimation::VceOptionBuilder;
 use crate::estimation::count_censored::{
     accumulate_weighted_xtx, resolve_ml_vce, validate_ml_vce, wald_model_test,
 };
-use crate::estimation::count_rows::{digamma_diffs_of, ln_factorials, ln_gamma_diffs};
+use crate::estimation::count_rows::{
+    digamma_diffs_of, ln_factorials, ln_gamma_diffs, trigamma_diffs_of,
+};
 use crate::estimation::design_rows::{
     DesignRows, TASK_ROWS, add_outer_products, likelihood_threads, no_products,
 };
@@ -57,10 +58,10 @@ use crate::estimation::factor::{
 use crate::estimation::fixreg_bridge::extract_numeric_vec;
 use crate::estimation::group_numbers::places_by_key;
 use crate::estimation::heavy_math::{
-    DesignScale, aux_column_spec, continuous_column_spec, digamma_diff, digamma_diffs,
-    gauss_hermite_normal_log, hessian_step, invert_oim_psd, ln_beta, ln_gamma_diff,
-    maximize_bfgs_then_newton, maximize_damped, neg_hessian_from_grad, norm_cdf, norm_pdf,
-    resolve_single_var, screen_binary_separation, trigamma_diff, weighted_ols,
+    DesignScale, aux_column_spec, continuous_column_spec, digamma_diff, gauss_hermite_normal_log,
+    invert_oim_psd, ln_beta, ln_gamma_diff, maximize_bfgs_then_newton, maximize_damped,
+    neg_hessian_from_grad, norm_cdf, norm_pdf, resolve_single_var, screen_binary_separation,
+    trigamma, trigamma_diff, weighted_ols,
 };
 use crate::estimation::ml_common::{
     MlDerivs, MlFit, MlProblem, ModelDataSpec, Technique, VceSpec, abbrev, build_model_data,
@@ -68,7 +69,7 @@ use crate::estimation::ml_common::{
     is_ignorable_ml_option, mat_vec, matmul, parse_iterate, parse_vce, put, put_macros,
     put_weight_macros, sandwich, screen_collinear, sym_invsym_pivoted, symmetrize, wald_invsym,
 };
-use crate::estimation::ordered_products::{self, Products, Table};
+use crate::estimation::ordered_products;
 use crate::estimation::panel_columns::{PanelColumns, add_products, small};
 use crate::estimation::panel_correlation::{LONGEST_AS_MATRIX, PanelCorrelation};
 use crate::estimation::panel_sums::{Cells, Outers, PanelShares, add_rows_by_node, same_bits};
@@ -5367,30 +5368,33 @@ struct XtNbregMl<'a> {
     shares: PanelShares,
 }
 
-/// Rows of which the products with their regressors are added up at once.
-const NBREG_ROWS: usize = 64;
-
 impl XtNbregMl<'_> {
-    /// The mean of each row, and a function of its outcome and its mean.
-    fn row_means(
+    /// The mean of each row.
+    fn means(&self, b: &[f64], threads: usize) -> Vec<f64> {
+        let x = DesignRows::all(self.x, self.y.len(), self.px);
+        exps(&row_indexes(&x, self.off, b, 25.0, threads), threads)
+    }
+
+    /// A function of the outcome and the mean of each row.
+    fn of_rows(
         &self,
-        b: &[f64],
+        means: &[f64],
         threads: usize,
         of: impl Fn(&[f64], &mut [f64]) + Sync,
-    ) -> [Vec<f64>; 2] {
-        let x = DesignRows::all(self.x, self.y.len(), self.px);
-        let means = exps(&row_indexes(&x, self.off, b, 25.0, threads), threads);
-        let mut found = means.clone();
+    ) -> Vec<f64> {
+        let mut found = means.to_vec();
         let tasks = found.chunks_mut(TASK_ROWS).zip(self.y.chunks(TASK_ROWS));
         for_each_task(threads, tasks.collect(), |(found, y)| {
             let blocks = found.chunks_mut(ROWS).zip(y.chunks(ROWS));
             blocks.for_each(|(found, y)| of(y, found));
         });
-        [means, found]
+        found
     }
 
     fn panel_lls(&self, b: &[f64]) -> Vec<f64> {
-        let [lams, rising] = self.row_means(b, self.shares.threads(), ln_gamma_diffs);
+        let threads = self.shares.threads();
+        let lams = self.means(b, threads);
+        let rising = self.of_rows(&lams, threads, ln_gamma_diffs);
         let shape = self.random.then(|| {
             let [r, s] = self.r_and_s(b);
             (r, s, ln_beta(r, s))
@@ -5417,211 +5421,47 @@ impl XtNbregMl<'_> {
         [b[self.px], b[self.px + 1]].map(|ln| ln.clamp(-25.0, 25.0).exp())
     }
 
-    /// `r`, `s`, and the difference of their digamma functions.
-    fn shape(&self, b: &[f64]) -> [f64; 3] {
+    /// The first derivatives of the log likelihood of a panel by the sum of its means, and by `r` and
+    /// `s`; then the second ones, in the order of [`PanelBends`].
+    ///
+    /// The part that the rows do not share out is `ln B(r + sum_lam, s + sum_y) - ln B(r, s)`. With
+    /// fixed effects, `r` and `s` are zero, and only the derivatives by the sum count.
+    fn of_panel(&self, [r, s]: [f64; 2], sum_lam: f64, sum_y: f64) -> ([f64; 3], PanelBends) {
+        let by_sum = -digamma_diff(s + sum_y, r + sum_lam);
+        let sum_sum = -trigamma_diff(s + sum_y, r + sum_lam);
         if !self.random {
-            return [0.0; 3];
-        }
-        let [r, s] = self.r_and_s(b);
-        [r, s, digamma_diff(s, r)]
-    }
-
-    /// What the sums of a panel with weight `wp` add to the derivatives of its log likelihood at `L`
-    /// points with the same `shape`: to those by the mean of each row, and to those by `ln r` and `ln s`.
-    fn shared_scores<const L: usize>(
-        &self,
-        wp: f64,
-        [r, s, d_rs_r]: [f64; 3],
-        sum_lam: [f64; L],
-        sum_y: f64,
-    ) -> ([f64; L], [[f64; L]; 2]) {
-        // With fixed effects, `r` and `s` are zero.
-        let d_sum_lam = sum_lam.map(|lam| -digamma_diff(s + sum_y, r + lam));
-        if !self.random {
-            return (d_sum_lam, [[0.0; L]; 2]);
-        }
-        let d_s_sy = digamma_diff(sum_y, s);
-        let d_rs_tot = sum_lam.map(|lam| -digamma_diff(lam + sum_y, r + s));
-        let by_shape = [
-            d_sum_lam.map(|d_sum_lam| wp * r * (d_rs_r + d_sum_lam)),
-            d_rs_tot.map(|d_rs_tot| wp * s * (d_s_sy + d_rs_tot)),
-        ];
-        (d_sum_lam, by_shape)
-    }
-
-    /// Takes the linear indexes of the rows of a panel at `L` points with the same `shape`. Leaves
-    /// the derivatives of the log likelihood by them, and returns those by `ln r` and `ln s`.
-    fn panel_scores<const L: usize>(
-        &self,
-        pg: &PanelGroup,
-        shape: [f64; 3],
-        by_eta: &mut [[f64; L]],
-    ) -> [[f64; L]; 2] {
-        let wp = self.w[pg.rows[0]];
-        let lams = by_eta.as_flattened_mut();
-        lams.iter_mut()
-            .for_each(|eta| *eta = eta.clamp(-25.0, 25.0));
-        vmath::exp(lams);
-        let (mut sum_lam, mut sum_y) = ([0.0; L], 0.0);
-        for (&row, lams) in pg.rows.iter().zip(&*by_eta) {
-            sum_lam
-                .iter_mut()
-                .zip(lams)
-                .for_each(|(sum, lam)| *sum += lam);
-            sum_y += self.y[row];
-        }
-        let (d_sum_lam, by_shape) = self.shared_scores(wp, shape, sum_lam, sum_y);
-        for (&row, lams) in pg.rows.iter().zip(by_eta) {
-            let by_lam = digamma_diffs(self.y[row], lams);
-            for ((lam, sum), own) in lams.iter_mut().zip(&d_sum_lam).zip(&by_lam) {
-                *lam = wp * *lam * (sum + own);
-            }
-        }
-        by_shape
-    }
-
-    fn grad(&self, b: &[f64]) -> Vec<f64> {
-        let shape = self.shape(b);
-        let [lams, by_lam] = self.row_means(b, 1, digamma_diffs_of);
-        let (mut g, mut of_panel) = (vec![0.0; self.dim()], vec![0.0; self.px]);
-        for pg in self.panels {
-            let (mut sum_lam, mut sum_y) = (0.0, 0.0);
-            for &row in &pg.rows {
-                sum_lam += lams[row];
-                sum_y += self.y[row];
-            }
-            let wp = self.w[pg.rows[0]];
-            let ([d_sum_lam], by_shape) = self.shared_scores(wp, shape, [sum_lam], sum_y);
-            let (g, g_shape) = g.split_at_mut(self.px);
-            g_shape
-                .iter_mut()
-                .zip(by_shape)
-                .for_each(|(g, [own])| *g += own);
-            let to = if self.random { &mut *g } else { &mut of_panel };
-            for &row in &pg.rows {
-                let d_eta = wp * lams[row] * (d_sum_lam + by_lam[row]);
-                let x = &self.x[row * self.px..][..self.px];
-                to.iter_mut().zip(x).for_each(|(to, x)| *to += d_eta * x);
-            }
-            if !self.random {
-                g.iter_mut().zip(&of_panel).for_each(|(g, own)| *g += own);
-                of_panel.fill(0.0);
-            }
-        }
-        g
-    }
-
-    /// [`Self::grad`] at `L` points: each of the `L / 2` coefficients from `first` on goes up and
-    /// down by its [`hessian_step`]. `x` has the rows of one panel after the other.
-    fn grads<const L: usize>(&self, mut x: &[f64], b: &[f64], first: usize) -> Vec<f64> {
-        let (px, p, shape) = (self.px, self.dim(), self.shape(b));
-        let mut g = vec![0.0; L * p];
-        let mut of_panel = vec![0.0; if self.random { 0 } else { L * px }];
-        let mut moved: Vec<[f64; L]> = b[first..][..L / 2].iter().map(|&b| [b; L]).collect();
-        for (k, at) in moved.iter_mut().enumerate() {
-            let step = hessian_step(at[0]);
-            at[2 * k] += step;
-            at[2 * k + 1] -= step;
-        }
-        let mut by_eta = Vec::new();
-        let add_up = |x: &[f64], by_eta: &[[f64; L]], out: &mut [f64], stride| {
-            let products = Products {
-                rows: by_eta.len(),
-                x: Table::rows(by_eta.as_flattened(), L),
-                f: |_| 1.0,
-                y: Table::rows(x, px),
-                cells: ordered_products::Cells::All,
+            let bends = PanelBends {
+                sum_sum,
+                ..PanelBends::default()
             };
-            products.add_to(out, stride, 1);
-        };
-        for pg in self.panels {
-            let start = by_eta.len();
-            by_eta.resize(start + pg.rows.len(), [0.0; L]);
-            let (waiting, later) = x.split_at(by_eta.len() * px);
-            let own = &mut by_eta[start..];
-            Arch::new().dispatch(MovedIndexes {
-                x: &waiting[start * px..],
-                b: &b[..px],
-                first,
-                moved: &moved,
-                out: own,
-            });
-            for (&row, etas) in pg.rows.iter().zip(&mut *own) {
-                etas.iter_mut().for_each(|eta| *eta += self.off[row]);
-            }
-            let by_shape = self.panel_scores(pg, shape, own);
-            if self.random {
-                for (at, g) in g.chunks_exact_mut(p).enumerate() {
-                    g[px] += by_shape[0][at];
-                    g[px + 1] += by_shape[1][at];
-                }
-                if by_eta.len() < NBREG_ROWS {
-                    continue;
-                }
-                add_up(waiting, &by_eta, &mut g, p);
-            } else {
-                add_up(waiting, &by_eta, &mut of_panel, px);
-                g.iter_mut().zip(&of_panel).for_each(|(g, own)| *g += own);
-                of_panel.fill(0.0);
-            }
-            x = later;
-            by_eta.clear();
+            return ([by_sum, 0.0, 0.0], bends);
         }
-        add_up(x, &by_eta, &mut g, p);
-        g
+        let all = sum_lam + sum_y;
+        let by_r = digamma_diff(s, r) + by_sum;
+        let by_s = digamma_diff(sum_y, s) - digamma_diff(all, r + s);
+        let r_s = -trigamma_diff(all, r + s);
+        let bends = PanelBends {
+            sum_sum,
+            sum_r: sum_sum,
+            sum_s: -trigamma(r + s + all),
+            r_r: trigamma_diff(s, r) + sum_sum,
+            s_s: trigamma_diff(sum_y, s) + r_s,
+            r_s,
+        };
+        ([by_sum, by_r, by_s], bends)
     }
+}
 
-    /// The gradients for which [`neg_hessian_from_grad`] asks, one after the other. The helper in
-    /// `gradient_steps` is for rows that stand for themselves; here, a row needs the sums of its panel.
-    fn moved_grads(&self, b: &[f64]) -> Vec<f64> {
-        const MANY: usize = 32;
-        const FEW: usize = 8;
-        let (px, p) = (self.px, self.dim());
-        let one = |point: usize| {
-            let (j, step) = (point / 2, hessian_step(b[point / 2]));
-            let mut b = b.to_vec();
-            b[j] = if point.is_multiple_of(2) {
-                b[j] + step
-            } else {
-                b[j] - step
-            };
-            self.grad(&b)
-        };
-        // Points that share most of their sums are taken together, if there are enough of them.
-        let together = if px < FEW / 2 { 0 } else { px };
-        let of_many = together - together % (MANY / 2);
-        let many = (0..of_many).step_by(MANY / 2).map(|j| (2 * j, MANY));
-        let few = (of_many..together).step_by(FEW / 2);
-        let few = few.map(|j| (2 * j.min(px - FEW / 2), FEW));
-        let ones = (2 * together..2 * p).map(|point| (point, 1));
-        let tasks = many.chain(few).chain(ones);
-        let mut tasks: Vec<_> = tasks.map(|(at, points)| (at, points, Vec::new())).collect();
-        // Mostly, the rows are in this order.
-        let rows = self.panels.iter().flat_map(|pg| &pg.rows);
-        let x = if together == 0 || rows.clone().enumerate().all(|(i, &row)| i == row) {
-            Cow::Borrowed(self.x)
-        } else {
-            let rows = rows.flat_map(|&row| &self.x[row * px..][..px]);
-            Cow::Owned(rows.copied().collect())
-        };
-        let threads = if px * self.y.len() < 10_000 {
-            1
-        } else {
-            self.shares.threads()
-        };
-        for_each_task(threads, tasks.iter_mut().collect(), |(at, points, g)| {
-            *g = match *points {
-                MANY => self.grads::<MANY>(&x, b, *at / 2),
-                FEW => self.grads::<FEW>(&x, b, *at / 2),
-                _ => one(*at),
-            };
-        });
-        let mut all = vec![0.0; 2 * p * p];
-        for (at, _, g) in tasks {
-            all[at * p..][..g.len()].copy_from_slice(&g);
-        }
-        all
-    }
+/// Second derivatives of the log likelihood of a panel of [`XtNbregMl`] by the sum of its means, `r`
+/// and `s`.
+#[derive(Default)]
+struct PanelBends {
+    sum_sum: f64,
+    sum_r: f64,
+    sum_s: f64,
+    r_r: f64,
+    s_s: f64,
+    r_s: f64,
 }
 
 impl MlProblem for XtNbregMl<'_> {
@@ -5632,52 +5472,71 @@ impl MlProblem for XtNbregMl<'_> {
         self.panel_lls(b).iter().sum()
     }
     fn derivs(&self, b: &[f64]) -> MlDerivs {
-        let moved = self.moved_grads(b);
-        let moved = RefCell::new(moved.chunks_exact(self.dim().max(1)));
-        let neg_h = neg_hessian_from_grad(b, |_| {
-            let next = moved.borrow_mut().next();
-            next.expect("two for each parameter").to_vec()
-        });
+        let (px, p, threads) = (self.px, self.dim(), self.shares.threads());
+        let (mut grad, mut neg_h) = (vec![0.0; p], vec![0.0; p * p]);
+        let lams = self.means(b, threads);
+        let by_lam = self.of_rows(&lams, threads, digamma_diffs_of);
+        let bends = self.of_rows(&lams, threads, trigamma_diffs_of);
+        let (shape, moves) = if self.random {
+            // `r` and `s` stay where they are beyond the limits of their logarithms.
+            let moves = [b[px], b[px + 1]].map(|ln| f64::from(u8::from(ln.abs() < 25.0)));
+            (self.r_and_s(b), moves)
+        } else {
+            ([0.0; 2], [0.0; 2])
+        };
+        let mut terms = Outers::new(threads, px, p, Cells::Upper);
+        // For each panel, the sums of its rows, weighted with their means.
+        let mut sums = vec![0.0; px * self.panels.len()];
+        let mut factors = Vec::with_capacity(self.panels.len());
+        for (g, pg) in self.panels.iter().enumerate() {
+            let (mut sum_lam, mut sum_y) = (0.0, 0.0);
+            for &row in &pg.rows {
+                sum_lam += lams[row];
+                sum_y += self.y[row];
+            }
+            let wp = self.w[pg.rows[0]];
+            let ([by_sum, by_r, by_s], bent) = self.of_panel(shape, sum_lam, sum_y);
+            let own = &mut sums[g * px..][..px];
+            for &row in &pg.rows {
+                let (lam, x) = (lams[row], &self.x[row * px..][..px]);
+                let d_eta = wp * lam * (by_sum + by_lam[row]);
+                for ((g, own), x) in grad.iter_mut().zip(&mut *own).zip(x) {
+                    *g += d_eta * x;
+                    *own += lam * x;
+                }
+                terms.push(&mut neg_h, -(d_eta + wp * lam * lam * bends[row]), x);
+            }
+            factors.push(-wp * bent.sum_sum);
+            if self.random {
+                let [r, s] = shape;
+                let [move_r, move_s] = moves;
+                grad[px] += wp * r * by_r;
+                grad[px + 1] += wp * s * by_s;
+                let (with_r, with_s) = (wp * r * move_r, wp * s * move_s);
+                for (j, own) in own.iter().enumerate() {
+                    neg_h[j * p + px] -= with_r * bent.sum_r * own;
+                    neg_h[j * p + px + 1] -= with_s * bent.sum_s * own;
+                }
+                neg_h[px * p + px] -= with_r * (r * bent.r_r + by_r);
+                neg_h[px * p + px + 1] -= with_r * move_s * s * bent.r_s;
+                neg_h[(px + 1) * p + px + 1] -= with_s * (s * bent.s_s + by_s);
+            }
+        }
+        if px > 0 {
+            for (own, f) in sums.chunks_exact(px).zip(factors) {
+                terms.push(&mut neg_h, f, own);
+            }
+        }
+        terms.finish(&mut neg_h);
+        for a in 0..p {
+            for c in a + 1..p {
+                neg_h[c * p + a] = neg_h[a * p + c];
+            }
+        }
         MlDerivs {
             ll: self.loglik(b),
-            grad: self.grad(b),
+            grad,
             neg_h,
-        }
-    }
-}
-
-/// The sums `x_1 b_1 + x_2 b_2 + ...` of rows at `L` points, from left to right.
-struct MovedIndexes<'a, const L: usize> {
-    x: &'a [f64],
-    b: &'a [f64],
-    /// The coefficients from `first` on, one after the other, at each of the points.
-    first: usize,
-    moved: &'a [[f64; L]],
-    out: &'a mut [[f64; L]],
-}
-
-/// `WithSimd` only selects the instruction set that everything inlined here is compiled for.
-impl<const L: usize> WithSimd for MovedIndexes<'_, L> {
-    type Output = ();
-
-    #[inline(always)]
-    fn with_simd<S: Simd>(self, _simd: S) {
-        let (before, rest) = self.b.split_at(self.first);
-        let after = &rest[self.moved.len()..];
-        for (x, sums) in self.x.chunks_exact(self.b.len()).zip(self.out) {
-            let (x_before, x) = x.split_at(before.len());
-            let (x_moved, x_after) = x.split_at(self.moved.len());
-            // `Iterator::sum` starts there, too.
-            let same = x_before.iter().zip(before);
-            let mut now = [same.fold(-0.0, |sum, (x, b)| sum + x * b); L];
-            for (x, b) in x_moved.iter().zip(self.moved) {
-                now.iter_mut().zip(b).for_each(|(sum, b)| *sum += x * b);
-            }
-            for (x, b) in x_after.iter().zip(after) {
-                let product = x * b;
-                now.iter_mut().for_each(|sum| *sum += product);
-            }
-            *sums = now;
         }
     }
 }
@@ -6791,10 +6650,22 @@ fn exec_xt_count_inner(
             px,
             shares: shares(8),
         };
-        let mut b0 = pois_fit.b.clone();
-        b0.push(1.0); // ln_r
-        b0.push(1.0); // ln_s
-        let fit = maximize_damped(&re_prob, b0, max_iter, &cancel)?;
+        let from = |b: &[f64], ln: f64| {
+            let start = [&b[..px], &[ln; 2]].concat(); // ln_r, ln_s
+            maximize_damped(&re_prob, start, max_iter, &cancel)
+        };
+        // Stata starts here, too.
+        let mut fit = from(&nb1_fit.b, 0.0)?;
+        // The likelihood is flat where the panels hardly differ. Steps that end there may have missed
+        // the maximum.
+        let flat = ll_c + 1e-6 * ll_c.abs();
+        if max_iter >= 10 && (!fit.converged || fit.derivs.ll < flat) {
+            let other = from(&pois_fit.b, 1.0)?;
+            let better = fit.derivs.ll + 1e-6 * ll_c.abs();
+            if other.converged && (!fit.converged || other.derivs.ll > better) {
+                fit = other;
+            }
+        }
         let p_act = px + 2;
         aux_cols.push(aux_column_spec("/", "ln_r"));
         aux_cols.push(aux_column_spec("/", "ln_s"));
@@ -12467,10 +12338,76 @@ mod panel_columns_tests {
 mod xtnbreg_tests {
     use super::*;
 
-    /// All points of the numerical Hessian at once give the bits of one gradient after the other,
-    /// and these are the bits of the plain formulas.
+    /// The second derivatives of a small case, computed with 50 digits.
     #[test]
-    fn moved_coefficients_share_their_sums_bit_for_bit() {
+    fn second_derivatives_are_exact() {
+        let x = [
+            1.0, 0.5, 1.0, -1.25, 1.0, 2.0, 1.0, 0.25, 1.0, -0.5, 1.0, 1.5,
+        ];
+        let y = [0.0, 3.0, 70.0, 1.0, 0.0, 5.0];
+        let panels = [0..3, 3..6].map(|rows| PanelGroup {
+            key: FeKeyAtom::Int(rows.start as i64),
+            label: String::new(),
+            rows: rows.collect(),
+            times: Vec::new(),
+        });
+        let of = |random: bool, b: &[f64]| {
+            let ml = XtNbregMl {
+                random,
+                x: &x,
+                y: &y,
+                ln_factorial: &ln_factorials(&y),
+                w: &[1.0, 1.0, 1.0, 2.0, 2.0, 2.0],
+                off: &[0.0; 6],
+                panels: &panels,
+                px: 2,
+                shares: PanelShares::new(1, [3, 3].into_iter(), 1, |rows| rows),
+            };
+            ml.derivs(b)
+        };
+        let check = |found: &MlDerivs, ll: f64, upper: &[&[f64]]| {
+            assert!((found.ll / ll - 1.0).abs() < 2e-13, "{} {ll}", found.ll);
+            let p = upper.len();
+            for (a, row) in upper.iter().enumerate() {
+                for (c, &exact) in (a..).zip(*row) {
+                    for own in [found.neg_h[a * p + c], found.neg_h[c * p + a]] {
+                        assert!((own / exact - 1.0).abs() < 2e-13, "{a} {c}: {own} {exact}");
+                    }
+                }
+            }
+        };
+        check(
+            &of(true, &[0.25, -0.75, 1.25, 2.5]),
+            -37.665_699_614_780_43,
+            &[
+                &[
+                    12.533_724_816_846_33,
+                    -9.627_447_842_850_642,
+                    -4.643_566_209_498_655,
+                    3.912_662_464_918_435,
+                ],
+                &[
+                    11.370_694_087_274_47,
+                    1.363_681_172_089_179_4,
+                    -0.448_107_837_209_795_15,
+                ],
+                &[6.634_194_912_515_794, -4.477_768_441_470_362],
+                &[3.433_148_484_155_101],
+            ],
+        );
+        check(
+            &of(false, &[0.25, -0.75]),
+            -24.972_043_473_027_355,
+            &[
+                &[8.091_350_914_134_146, -9.365_790_998_472_235],
+                &[12.510_314_362_537_312],
+            ],
+        );
+    }
+
+    /// The gradient has the bits of the plain formulas, and the second derivatives are its slopes.
+    #[test]
+    fn derivatives_belong_together() {
         let (n, n_panels) = (150, 23);
         let wave = |i: usize, f: f64| (i as f64 * f).sin();
         let panels: Vec<PanelGroup> = (0..n_panels)
@@ -12540,15 +12477,12 @@ mod xtnbreg_tests {
                             let d_s = -digamma_diff(sum_lam + sum_y, r + s);
                             g[px + 1] += wp * s * (digamma_diff(sum_y, s) + d_s);
                         }
-                        let mut own = vec![0.0; px];
-                        let to = if random { &mut g[..px] } else { &mut own };
                         for (&i, lam) in pg.rows.iter().zip(lams) {
                             let d = wp * lam * (d_sum + digamma_diff(y[i], lam));
-                            for (to, x) in to.iter_mut().zip(&x[i * px..]) {
-                                *to += d * x;
+                            for (g, x) in g[..px].iter_mut().zip(&x[i * px..]) {
+                                *g += d * x;
                             }
                         }
-                        g.iter_mut().zip(own).for_each(|(g, own)| *g += own);
                     }
                     g
                 };
@@ -12572,19 +12506,22 @@ mod xtnbreg_tests {
                 let bits = |v: &[f64]| v.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
                 let lls: Vec<f64> = panels.iter().map(plain_ll).collect();
                 assert_eq!(bits(&ml.panel_lls(&b)), bits(&lls), "{px} {scale} {random}");
+                let found = ml.derivs(&b);
                 if !random || scale < 25.0 {
-                    assert_eq!(
-                        bits(&ml.grad(&b)),
-                        bits(&plain(&b)),
-                        "{px} {scale} {random}"
-                    );
+                    assert_eq!(bits(&found.grad), bits(&plain(&b)), "{px} {scale} {random}");
                 }
-                let one_by_one = neg_hessian_from_grad(&b, |b| ml.grad(b));
-                assert_eq!(
-                    bits(&ml.derivs(&b).neg_h),
-                    bits(&one_by_one),
-                    "{px} {scale} {random}"
-                );
+                assert!(found.neg_h.iter().all(|h| h.is_finite()));
+                if scale < 25.0 {
+                    let slopes = neg_hessian_from_grad(&b, |b| ml.derivs(b).grad);
+                    let largest = slopes.iter().fold(1.0, |most: f64, h| most.max(h.abs()));
+                    for (own, slope) in found.neg_h.iter().zip(&slopes) {
+                        let apart = (own - slope).abs();
+                        assert!(
+                            apart < 1e-7 * largest,
+                            "{px} {scale} {random}: {own} {slope}"
+                        );
+                    }
+                }
             }
         }
     }

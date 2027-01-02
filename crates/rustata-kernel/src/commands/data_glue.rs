@@ -49,6 +49,7 @@ use crate::session::{
 };
 
 mod files;
+pub(crate) use files::{is_web_address, writes_to_the_web};
 mod misc;
 mod putdocx;
 mod unzip;
@@ -72,6 +73,24 @@ pub struct GlueState {
     pub(crate) collect_layouts: std::collections::BTreeMap<String, putdocx::CollectDocxLayout>,
     /// What `browse`, `edit` and `doedit` asked the host to show.
     windows: windows::Windows,
+}
+
+impl GlueState {
+    /// The options of `set`: all that a fit may read here. No `..` here: whoever adds a field has to
+    /// say whether a fit may read it. If in doubt it may not: a fit that uses any other field, with
+    /// [`StataSession::data_glue_state`], is not kept.
+    pub(crate) const fn options(&self) -> &std::collections::BTreeMap<String, String> {
+        let Self {
+            settings,
+            // Files, `putdocx`, windows, and the pause between commands.
+            posts: _,
+            pause_on: _,
+            putdocx: _,
+            collect_layouts: _,
+            windows: _,
+        } = self;
+        settings
+    }
 }
 
 fn opt_is(name: &str, full: &str, min: usize) -> bool {
@@ -656,6 +675,9 @@ fn exec_signrank(session: &mut StataSession, rest: &str) -> Result<(), SessionEr
     });
     count_sort_of_kept(session, first_rows, |row| diffs.get(row).map(|d| d.abs()));
     let n = diffs.len();
+    if n == 0 {
+        return Err(SessionError::runtime(2000, "no observations"));
+    }
     if want_exact == Some(true) && n > 2000 {
         let what = "number of observations must be <= 2,000 for exact option";
         return Err(SessionError::runtime(459, what));
@@ -720,10 +742,6 @@ fn exec_signrank(session: &mut StataSession, rest: &str) -> Result<(), SessionEr
     }
     let sum_of_squares = |n: f64| n * (n + 1.0) * (2.0 * n + 1.0) / 24.0;
     let shown = exact.filter(|_| want_exact == Some(true) || n <= 200);
-    if n == 0 {
-        session.write_output_line("no observations");
-        return Ok(());
-    }
     let table = result_tables::signed_ranks(
         r,
         sum_of_squares(n as f64),

@@ -2449,12 +2449,14 @@ fn allow_loopback_for_net(session: &StataSession) -> bool {
         || (!session.ignores_ambient_pkg_env() && env_flag_enabled(ALLOW_LOOPBACK_HTTP_ENV))
 }
 
-/// The bytes at a web address, for `copy`: under the same network policy as packages, and never
+/// The bytes at a web address, for `copy`, `use` and `webuse`: under the same network policy as packages, and never
 /// from a private address.
 pub(crate) fn download(session: &StataSession, address: &str) -> Result<Vec<u8>, SessionError> {
+    refuse_statacorp(address)?;
     session.check_network_allowed().map_err(|err| {
         let text = err.to_string();
         let why = text.replace("live network package installs", "downloads");
+        let why = why.replace("on wasm32", "in the browser version");
         fail(err.rc(), strip_rc_suffix(err.rc(), &why))
     })?;
     remote_http::fetch_data_file(
@@ -2462,6 +2464,43 @@ pub(crate) fn download(session: &StataSession, address: &str) -> Result<Vec<u8>,
         allow_loopback_for_net(session),
         session.cancel_token().clone(),
     )
+}
+
+fn is_forbidden_statacorp_host(host: &str) -> bool {
+    let lower = host.trim_end_matches('.').to_ascii_lowercase();
+    lower == "stata.com"
+        || lower.ends_with(".stata.com")
+        || lower == "stata-press.com"
+        || lower.ends_with(".stata-press.com")
+}
+
+fn statacorp_refused(host: &str) -> SessionError {
+    fail(
+        RC_UNSUPPORTED,
+        format!("clean-room: refusing to fetch files from StataCorp host {host}"),
+    )
+}
+
+/// r(199) for the address of a StataCorp host, also where nothing can be fetched and for an
+/// address that is no valid one, such as `http://HTTP://host`.
+pub(crate) fn refuse_statacorp(address: &str) -> Result<(), SessionError> {
+    let mut rest = address.trim_start();
+    while let Some((scheme, behind)) = rest.split_once("://")
+        && scheme.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    {
+        rest = behind.trim_start();
+    }
+    let host = rest.trim_start_matches(['/', '\\']);
+    let host = host.split(['/', '\\', '?', '#']).next().unwrap_or("");
+    let host = host.rsplit('@').next().unwrap_or("");
+    let host = host.split(':').next().unwrap_or("").trim_end();
+    if is_forbidden_statacorp_host(host) {
+        return Err(statacorp_refused(host));
+    }
+    // This one knows every other way to write a host.
+    #[cfg(not(target_arch = "wasm32"))]
+    remote_http::refuse_statacorp(address)?;
+    Ok(())
 }
 
 /// Operator-configured SSC archive base URL override (strictly environment-only in production,
@@ -2732,12 +2771,17 @@ mod remote_http {
         }
     }
 
-    fn is_forbidden_statacorp_host(host: &str) -> bool {
-        let lower = host.trim_end_matches('.').to_ascii_lowercase();
-        lower == "stata.com"
-            || lower.ends_with(".stata.com")
-            || lower == "stata-press.com"
-            || lower.ends_with(".stata-press.com")
+    fn refuse_statacorp_url(url: &Url) -> Result<(), SessionError> {
+        match url.host_str() {
+            Some(host) if super::is_forbidden_statacorp_host(host) => {
+                Err(super::statacorp_refused(host))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    pub(super) fn refuse_statacorp(address: &str) -> Result<(), SessionError> {
+        Url::parse(address).map_or(Ok(()), |url| refuse_statacorp_url(&url))
     }
 
     fn is_loopback_url(url: &Url) -> bool {
@@ -2789,11 +2833,12 @@ mod remote_http {
 
     /// The rules for every address: http or https, no password in it, and a public host.
     fn validate_public_url(url: &Url, allow_loopback: bool) -> Result<(), SessionError> {
+        refuse_statacorp_url(url)?;
         let scheme = url.scheme();
         if !matches!(scheme, "https" | "http") {
             return Err(fail(
                 RC_UNSUPPORTED,
-                format!("unsupported URL scheme {scheme:?} in {url} (only https:// is supported)"),
+                format!("unsupported URL scheme {scheme:?} in {url} (use https://)"),
             ));
         }
         if !url.username().is_empty() || url.password().is_some() {
@@ -2820,14 +2865,6 @@ mod remote_http {
                 ));
             }
         } else {
-            if is_forbidden_statacorp_host(host) {
-                return Err(fail(
-                    RC_UNSUPPORTED,
-                    format!(
-                        "clean-room: refusing to fetch package files from StataCorp host {host}"
-                    ),
-                ));
-            }
             let d = host.trim_end_matches('.');
             let is_localhost = d.eq_ignore_ascii_case("localhost")
                 || d.to_ascii_lowercase().ends_with(".localhost");
@@ -3006,18 +3043,17 @@ mod remote_http {
                 return attempt.error(format!("exceeded {MAX_REDIRECTS} HTTP redirects"));
             }
             let next = attempt.url().clone();
-            if initial_https && next.scheme() != "https" {
-                return attempt.error(format!(
-                    "refusing HTTPS-to-HTTP downgrade redirect to {next}"
-                ));
-            }
             if let Some(host) = next.host_str()
-                && parse_host_ip(host).is_none()
-                && is_forbidden_statacorp_host(host)
+                && super::is_forbidden_statacorp_host(host)
             {
                 return attempt.error(CleanRoomRedirectError(format!(
                     "clean-room: refusing redirect to StataCorp host {host}"
                 )));
+            }
+            if initial_https && next.scheme() != "https" {
+                return attempt.error(format!(
+                    "refusing HTTPS-to-HTTP downgrade redirect to {next}"
+                ));
             }
             if let Err(err) = check(&next, initial_loopback) {
                 return attempt.error(err.to_string());
@@ -3431,9 +3467,9 @@ mod remote_http {
         result.map_err(|err| err.into_session_error(verb, label))
     }
 
-    /// The largest file that `copy` fetches: it is held in memory.
+    /// The largest data file that is fetched: it is held in memory.
     const MAX_DOWNLOAD_BYTES: usize = 2 * 1024 * 1024 * 1024 - 1;
-    /// `copy` waits this long for the next bytes, and for as long as they keep coming.
+    /// A download waits this long for the next bytes, and for as long as they keep coming.
     const STALLED: Duration = Duration::from_secs(60);
     const DOWNLOAD_BUDGET: FetchBudget = FetchBudget {
         connect_timeout: Duration::from_secs(30),
@@ -3441,7 +3477,7 @@ mod remote_http {
         package_timeout: Duration::from_secs(6 * 3600),
     };
 
-    /// Fetch the data file at `address` for `copy`. Return codes are those of Stata 19.5
+    /// Fetch the data file at `address`. Return codes are those of Stata 19.5
     /// (black-box, from a local server).
     pub(super) fn fetch_data_file(
         address: &str,
@@ -3501,7 +3537,7 @@ mod remote_http {
             FetchErr::NotFound(_) => fail(RC_NOT_FOUND, format!("file {address} not found")),
             FetchErr::TooLarge { limit, .. } => fail(
                 RC_IO,
-                format!("{address} is larger than {limit} bytes, the most that copy can fetch"),
+                format!("{address} is larger than {limit} bytes, the most that can be fetched"),
             ),
             // An address in the text has its blanks encoded, so it cannot hold these words.
             FetchErr::Connect(text) if text.contains(": dns error") => {
@@ -7625,6 +7661,309 @@ mod tests {
             let outside = format!("copy \"{url}\" ../outside.csv");
             assert_eq!(rc_of(&mut session, &outside), 603);
             assert_eq!(server.request_paths().len(), asked);
+        }
+
+        /// Made-up data as `/d/good.dta`, and what goes wrong on other paths of the same server.
+        fn dataset_server(base: &Path) -> MockHttpServer {
+            let mut session = StataSession::new(base);
+            let script = "set obs 8\ngen id = _n\ngen g = mod(_n, 2)\nlabel define yn 0 no 1 yes\n\
+                label values g yn\nsave good.dta";
+            session.run_script(script).unwrap();
+            let good = fs::read(base.join("good.dta")).unwrap();
+            let half = good[..good.len() / 2].to_vec();
+            let mut short = MockResponse::ok(half.clone());
+            let length = ("Content-Length".to_string(), good.len().to_string());
+            short.headers.push(length);
+            let whole = MockResponse::ok(good);
+            let away = "http://WWW.Stata-Press.com./data/a.dta";
+            let routes = [
+                ("good.dta", whole.clone()),
+                ("good.", whole.clone()),
+                ("good.dta?x=1", whole.clone()),
+                ("set.dta", whole),
+                ("old.dta", MockResponse::redirect("/d/good.dta")),
+                ("broken.dta", MockResponse::status(500)),
+                ("short.dta", short),
+                ("cut.dta", MockResponse::ok(half)),
+                ("text.dta", MockResponse::ok("id,g\n1,2\n")),
+                ("away.dta", MockResponse::redirect(away)),
+            ];
+            let routes = routes.map(|(name, answer)| (format!("/d/{name}"), answer));
+            MockHttpServer::start(BTreeMap::from(routes))
+        }
+
+        /// The data in memory in a few words.
+        fn in_memory(session: &StataSession) -> String {
+            let data = session.dataset();
+            let names = data.variables().iter().map(|var| var.name.as_str());
+            format!(
+                "{} {} {}",
+                data.n_obs(),
+                names.collect::<Vec<_>>().join(","),
+                data.source_path().unwrap_or("-")
+            )
+        }
+
+        /// Return codes and data are those of Stata 19.5 with the same answers of a local server,
+        /// but for `ftp://`, the host that is refused, and a file that is cut off (r(612) there).
+        #[test]
+        fn use_opens_a_dataset_at_a_web_address() {
+            let tmp = tempfile::TempDir::new().unwrap();
+            let base = fs::canonicalize(tmp.path()).unwrap();
+            let server = dataset_server(&base);
+            let url = server.base_url() + "/d";
+            let (mut session, work, _) = make_session(&base);
+            session.set_allow_loopback_http(true);
+            let own = "clear\nset obs 4\ngen mine = _n\nsave keep, replace\nsummarize mine";
+            for (line, rc, left) in [
+                ("use \"@/good.dta\"", 0, "8 id,g @/good.dta"),
+                ("use @/good, clear", 0, "8 id,g @/good.dta"),
+                ("use \"@/good.dta?x=1\", clear", 0, "8 id,g @/good.dta?x=1"),
+                ("use \"@/good.\", clear nol", 0, "8 id,g @/good."),
+                ("use \"@/old\", replace", 0, "8 id,g @/old.dta"),
+                (
+                    "use g id using \"@/good\" if id > 6, clear",
+                    0,
+                    "2 id,g @/good.dta",
+                ),
+                (
+                    "use \"@/good\" in 2/4, clear nolabel",
+                    0,
+                    "3 id,g @/good.dta",
+                ),
+                ("use nosuch using \"@/good\", clear", 111, "0  -"),
+                ("use \"@/cut\", clear", 610, "0  -"),
+                ("use \"@/text\", clear", 610, "0  -"),
+                ("use \"@/none\", clear", 601, "4 mine keep.dta"),
+                ("use \"@/broken\", clear", 679, "4 mine keep.dta"),
+                ("use \"@/short\", clear", 679, "4 mine keep.dta"),
+                ("use \"@/a b\", clear", 669, "4 mine keep.dta"),
+                ("use \"@/away\", clear", 199, "4 mine keep.dta"),
+                (
+                    "use \"http://127.0.0.1:1/x\", clear",
+                    677,
+                    "4 mine keep.dta",
+                ),
+                ("use \"http://10.0.0.1/x\", clear", 631, "4 mine keep.dta"),
+                ("use \"ftp://127.0.0.1/x\", clear", 199, "4 mine keep.dta"),
+                ("save \"@/new.dta\", replace", 633, "4 mine keep.dta"),
+                ("saveold \"@/new\", replace", 633, "4 mine keep.dta"),
+            ] {
+                session.run_script(own).unwrap();
+                let line = line.replace('@', &url);
+                assert_eq!(rc_of(&mut session, &line), rc, "{line}");
+                assert_eq!(in_memory(&session), left.replace('@', &url), "{line}");
+                let kept = session.r_returns().get_scalar("N");
+                assert!(kept.is_some(), "{line}");
+                assert!(!session.dataset().is_dirty(), "{line}");
+            }
+
+            session.run_script(own).unwrap();
+            session.run_script("replace mine = 5 in 1").unwrap();
+            let asked = server.request_paths().len();
+            assert_eq!(rc_of(&mut session, &format!("use \"{url}/good\"")), 4);
+            assert_eq!(server.request_paths().len(), asked);
+            // There is no file to save the data to.
+            let line = format!("use \"{url}/good\", clear");
+            assert_eq!(rc_of(&mut session, &line), 0);
+            assert_eq!(rc_of(&mut session, "save, replace"), 633);
+            let files: Vec<_> = fs::read_dir(&work).unwrap().collect();
+            assert_eq!(files.len(), 1, "{files:?}");
+        }
+
+        #[test]
+        fn webuse_opens_datasets_from_the_address_that_was_set() {
+            let tmp = tempfile::TempDir::new().unwrap();
+            let base = fs::canonicalize(tmp.path()).unwrap();
+            let server = dataset_server(&base);
+            let url = server.base_url() + "/d";
+            let (mut session, work, _) = make_session(&base);
+            session.set_allow_loopback_http(true);
+            let prefix = |session: &StataSession| {
+                let prefix = session.r_returns().get_macro("prefix");
+                prefix.map(|text| text.to_string().replace(&url, "@"))
+            };
+
+            // Nobody is asked as long as no address is set.
+            let err = session.eval("webuse good, clear").unwrap_err();
+            assert_eq!(err.rc(), 199);
+            assert!(err.to_string().contains("webuse set <address>"), "{err}");
+            assert_eq!(rc_of(&mut session, "webuse query"), 0);
+            assert_eq!(prefix(&session), None);
+            for (address, shown) in [
+                ("www.example.invalid", "http://www.example.invalid"),
+                (
+                    "\"https://example.invalid/a//\"",
+                    "https://example.invalid/a/",
+                ),
+                ("ftp://example.invalid", "ftp://example.invalid"),
+                ("@/a,b=1", "@/a,b=1"),
+                ("@/a,/", "@/a,"),
+                ("@/", "@"),
+            ] {
+                let line = format!("webuse set {}", address.replace('@', &url));
+                assert_eq!(rc_of(&mut session, &line), 0, "{line}");
+                assert_eq!(prefix(&session).as_deref(), Some(shown), "{line}");
+            }
+            for (line, rc) in [
+                ("webuse set a b", 198),
+                ("webuse set a, clear", 198),
+                ("webuse set \"a\", clear", 198),
+                ("webuse set a if 1", 198),
+                ("webuse set https://www.stata-press.com/data", 199),
+            ] {
+                assert_eq!(rc_of(&mut session, line), rc, "{line}");
+                assert_eq!(prefix(&session).as_deref(), Some("@"), "{line}");
+            }
+            for (line, rc) in [("webuse query x", 101), ("webuse query, clear", 198)] {
+                assert_eq!(rc_of(&mut session, line), rc, "{line}");
+                assert_eq!(prefix(&session), None, "{line}");
+            }
+
+            let own = "clear all\nmacro drop _all\nset obs 4\ngen mine = _n\nsave keep, replace\n\
+                summarize mine";
+            for (line, rc, left) in [
+                ("webuse good", 0, "8 id,g @/good.dta"),
+                ("webuse good, clear nolabel", 0, "8 id,g @/good.dta"),
+                ("webuse good,nola", 0, "8 id,g @/good.dta"),
+                ("webuse good., clear", 0, "8 id,g @/good."),
+                ("webuse good, clear no", 198, "4 mine keep.dta"),
+                ("webuse good if(id > 1), clear", 101, "4 mine keep.dta"),
+                ("webuse good=1, clear", 101, "4 mine keep.dta"),
+                ("webuse \"set\", clear", 0, "8 id,g @/set.dta"),
+                ("webuse \"good.dta?x=1\"", 0, "8 id,g @/good.dta?x=1"),
+                ("webuse none, clear", 601, "4 mine keep.dta"),
+                ("webuse away, clear", 199, "4 mine keep.dta"),
+                ("webuse \"a b\", clear", 669, "4 mine keep.dta"),
+                ("webuse", 198, "4 mine keep.dta"),
+                ("webuse \"\", clear", 198, "4 mine keep.dta"),
+                ("webuse good id, clear", 198, "4 mine keep.dta"),
+                ("webuse id using good, clear", 198, "4 mine keep.dta"),
+                ("webuse good if id > 1, clear", 101, "4 mine keep.dta"),
+                ("webuse good in 1/2, clear", 101, "4 mine keep.dta"),
+                ("webuse good [fw=id], clear", 101, "4 mine keep.dta"),
+                ("webuse good = 3, clear", 101, "4 mine keep.dta"),
+                ("webuse good, replace", 198, "4 mine keep.dta"),
+                ("webuse good, CLEAR", 198, "4 mine keep.dta"),
+                ("webuse good, clear clear", 198, "4 mine keep.dta"),
+                ("webus good, clear", 199, "4 mine keep.dta"),
+            ] {
+                session.run_script(own).unwrap();
+                assert_eq!(rc_of(&mut session, line), rc, "{line}");
+                assert_eq!(in_memory(&session), left.replace('@', &url), "{line}");
+                assert!(session.r_returns().get_scalar("N").is_some(), "{line}");
+            }
+            session.run_script("replace mine = 5 in 1").unwrap();
+            let asked = server.request_paths().len();
+            assert_eq!(rc_of(&mut session, "webuse good"), 4);
+            assert_eq!(server.request_paths().len(), asked);
+
+            // Rustata has no address of its own to go back to.
+            assert_eq!(rc_of(&mut session, "webuse set"), 0);
+            assert_eq!(prefix(&session), None);
+            assert_eq!(rc_of(&mut session, "webuse good, clear"), 199);
+
+            // The user's own `webuse` runs instead, from a file or from a program.
+            fs::write(work.join("webuse.ado"), "program webuse\nexit 7\nend\n").unwrap();
+            assert_eq!(rc_of(&mut session, "webuse good"), 7);
+            let program = "program drop webuse\nprogram webuse\nexit 8\nend";
+            session.run_script(program).unwrap();
+            assert_eq!(rc_of(&mut session, "webuse set x"), 8);
+        }
+
+        /// No dataset comes from StataCorp, however its address is written.
+        #[test]
+        fn datasets_of_statacorp_are_refused() {
+            let hosts = "stata.com|www.stata.com|stata-press.com|www.stata-press.com|a.b.stata.com|\
+                WWW.STATA.COM|Stata-Press.Com|www.stata-press.com.|www.stata-press.com:8080|\
+                user:word@www.stata.com|www.st%61ta.com";
+            let mut routes = BTreeMap::new();
+            for (at, host) in hosts.split('|').enumerate() {
+                let to = format!("http://{host}/data/x.dta");
+                routes.insert(format!("/{at}.dta"), MockResponse::redirect(&to));
+            }
+            routes.insert("/two.dta".to_string(), MockResponse::redirect("/0.dta"));
+            let server = MockHttpServer::start(routes);
+            let tmp = tempfile::TempDir::new().unwrap();
+            let base = fs::canonicalize(tmp.path()).unwrap();
+            let (mut session, work, _) = make_session(&base);
+            session.set_allow_loopback_http(true);
+            session.run_script("set obs 3\ngen mine = _n").unwrap();
+            let mut refused = |line: &str| {
+                let err = session.eval(line).unwrap_err();
+                assert_eq!(err.rc(), 199, "{line}: {err}");
+                assert!(err.to_string().contains("StataCorp host"), "{line}: {err}");
+                assert_eq!(session.dataset().n_obs(), 3, "{line}");
+            };
+            for (at, host) in hosts.split('|').enumerate() {
+                for scheme in ["http", "https"] {
+                    refused(&format!("use \"{scheme}://{host}/data/x.dta\", clear"));
+                    refused(&format!("webuse set \"{scheme}://{host}/data\""));
+                }
+                refused(&format!("webuse set {host}"));
+                refused(&format!("use \"{}/{at}\", clear", server.base_url()));
+            }
+            refused(&format!("use \"{}/two\", clear", server.base_url()));
+            let line = format!("webuse set {}", server.base_url());
+            session.eval(&line).unwrap();
+            for address in [
+                "HTTPS://www.stata-press.com/data",
+                "FTP://stata.com",
+                "\" stata.com\"",
+            ] {
+                let err = session.eval(&format!("webuse set {address}")).unwrap_err();
+                assert_eq!(err.rc(), 199, "{address}: {err}");
+            }
+            for name in ["1", "two"] {
+                assert_eq!(
+                    rc_of(&mut session, &format!("webuse {name}, clear")),
+                    199,
+                    "{name}"
+                );
+            }
+            assert_eq!(fs::read_dir(&work).unwrap().count(), 0);
+        }
+
+        #[test]
+        fn datasets_from_the_web_keep_to_the_network_policy() {
+            let tmp = tempfile::TempDir::new().unwrap();
+            let base = fs::canonicalize(tmp.path()).unwrap();
+            let server = dataset_server(&base);
+            let url = server.base_url() + "/d";
+            let (mut session, work, _) = make_session(&base);
+            let lines = [
+                format!("webuse set {url}"),
+                format!("use \"{url}/good\", clear"),
+                "webuse good, clear".to_string(),
+            ];
+            session.eval(&lines[0]).unwrap();
+            for line in &lines[1..] {
+                assert_eq!(rc_of(&mut session, line), 631);
+            }
+            session.set_allow_loopback_http(true);
+            session.set_network_policy(NetworkPolicy::Offline);
+            let refused = |session: &mut StataSession, words: &str| {
+                for line in &lines[1..] {
+                    let err = session.eval(line).unwrap_err();
+                    assert_eq!(err.rc(), NETWORK_DENIED_RC, "{line}");
+                    assert!(err.to_string().contains(words), "{err}");
+                }
+            };
+            refused(&mut session, "downloads are disabled");
+            session.set_network_policy(NetworkPolicy::Default);
+            session.set_workspace_policy(WorkspaceRootPolicy::confined(&work).unwrap());
+            refused(&mut session, "--allow-network");
+            let mut session = StataSession::with_memory_fs("test", crate::session::MemoryFs::new());
+            session.eval(&lines[0]).unwrap();
+            refused(&mut session, "downloads are disabled");
+            // StataCorp is refused also where nothing is fetched.
+            for line in [
+                "use \"https://www.stata.com/x\", clear",
+                "webuse set stata.com",
+            ] {
+                assert_eq!(rc_of(&mut session, line), 199, "{line}");
+            }
+            assert!(server.request_paths().is_empty());
         }
 
         #[test]

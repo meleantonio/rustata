@@ -4367,6 +4367,7 @@ fn exec_iv_inner(
                         x_gmm.push((pos, v.clone()));
                     }
                 }
+                let n_endog = x_gmm.len();
                 for (ci, v, _, _) in &ex_tilde_owned {
                     if let Some(pos) = keep.iter().position(|&ki| ki == *ci) {
                         x_gmm.push((pos, v.clone()));
@@ -4382,6 +4383,7 @@ fn exec_iv_inner(
                 gmm_partial_data = Some(GmmPartialData {
                     y: y_tilde.clone(),
                     x_cols: x_gmm,
+                    n_endog,
                     z_cols: z_gmm,
                     z_slots_total: k_zp,
                     df_den: new_nk,
@@ -4663,15 +4665,15 @@ fn exec_iv_inner(
     let second_step = opt_gmm2s || kclass.is_some();
     if second_step {
         if let Some(estimator) = &kclass {
-            // Only a plain duplicate may be omitted: it is no instrument (`z_keep_slots`) either.
+            // The instruments and the first fit must have the same columns. Only a plain duplicate is
+            // in neither.
             let (status, n_x, n_e) = (&fr_res.status, eff_exog.len(), eff_endog.len());
-            let of_z = |slot| status.iter().skip(n_x + n_e).chain(status).nth(slot);
+            let of_z = (status.iter().skip(n_x + n_e)).chain(status.iter().take(n_x));
+            let in_z = |slot| z_keep_slots.iter().any(|&(kept, _)| kept == slot);
             let mut endogenous = status.iter().skip(n_x).take(n_e);
             let absorbed = has_absorb
                 && (endogenous.any(|&s| s != 0)
-                    || z_keep_slots
-                        .iter()
-                        .any(|&(slot, _)| of_z(slot).is_some_and(|&s| s != 0))
+                    || of_z.enumerate().any(|(slot, &s)| in_z(slot) != (s == 0))
                     || gmm_partial_data.is_some() && status.iter().any(|&s| s != 0));
             if split_single_fw_row || absorbed {
                 return Err(SessionError::not_implemented(format!(
@@ -4992,6 +4994,8 @@ fn split_iv_clauses(raw: &str) -> Result<(String, String, String, bool), Session
 struct GmmPartialData {
     y: Vec<f64>,
     x_cols: Vec<(usize, Vec<f64>)>,
+    /// The endogenous ones come first in `x_cols`.
+    n_endog: usize,
     z_cols: Vec<Vec<f64>>,
     z_slots_total: usize,
     df_den: f64,
@@ -5129,8 +5133,9 @@ fn write_iv_resid_and_fe(
 /// `partial()`, without omitted columns, and with the instruments in the order of `e(S)`.
 struct SecondStep {
     y: Vec<f64>,
-    /// Every regressor with its place in `e(b)`.
+    /// Every regressor with its place in `e(b)`, the endogenous ones first.
     x: Vec<(usize, Vec<f64>)>,
+    n_endog: usize,
     x_is_cons: Vec<bool>,
     z: Vec<Vec<f64>>,
     /// The weights, of which aweights and pweights add up to the number of rows.
@@ -5186,7 +5191,7 @@ fn second_step_design(
     let nx_eff = eff_exog.len();
     let ne_eff = eff_endog.len();
     let ni_eff = eff_inst.len();
-    let (y, x, x_is_cons, z, df_den) = if let Some(pd) = partial_data {
+    let (y, x, n_endog, x_is_cons, z, df_den) = if let Some(pd) = partial_data {
         if pd.z_slots_total != l || pd.z_cols.len() != l {
             return Err(SessionError::runtime(506, "matrix not positive definite"));
         }
@@ -5194,6 +5199,7 @@ fn second_step_design(
         (
             pd.y.clone(),
             pd.x_cols.clone(),
+            pd.n_endog,
             is_c,
             pd.z_cols.clone(),
             pd.df_den,
@@ -5265,6 +5271,7 @@ fn second_step_design(
                 is_c.push(false);
             }
         }
+        let n_endog = x_list.len();
         for (j, &(ci, _)) in eff_exog.iter().enumerate() {
             if fr_res.status.get(j).copied().unwrap_or(0) == 0 {
                 x_list.push((ci, ex_w[j].clone()));
@@ -5288,7 +5295,7 @@ fn second_step_design(
         }
         let sdof = fr_res.scalar("sdofminus").unwrap_or(0.0);
         let den = sw - (x_list.len() as f64) - sdof;
-        (y_w, x_list, is_c, z_list, den)
+        (y_w, x_list, n_endog, is_c, z_list, den)
     };
 
     if x.is_empty() {
@@ -5297,6 +5304,7 @@ fn second_step_design(
     Ok(SecondStep {
         y,
         x,
+        n_endog,
         x_is_cons,
         z,
         w: dw,
@@ -12539,6 +12547,7 @@ fn run_shadowing_user_program(
     session.push_ado_context(ado_file);
     let caller_version = session.version().to_string();
     let caller_user_version = session.user_version().to_string();
+    let caller_rng = session.rng_setting();
     let trimmed_args = args_text.trim();
     if !trimmed_args.is_empty() {
         session.set_local_macro("0", trimmed_args);
@@ -12569,11 +12578,12 @@ fn run_shadowing_user_program(
     crate::runtime::ado_spine::exit_program(session);
     session.set_version(caller_version);
     session.set_user_version(caller_user_version);
+    session.select_rng(caller_rng);
     if let Some(saved) = sortpreserve {
         session.restore_at_program_end();
         crate::runtime::end_sortpreserve(session, saved);
     }
-    session.pop_program_class(run_result.is_ok());
+    session.pop_program_class();
     session.pop_local_frame();
     run_result.map(|_| ())
 }

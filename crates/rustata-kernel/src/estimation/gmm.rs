@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeMap, btree_map::Entry};
 use std::ops::Range;
+use std::sync::Arc;
 
 use rustata_mata::opt_core::{EvalOutput, OptConfig, OptEvaluator, optimize_derivative};
 use rustata_mata::opt_numderiv::{MAX_STEP, NO_DERIVATIVES, Stop, sides, single};
@@ -28,6 +29,7 @@ use crate::estimation::factor::{
 use crate::estimation::fixreg_bridge::with_interrupt_rollback;
 use crate::estimation::heavy_math::{aux_column_spec, combine_designs};
 use crate::estimation::ivregress::{hac_meat, ts_layout_for};
+use crate::estimation::ml::rows::{Numbers, SampleRows};
 use crate::estimation::ml_common::{
     VceSpec, abbrev, chi2_tail, cluster_groups, cross, embed, is_ignorable_ml_option, kept_values,
     mat_vec, matmul, parse_vce, put, put_macros, put_weight_macros, screen_collinear,
@@ -373,40 +375,48 @@ pub(super) fn replace(expr: &mut Expr, with: &mut impl FnMut(&str) -> Option<Exp
     *expr = with(&name).unwrap_or(Expr::Ident(name));
 }
 
-/// The values of an expression in some rows, NaN where one is missing.
-pub(crate) fn values_at(
-    session: &StataSession,
-    expr: &Expr,
-    b: &[f64],
-    sample: &SampleIndexMap,
-) -> Result<Vec<f64>, SessionError> {
+/// An expression with the values of its parameters.
+pub(crate) fn with_values(expr: &Expr, b: &[f64]) -> Expr {
     let mut expr = expr.clone();
     replace(&mut expr, &mut |name| {
         let at = name.strip_prefix("gmm_b")?.strip_suffix('_')?;
         let value = b.get(at.parse::<usize>().ok()?)?;
         Some(Expr::Num(StataNum::from_f64(*value)))
     });
+    expr
+}
+
+/// The values of an expression in some rows, NaN where one is missing.
+pub(crate) fn values_at(
+    session: &StataSession,
+    expr: &Expr,
+    b: &[f64],
+    rows: &SampleRows,
+) -> Result<Vec<f64>, SessionError> {
+    let expr = with_values(expr, b);
+    if let Some(values) = Numbers::in_blocks(session, &expr) {
+        return Ok(values.values(session, rows));
+    }
+    let rows = rows.rows();
     let number = |value: StataNum| value.finite().unwrap_or(f64::NAN);
     if let Some(bound) = BoundNumExpr::compile(&expr, session, None, false) {
         let context = BoundEvalCtx::from_session(session);
-        if sample.n_kept() < session.dataset().n_obs() / 4 {
+        let n = session.dataset().n_obs();
+        if rows.len() < n / 4 {
             // The value of a row does not depend on which others are computed.
-            let values = values_in_rows(&bound, &context, sample.kept_rows().iter().copied());
+            let values = values_in_rows(&bound, &context, rows.iter().copied());
             return Ok(values.into_iter().map(number).collect());
         }
-        let all = bound.eval_pure_vec(&context, Some(&sample.kept_mask()), session.processors());
-        return Ok(sample
-            .kept_rows()
-            .iter()
-            .map(|&row| number(all[row]))
-            .collect());
+        let mask = SampleIndexMap::from_kept_rows(n, rows.to_vec()).kept_mask();
+        let all = bound.eval_pure_vec(&context, Some(&mask), session.processors());
+        return Ok(rows.iter().map(|&row| number(all[row])).collect());
     }
     if BoundNumExpr::compile_with_running_sum(&expr, session, None, true).is_some() {
         let text = "sum() or random numbers in an equation with parameters";
         return Err(SessionError::not_implemented(text));
     }
     let value = |&row: &usize| Ok(number(eval_expr(&expr, session, Some(row))?.as_num()?));
-    sample.kept_rows().iter().map(value).collect()
+    rows.iter().map(value).collect()
 }
 
 // The command
@@ -703,6 +713,7 @@ struct Instrument {
 /// The equations over the sample.
 struct Model {
     sample: SampleIndexMap,
+    rows: SampleRows,
     /// The weights, and their sum. Analytic and sampling weights sum to the observations.
     w: Vec<f64>,
     total: f64,
@@ -736,7 +747,7 @@ impl Model {
 
     /// The residuals of the equations, from the values of all parameters.
     fn residuals(&self, session: &StataSession, b: &[f64]) -> Result<Vec<Vec<f64>>, SessionError> {
-        let values = |own: &Expr| values_at(session, own, b, &self.sample);
+        let values = |own: &Expr| values_at(session, own, b, &self.rows);
         self.residuals.iter().map(values).collect()
     }
 
@@ -762,7 +773,7 @@ impl Model {
                 out.extend_from_slice(&known[out.len()..][..own.count()]);
                 continue;
             }
-            let u = values_at(session, residual, b, &self.sample)?;
+            let u = values_at(session, residual, b, &self.rows)?;
             out.extend(own.map(|(_, z)| self.moment(z, &u)));
         }
         Ok(out)
@@ -781,9 +792,9 @@ impl Model {
                 let Some(expr) = group.and_then(|group| own[group].as_ref()) else {
                     continue;
                 };
-                let mut slope = values_at(session, expr, b, &self.sample)?;
+                let mut slope = values_at(session, expr, b, &self.rows)?;
                 if let Some(name) = self.layout.source(at) {
-                    let x = values_at(session, &Expr::Ident(name), b, &self.sample)?;
+                    let x = values_at(session, &Expr::Ident(name), b, &self.rows)?;
                     slope.iter_mut().zip(x).for_each(|(s, x)| *s *= x);
                 }
                 for (i, (_, z)) in self.used().enumerate().filter(|(_, z)| z.0 == equation) {
@@ -1114,6 +1125,7 @@ fn build_model(
         }
     }
     let mut model = Model {
+        rows: SampleRows::new(Arc::new(sample.kept_rows().to_vec())),
         sample,
         w,
         total,
@@ -1705,13 +1717,13 @@ fn predict(
         };
         let layout = Layout::of(design.clone(), &command.groups);
         layout.add_columns(session, &kept)?;
-        let rows = SampleIndexMap::from_kept_rows(mask.len(), kept);
+        let rows = SampleRows::new(Arc::new(kept));
         for at in chosen {
             let expr = layout.expression(session, &command.equations[at]);
             let expr = expr.map_err(unusable)?;
             let mut out = vec![None; mask.len()];
             let values = values_at(session, &expr, &est.b, &rows)?;
-            for (&row, value) in rows.kept_rows().iter().zip(values) {
+            for (&row, value) in rows.rows().iter().zip(values) {
                 out[row] = Some(value).filter(|value| value.is_finite());
             }
             columns.push((out, format!("Equation {} residuals", at + 1)));

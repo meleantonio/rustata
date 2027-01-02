@@ -8350,7 +8350,7 @@ gen double tobs = min(tt, ct)
 gen double tx = tobs + 1990
 stset tx, failure(dd) enter(time 1990)
 streg w1 w2, d(weibull) anc(zb) nolog
-local p13_3_ok = abs(_b[w1] - (-0.64004)) < 1e-4 & abs(_se[w1] - 0.07637) < 1e-4
+local p13_3_ok = abs(_b[w1] - (-0.64004)) < 1e-4 & abs(_se[w1] - 0.0763897) < 1e-4
 matrix R6_P13 = R6_P13 \ (e(converged), e(rank), e(df_m), e(ll), e(ll_0), `p13_3_ok')
 
 * P2-2: r2a3:a327 (tobs + 1000, time0(1000), id(oid), Weibull PH anc(z))
@@ -8372,7 +8372,9 @@ gen double tobs1k = tobs + 1000
 gen double t0v = 1000
 stset tobs1k, failure(dd) time0(t0v) id(oid)
 streg x1 x2, d(weibull) anc(z) nolog
-local p13_4_ok = abs(_b[x1] - 0.49144) < 5e-5 & abs(_b[x2] - (-0.33953)) < 5e-5
+* With such times the constant and the shape lie on a flat ridge. Every point with g'inv(-H)g < 1e-5
+* counts as converged, in Stata too, and such points differ by about 1e-3 standard errors here.
+local p13_4_ok = abs(_b[x1] - 0.4914449) < 1e-3*_se[x1] & abs(_b[x2] - (-0.3395349)) < 1e-3*_se[x2]
 matrix R6_P13 = R6_P13 \ (e(converged), e(rank), e(df_m), e(ll), e(ll_0), `p13_4_ok')
 
 * P1-4: D.a & D.b (lognormal anc(zc0 x1) and [fw=fw] anc(zc0) exact LL, b, SEs)

@@ -2,12 +2,14 @@ pub mod ado_loader;
 pub mod ado_spine;
 pub(crate) mod ado_support;
 mod ado_vectors;
+pub(crate) mod by_groups;
 pub mod control_flow;
 pub(crate) mod exact_digits;
 pub mod expr;
 pub mod expr_ext;
 mod failed_command;
 mod frame_links;
+mod kept_fits;
 pub mod macros;
 pub(crate) mod mata_runtime;
 pub(crate) mod regex_syntax;
@@ -18,6 +20,7 @@ pub mod source;
 pub(crate) mod stmt_cache;
 pub(crate) mod str_expr;
 pub(crate) mod system_settings;
+pub mod validate;
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -338,6 +341,27 @@ fn run_expanded(
     Ok(flow)
 }
 
+/// Whether [`full_command`] looks at a command with the name `word`.
+fn is_short_name(word: &str) -> bool {
+    full_name(word).is_some() || matches!(word, "mixed" | "test" | "be" | "bee" | "beep")
+}
+
+/// The full name behind `word`, a short name that no arm of the dispatcher lists.
+fn full_name(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "an" | "ano" | "anov" => "anova",
+        "ap" | "app" | "appe" | "appen" => "append",
+        "cp" => "copy",
+        "margin" => "margins",
+        "qby" => "quietly by",
+        "qbys" => "quietly bysort",
+        "te" | "tes" => "test",
+        "ty" | "typ" => "type",
+        "xtpois" => "xtpoisson",
+        _ => return None,
+    })
+}
+
 /// A command under a short name that no arm of the dispatcher lists, with its full name (black-box
 /// Stata 19.5). A program of that name comes first, except before a command built into Stata.
 fn full_command(session: &StataSession, body: &str) -> Option<String> {
@@ -348,18 +372,9 @@ fn full_command(session: &StataSession, body: &str) -> Option<String> {
         // `mixed[pw=w] y x || id:`, `test[eq]x`
         "mixed" | "test" if rest.starts_with('[') => return Some(format!("{word} {rest}")),
         _ if !rest.is_empty() && !rest.starts_with([' ', '\t', ',']) => return None,
-        "an" | "ano" | "anov" => "anova",
-        "ap" | "app" | "appe" | "appen" => "append",
-        "cp" => "copy",
-        "margin" => "margins",
-        "qby" => "quietly by",
-        "qbys" => "quietly bysort",
-        "te" | "tes" => "test",
-        "ty" | "typ" => "type",
-        "xtpois" => "xtpoisson",
         // The bell: a prefix without a command does nothing.
         "be" | "bee" | "beep" if rest.is_empty() => "quietly",
-        _ => return None,
+        _ => full_name(word)?,
     };
     // Stata does not run a private program `test` for `te`, but the official one: refused here.
     let file = session.current_ado_file();
@@ -533,19 +548,17 @@ pub(super) fn with_version(
     spec: &str,
     run: impl FnOnce(&mut StataSession) -> Result<Flow, SessionError>,
 ) -> Result<Flow, SessionError> {
-    let saved = session.version().to_string();
-    let saved_user = session.user_version().to_string();
+    let saved = session.versions();
     set_version(session, ctx, spec)?;
     let result = run(session);
-    session.set_version(saved);
-    session.set_user_version(saved_user);
+    session.set_versions(saved);
     result
 }
 
 /// The number of `version <spec>`, and whether it is, by the option `user`, that of the user alone.
 /// Black-box Stata 19.5: it has at most two characters before the point and two digits behind it
 /// (none only as in `8.`), and is r(9) unless between 1 and 19.5.
-fn version_number(spec: &str) -> Result<(f64, bool), SessionError> {
+pub(crate) fn version_number(spec: &str) -> Result<(f64, bool), SessionError> {
     let (number, options) = spec.split_once(',').unwrap_or((spec, ""));
     let number = number.trim();
     let (whole, decimals) = number.split_once('.').unwrap_or((number, "0"));
@@ -1054,6 +1067,16 @@ fn dispatch_with_by_prefix(
             "teffects replay may not be combined with by",
         ));
     }
+    // Black-box Stata 19.5: without observations there is no group, and a built-in command is not
+    // even read then (`by g: generate y = 1` makes no variable). `egen` is a program that runs once.
+    let runs_in_groups = matches!(
+        class,
+        ByClass::OneCall | ByClass::PerGroup | ByClass::PerGroupMasked
+    );
+    let is_egen = matches!(cmd_lower.as_str(), "egen" | "gegen" | "ereplace");
+    if runs_in_groups && !is_egen && session.dataset().n_obs() == 0 {
+        return Ok(Flow::Normal);
+    }
     // Black-box Stata 19.5: `by`/`bysort` forbids `in` on the prefixed command, except when
     // `eststo:` wraps an inner command (`bysort g: eststo: reg y x in 1/5` succeeds, while
     // `bysort g: eststo in 1/5: ...` fails during `eststo` head parsing), and on a program, whose
@@ -1104,12 +1127,18 @@ fn dispatch_with_by_prefix(
                     last: true,
                     n1: 1,
                     n2: session.dataset().n_obs(),
-                    range: None,
+                    rows: None,
                 },
             );
             let result = dispatch_command(session, ctx, line_number, inner_body);
             ado_spine::clear_pending_by(session);
-            result
+            match result {
+                Err(err) if by_goes_on_after(&err, false) => {
+                    write_error_of_group(session, &err);
+                    Ok(Flow::Normal)
+                }
+                result => result,
+            }
         }
         ByClass::Program(ByableMode::Recall { noheader }) => run_by_recall(
             session,
@@ -1165,9 +1194,8 @@ fn run_by_per_group(
     for (start, end) in bounds {
         session.in_later_by_group = start > 0;
         if session.output_enabled() {
-            session.write_output_line(&"-".repeat(79));
             let header = crate::commands::wrangle::by_group_header(&original, &by_vars, start);
-            session.write_output_line(&header);
+            write_by_header(session, &header, start == 0 || !is("count", 3));
         }
         let rows: Vec<usize> = (start..end).collect();
         match original.select_rows_when_read(rows) {
@@ -1204,7 +1232,7 @@ fn run_by_per_group(
                     session.write_output_line("no observations");
                 }
             }
-            Err(_) if rc0 => {}
+            Err(err) if rc0 && err.rc() != 1 => {}
             Err(err) if matches!(err.rc(), 2000 | 2001) && !is("tabdisp", 4) => {
                 if !correlates {
                     session.r_returns_mut().clear();
@@ -1227,7 +1255,9 @@ fn run_by_per_group(
 
 /// Run a `byable(recall)` program once per `by` group over the whole dataset: the group is
 /// exposed through `_by()`, `_byindex()`, `_byn1()`, `_byn2()` and restricts `mark` /
-/// `marksample`; everything else (`_N`, `count`, `summarize`) sees all observations.
+/// `marksample`; everything else (`_N`, `count`, `summarize`) sees all observations. Those numbers
+/// stay as they are at the start, while the marks follow the rows of the group when the program
+/// changes the data (see [`by_groups`]).
 fn run_by_recall(
     session: &mut StataSession,
     ctx: ExecCtx<'_>,
@@ -1244,16 +1274,23 @@ fn run_by_recall(
         bounds.push((start, end));
         row = end;
     }
+    let mut groups = by_groups::NumberedGroups::new(session, &bounds)?;
     let previous_ctx = session.set_by_group_context(None);
     session.enter_by_recall();
     let _positions = KeptPositions::new();
     let mut outcome = Ok(Flow::Normal);
     for (index, (start, end)) in bounds.into_iter().enumerate() {
+        let (first, rows) = match groups.find(session, &by_vars, index) {
+            Ok(found) => found,
+            Err(err) => {
+                outcome = Err(err);
+                break;
+            }
+        };
         if !noheader && session.output_enabled() {
-            session.write_output_line(&"-".repeat(79));
             let header =
-                crate::commands::wrangle::by_group_header(session.dataset(), &by_vars, start);
-            session.write_output_line(&header);
+                crate::commands::wrangle::by_group_header(session.dataset(), &by_vars, first);
+            write_by_header(session, &header, true);
         }
         ado_spine::set_pending_by(
             session,
@@ -1265,14 +1302,14 @@ fn run_by_recall(
                 last: index + 1 == context.group_count(),
                 n1: start + 1,
                 n2: end,
-                range: Some(start..end),
+                rows: Some(rows),
             },
         );
         let result = dispatch_command(session, ctx, line_number, inner_body);
         ado_spine::clear_pending_by(session);
         match result {
             Ok(_) => {}
-            Err(_) if rc0 => {}
+            Err(err) if by_goes_on_after(&err, rc0) => write_error_of_group(session, &err),
             Err(err) => {
                 outcome = Err(err);
                 break;
@@ -1280,8 +1317,39 @@ fn run_by_recall(
         }
     }
     session.exit_by_recall();
+    groups.finish(session);
     session.set_by_group_context(previous_ctx);
     outcome
+}
+
+/// Whether `by` runs the next group after `err`. Black-box Stata 19.5: always after r(2000) and
+/// r(2001), no or too few observations, and the whole command then ends without an error. With
+/// `rc0` after every other error as well, but not after r(1), a break.
+fn by_goes_on_after(err: &SessionError, rc0: bool) -> bool {
+    matches!(err.rc(), 2000 | 2001) || rc0 && err.rc() != 1
+}
+
+/// The message of a group that ended with an error, after which `by` goes on.
+fn write_error_of_group(session: &mut StataSession, err: &SessionError) {
+    if session.output_enabled() {
+        let message = match err.rc() {
+            2000 => "no observations",
+            2001 => "insufficient observations",
+            _ => return,
+        };
+        session.write_output_line(message);
+    }
+}
+
+/// Print the `header` of a group below a rule. Black-box Stata 19.5: with a blank line in front,
+/// which `count` has only for its first group.
+fn write_by_header(session: &mut StataSession, header: &str, blank_line: bool) {
+    if blank_line {
+        session.write_output_line("");
+    }
+    let rule = "-".repeat(session.linesize());
+    session.write_output_line(&rule);
+    session.write_smcl(&format!("{header}\n"), false);
 }
 
 /// Conservative check for whether `body` references Stata's `e(...)` or `r(...)` namespace (e.g.
@@ -1506,10 +1574,9 @@ fn run_by_masked(
         }
         eststo_group_idx += 1;
         if session.output_enabled() {
-            session.write_output_line(&"-".repeat(79));
             let header =
                 crate::commands::wrangle::by_group_header(session.dataset(), &by_vars, start);
-            session.write_output_line(&header);
+            write_by_header(session, &header, true);
         }
         let by_title = eststo_rest.is_some().then(|| {
             let t = eststo_by_group_title(session.dataset(), &by_vars, start);
@@ -1536,9 +1603,11 @@ fn run_by_masked(
             // r(2001)) is skipped and the remaining groups still run (overall rc 0); the
             // command's own failure semantics decide which `e()` survives.
             // `eststo` is a program that captures the command it runs, which leaves `_rc` behind.
-            Err(err) if rc0 || matches!(err.rc(), 2000 | 2001) => {
+            Err(err) if by_goes_on_after(&err, rc0) => {
                 if is_eststo {
                     session.set_last_rc(err.rc());
+                } else {
+                    write_error_of_group(session, &err);
                 }
             }
             Err(err) => {
@@ -1777,6 +1846,10 @@ fn dispatch_command(
     line_number: usize,
     body: &str,
 ) -> Result<Flow, SessionError> {
+    let has_own_dates = session.has_old_dates() && expr_ext::reads_own_dates(session, body);
+    if has_own_dates {
+        session.replace_own_dates(true);
+    }
     let result = if session.is_watched() {
         repetitions::watched_command(session, body, |session| {
             run_command(session, ctx, line_number, body)
@@ -1784,8 +1857,46 @@ fn dispatch_command(
     } else {
         run_command(session, ctx, line_number, body)
     };
+    if has_own_dates {
+        session.replace_own_dates(false);
+    }
+    // What Rustata does not support changes nothing.
+    if let Err(stop) = &result
+        && !matches!(stop, SessionError::NotImplemented { .. })
+    {
+        forget_results_of_test(session, body);
+    }
     failed_command::note(session, body, &result);
     result
+}
+
+/// Black-box Stata 19.5: a small test or `estpost` that stops leaves nothing in `r()`, for any
+/// reason. Otherwise `capture ttest ...` would hand on the `r(p)` of the test before.
+fn forget_results_of_test(session: &mut StataSession, body: &str) {
+    let (word, _) = split_command_word(body);
+    let is_test = matches!(
+        word,
+        "bitest"
+            | "bitesti"
+            | "estpost"
+            | "kwallis"
+            | "median"
+            | "oneway"
+            | "prtest"
+            | "prtesti"
+            | "ranksum"
+            | "robvar"
+            | "sdtest"
+            | "sdtesti"
+            | "signrank"
+            | "signtest"
+            | "ttest"
+            | "ttesti"
+    );
+    let is_program = visible_program(session, word).is_some() && !is_builtin_command(word);
+    if is_test && !is_program {
+        session.r_returns_mut().clear();
+    }
 }
 
 /// Runs a command with the text behind its name.
@@ -1797,7 +1908,11 @@ type BuiltIn = fn(&mut StataSession, &str) -> Result<(), SessionError>;
 fn built_in(word: &str) -> Option<BuiltIn> {
     let is = |full: &str, shortest: usize| word.len() >= shortest && full.starts_with(word);
     let run: BuiltIn = match word.as_bytes().first()? {
+        b'a' if word == "args" => control_flow::exec_args,
         b'a' if is("assert", 2) => crate::commands::data::exec_assert,
+        b'c' if word == "c_local" => {
+            |session, rest| exec_macro_assignment_to(session, MacroTarget::CallerLocal, rest)
+        }
         b'c' if word == "cd" => exec_cd,
         b'c' if word == "char" => crate::commands::data::exec_char,
         b'c' if is("confirm", 4) => ado_loader::exec_confirm,
@@ -1810,12 +1925,24 @@ fn built_in(word: &str) -> Option<BuiltIn> {
             |session, rest| exec_macro_assignment_to(session, MacroTarget::Global, rest)
         }
         b'g' if word == "gettoken" => ado_loader::exec_gettoken,
+        b'l' if is("local", 3) => {
+            |session, rest| exec_macro_assignment_to(session, MacroTarget::Local, rest)
+        }
+        b'm' if word == "mark" => ado_loader::exec_mark,
+        b'm' if word == "markout" => ado_loader::exec_markout,
+        b'm' if word == "marksample" => ado_loader::exec_marksample,
         b'm' if is("matrix", 3) => crate::estimation::postest::exec_matrix,
         b'p' if word == "post" => crate::commands::data_glue::exec_post,
+        b'r' if word == "replace" => crate::commands::data::exec_replace,
         b'r' if is("return", 3) => {
             |session, rest| exec_return_command(session, ReturnTarget::R, rest)
         }
+        b's' if is("scalar", 3) => exec_scalar_command,
         b's' if word == "set" => exec_set_command,
+        b's' if is("sreturn", 4) => {
+            |session, rest| exec_return_command(session, ReturnTarget::S, rest)
+        }
+        b's' if word == "syntax" => exec_syntax,
         b't' if word == "tempfile" => {
             |session, rest| macros::exec_temp_command(session, macros::TempKind::File, rest)
         }
@@ -1950,12 +2077,51 @@ fn run_command(
         return Ok(Flow::Normal);
     }
 
+    let words = CommandWords {
+        cmd_word,
+        cmd_lower,
+        has_upper,
+        rest,
+        program_args,
+    };
+    let run = |session: &mut StataSession| run_own_command(session, ctx, line_number, body, words);
+    if !has_upper && let Some(kind) = kept_fits::may_be_kept(session, cmd_lower, rest) {
+        return kept_fits::run(session, body, kind, run);
+    }
+    run(session)
+}
+
+/// The words of a command: its name, also in lower case, and what follows.
+#[derive(Clone, Copy)]
+struct CommandWords<'a> {
+    cmd_word: &'a str,
+    cmd_lower: &'a str,
+    has_upper: bool,
+    rest: &'a str,
+    /// The text for a program, which sees it as it was typed.
+    program_args: &'a str,
+}
+
+/// Runs a command that no program of the user has taken the place of.
+fn run_own_command(
+    session: &mut StataSession,
+    ctx: ExecCtx<'_>,
+    line_number: usize,
+    body: &str,
+    words: CommandWords<'_>,
+) -> Result<Flow, SessionError> {
+    let CommandWords {
+        cmd_word,
+        cmd_lower,
+        has_upper,
+        rest,
+        program_args,
+    } = words;
     if let Some(run) = built_in(cmd_lower) {
         run(session, rest)?;
         return Ok(Flow::Normal);
     }
     match cmd_lower {
-        "loc" | "loca" | "local" => exec_macro_assignment_to(session, MacroTarget::Local, rest)?,
         "ma" | "mac" | "macr" | "macro" => {
             let trimmed = rest.trim();
             let (sub, args) = trimmed
@@ -1976,10 +2142,6 @@ fn run_command(
             } else {
                 macros::exec_macro_command(session, rest)?;
             }
-        }
-        "sca" | "scal" | "scala" | "scalar" => exec_scalar_command(session, rest)?,
-        "sret" | "sretu" | "sretur" | "sreturn" => {
-            exec_return_command(session, ReturnTarget::S, rest)?
         }
         "pr" | "pro" | "prog" | "progr" | "progra" | "program" if cmd_word == cmd_lower => {
             exec_program_command(session, ctx, rest)?
@@ -2013,6 +2175,7 @@ fn run_command(
             crate::commands::data::exec_clear(session, rest)?;
             if matches!(rest.trim().to_ascii_lowercase().as_str(), "all" | "*") {
                 session.ado_spine_mut().clear_all();
+                session.margins_runs.clear();
                 // Black-box Stata 19.5: of the forms of `clear` only this one closes files.
                 session.close_all_file_handles();
             }
@@ -2065,7 +2228,6 @@ fn run_command(
         "g" | "ge" | "gen" | "gene" | "gener" | "genera" | "generat" | "generate" => {
             crate::commands::data::exec_generate(session, rest)?
         }
-        "replace" => crate::commands::data::exec_replace(session, rest)?,
         "drop" | "keep" => {
             let (n_vars, n_obs) = (session.dataset().n_vars(), session.dataset().n_obs());
             let sample = session.e_sample().is_some();
@@ -2465,16 +2627,11 @@ fn run_command(
         "adoupdate" if session.program("adoupdate").is_none() => {
             crate::commands::pkg_mirror::exec_adoupdate(session, rest)?
         }
-        "syntax" => exec_syntax(session, rest)?,
         "parse" => ado_loader::exec_parse_legacy(session, rest)?,
-        "marksample" => ado_loader::exec_marksample(session, rest)?,
         "_parsewt" => ado_loader::exec_parsewt(session, rest)?,
         "rcof" => {
             return control_flow::exec_rcof(session, ctx, line_number, rest);
         }
-        "markout" => ado_loader::exec_markout(session, rest)?,
-        "mark" => ado_loader::exec_mark(session, rest)?,
-        "c_local" => exec_macro_assignment_to(session, MacroTarget::CallerLocal, rest)?,
         other
             if cmd_word == other
                 && (matches!(other, "mata" | "m")
@@ -2640,7 +2797,7 @@ fn run_command(
         "pwcompare" if session.program("pwcompare").is_none() => {
             crate::estimation::margins::pwcompare::exec_pwcompare(session, rest)?
         }
-        "margins" if session.program("margins").is_none() => {
+        "margins" if !session.has_program_for("margins") => {
             let mut run = |session: &mut StataSession, command: &str| {
                 execute_expanded(session, ctx, line_number, command).map(|_| ())
             };
@@ -2732,7 +2889,6 @@ fn run_command(
         "do" | "ru" | "run" | "include" => {
             return control_flow::exec_nested_script(session, ctx, cmd_lower, rest);
         }
-        "args" => control_flow::exec_args(session, rest)?,
         "err" | "erro" | "error" => control_flow::exec_error(session, rest)?,
         "preserve" => control_flow::exec_preserve(session, rest)?,
         "restore" => control_flow::exec_restore(session, rest)?,
@@ -2989,6 +3145,7 @@ fn run_command(
                 return Ok(Flow::Normal);
             }
             if crate::commands::data_glue::windows::exec_window_command(session, cmd_word, rest)?
+                || crate::commands::webuse::exec_webuse(session, cmd_word, rest)?
                 || crate::commands::help::exec_help(session, cmd_word, rest)
             {
                 return Ok(Flow::Normal);
@@ -3814,33 +3971,64 @@ fn main_element<'a>(spec: &'a str, elements: &[u8]) -> (&'a str, String) {
 /// The macros of the standard elements, which `syntax` clears before it reads the call.
 const STANDARD_MACROS: [&str; 7] = ["varlist", "if", "in", "using", "weight", "exp", "options"];
 
+/// Execute `syntax`.
+fn exec_syntax(session: &mut StataSession, spec: &str) -> Result<(), SessionError> {
+    exec_read_syntax(session, &ReadSyntax::new(spec)?)
+}
+
+/// The text behind `syntax`, and what is known of it without a call.
+#[derive(Debug)]
+struct ReadSyntax {
+    spec: String,
+    description: Option<ado_loader::Description>,
+}
+
+impl ReadSyntax {
+    fn new(spec: &str) -> Result<Self, SessionError> {
+        // One pass finds a `[` never closed, a capital letter before the options, and an option whose
+        // `(` is never closed (a `(` without a name is ignored).
+        let (mut depth, mut brackets) = (0usize, 0i32);
+        let (mut options, mut capital, mut open) = (false, false, false);
+        control_flow::visit_outside_quotes(spec, |at, byte| match byte {
+            b'(' => {
+                if depth == 0 {
+                    let before = spec.as_bytes()[..at].trim_ascii_end().last();
+                    open = before.is_some_and(|b| !b",)[]".contains(b));
+                }
+                depth += 1;
+            }
+            b')' => {
+                depth = depth.saturating_sub(1);
+                open &= depth > 0;
+            }
+            b'[' => brackets += 1,
+            b']' => brackets -= 1,
+            b',' if depth == 0 => options = true,
+            _ => capital |= depth == 0 && !options && byte.is_ascii_uppercase(),
+        });
+        if brackets > 0 || capital || open {
+            return Err(SessionError::runtime(197, "invalid syntax"));
+        }
+        Ok(Self {
+            spec: spec.to_string(),
+            description: None,
+        })
+    }
+
+    /// Read the description, for more than one call. `None` if it is wrong.
+    fn fill(&mut self, session: &StataSession) -> Option<()> {
+        let is_read = |read: &ado_loader::Description| read.is_valid(session);
+        if !self.description.as_ref().is_some_and(is_read) {
+            self.description = ado_loader::Description::read(session, &self.spec).ok();
+        }
+        self.description.is_some().then_some(())
+    }
+}
+
 /// Execute `syntax`. Black-box Stata 19.5: an invalid specification is r(197) and leaves all macros
 /// alone; under `by` an `in` that a valid one allows is r(190).
-fn exec_syntax(session: &mut StataSession, spec: &str) -> Result<(), SessionError> {
-    // One pass finds a `[` never closed, a capital letter before the options, and an option whose
-    // `(` is never closed (a `(` without a name is ignored).
-    let (mut depth, mut brackets) = (0usize, 0i32);
-    let (mut options, mut capital, mut open) = (false, false, false);
-    control_flow::visit_outside_quotes(spec, |at, byte| match byte {
-        b'(' => {
-            if depth == 0 {
-                let before = spec.as_bytes()[..at].trim_ascii_end().last();
-                open = before.is_some_and(|b| !b",)[]".contains(b));
-            }
-            depth += 1;
-        }
-        b')' => {
-            depth = depth.saturating_sub(1);
-            open &= depth > 0;
-        }
-        b'[' => brackets += 1,
-        b']' => brackets -= 1,
-        b',' if depth == 0 => options = true,
-        _ => capital |= depth == 0 && !options && byte.is_ascii_uppercase(),
-    });
-    if brackets > 0 || capital || open {
-        return Err(SessionError::runtime(197, "invalid syntax"));
-    }
+fn exec_read_syntax(session: &mut StataSession, syntax: &ReadSyntax) -> Result<(), SessionError> {
+    let spec = &syntax.spec;
     let before = STANDARD_MACROS.map(|name| session.local_macro(name).map(str::to_string));
     for (name, value) in STANDARD_MACROS.into_iter().zip(&before) {
         if value.is_some() {
@@ -3858,6 +4046,8 @@ fn exec_syntax(session: &mut StataSession, spec: &str) -> Result<(), SessionErro
         let result = read_call(session, spec, &input, by);
         session.set_local_macro("0", input);
         result
+    } else if let Some(description) = &syntax.description {
+        ado_loader::exec_description(session, description)
     } else {
         ado_loader::exec_syntax(session, spec)
     };
@@ -4045,8 +4235,8 @@ fn is_builtin_command(word: &str) -> bool {
 fn lookup_program(
     session: &mut StataSession,
     cmd_word: &str,
-) -> Option<(Arc<StoredProgram>, Option<String>)> {
-    if let Some(file_key) = session.current_ado_file().map(str::to_string)
+) -> Option<(Arc<StoredProgram>, Option<Arc<str>>)> {
+    if let Some(file_key) = session.shared_ado_file()
         && let Some(program) = session
             .stored_private_program(&file_key, cmd_word)
             .filter(|p| p.name == cmd_word)
@@ -4067,7 +4257,7 @@ fn exec_program_body(
     program: &Arc<StoredProgram>,
     args_text: &str,
     depth: usize,
-    ado_file: Option<String>,
+    ado_file: Option<Arc<str>>,
 ) -> Result<(), SessionError> {
     session.push_ado_context(ado_file);
     let result = exec_user_program(session, program, args_text, depth);
@@ -4230,9 +4420,13 @@ fn program_byable(program: &UserProgram) -> Option<ByableMode> {
 pub(crate) struct SortPreserve {
     /// Frame tempvar holding each observation's original position (`1..=N`).
     pub(crate) position_var: String,
+    /// What tells its column from others with this name.
+    column: u64,
     /// The state of that variable, which any change or move of its values renews.
     cells: u64,
     sort_keys: Vec<String>,
+    /// The data frame in which the program began.
+    frame: String,
 }
 
 thread_local! {
@@ -4265,15 +4459,15 @@ impl Drop for KeptPositions {
 
 /// The numbers `1..=rows` as a variable.
 fn row_positions(rows: usize) -> Arc<crate::dataset::ColumnData> {
-    use crate::dataset::{ColumnData, PackedCol, PackedDouble};
+    use crate::dataset::{ColumnData, PackedCol, PackedLong};
     POSITIONS.with_borrow_mut(|(users, kept)| {
         if let Some(positions) = kept.as_ref().filter(|kept| kept.len() == rows) {
             return Arc::clone(positions);
         }
         *kept = None;
-        let positions: PackedCol<PackedDouble> =
-            (1..=rows).map(|i| PackedDouble::finite(i as f64)).collect();
-        let positions = Arc::new(ColumnData::Double(positions));
+        let positions: PackedCol<PackedLong> =
+            (1..=rows).map(|i| PackedLong::finite(i as i32)).collect();
+        let positions = Arc::new(ColumnData::Long(positions));
         *kept = (*users > 0).then(|| Arc::clone(&positions));
         positions
     })
@@ -4287,12 +4481,16 @@ pub(crate) fn begin_sortpreserve(session: &mut StataSession) -> Result<SortPrese
     let positions = row_positions(session.dataset().n_obs());
     let variable = crate::dataset::StataVariable::with_arc(position_var.clone(), positions);
     let data = session.dataset_mut();
-    data.add_variable_unchecked_valid(variable)?;
-    let cells = data.variables().last().map(|var| var.cells_epoch());
+    data.with_hidden_names(|data| data.add_variable_unchecked_valid(variable))?;
+    let var = data.variables().last();
+    let states = var.map(|var| (var.column_epoch(), var.cells_epoch()));
+    let (column, cells) = states.unwrap_or_default();
     Ok(SortPreserve {
         position_var,
-        cells: cells.unwrap_or_default(),
+        column,
+        cells,
         sort_keys,
+        frame: session.current_frame_name().to_string(),
     })
 }
 
@@ -4309,8 +4507,19 @@ pub(crate) fn begin_sortpreserve(session: &mut StataSession) -> Result<SortPrese
 /// else), nothing is restored: the rows stay in the program's order under the program's `sortedby`
 /// (`drop j; sort id` exits sorted by `id`; `rename j jj` leaves `k jj`), and only the position
 /// variable is dropped.
-/// Nothing is restored when the program dropped the position variable.
+/// The first step needs the old places as a `long` or a `double`. Behind `compress` they are a `byte`
+/// or an `int`, and the sort has all the work.
+/// Nothing is restored when the program dropped the position variable. A program that ends in another
+/// data frame leaves the first one as it is (without the variable, which Stata leaves behind there).
+/// If the other one is a copy, with the variable, its rows are put back in the same way.
 pub(crate) fn end_sortpreserve(session: &mut StataSession, saved: SortPreserve) {
+    if session.current_frame_name() != saved.frame {
+        // What the program preserved there comes back later, with the variable.
+        session.remove_from_preserved(&saved.frame, &saved.position_var, saved.column);
+        if let Ok(data) = session.frame_dataset_mut(&saved.frame) {
+            data.remove_column(&saved.position_var, saved.column);
+        }
+    }
     let Some(position) = session.dataset().variable_index(&saved.position_var) else {
         return;
     };
@@ -4330,7 +4539,10 @@ pub(crate) fn end_sortpreserve(session: &mut StataSession, saved: SortPreserve) 
         session.dataset_mut().set_sort_keys(saved.sort_keys);
         return;
     }
-    if let Some(order) = rows_at_old_places(session.dataset().variables()[position].data()) {
+    use crate::dataset::ColumnData::{Double, Long};
+    let places = session.dataset().variables()[position].data();
+    let are_places = matches!(places, Long(_) | Double(_));
+    if let Some(order) = are_places.then(|| rows_at_old_places(places)).flatten() {
         session
             .dataset_mut()
             .permute_rows_unchecked_with_threads(&order, threads);
@@ -4385,7 +4597,7 @@ fn exec_user_program(
                 Some(saved)
             }
             Err(err) => {
-                session.pop_local_frame();
+                session.drop_local_frame();
                 return Err(err);
             }
         }
@@ -4396,35 +4608,36 @@ fn exec_user_program(
     session.with_unnoted_spine(ado_spine::enter_program);
     // Black-box Stata 19.5: a `version` statement inside a program holds only until the program
     // returns (callees inherit it; `c(version)` is the caller's again afterwards).
-    let caller_version = session.version().to_string();
-    let caller_user_version = session.user_version().to_string();
-    let trimmed_args = args_text.trim();
-    if !trimmed_args.is_empty() {
-        session.set_local_macro("0", trimmed_args);
-        for (idx, token) in tokenize_program_args(trimmed_args).into_iter().enumerate() {
-            session.set_local_macro((idx + 1).to_string(), token);
-        }
-        macros::refresh_positional_star(session);
-    }
+    let caller_versions = session.versions();
+    let caller_rng = session.rng_setting();
+    let caller_own_dates = session.replace_own_dates(false);
+    session.set_arguments(args_text);
 
     let stream = control_flow::LineStream::of_program(program);
     let run_result = control_flow::keep_else_state(session, |session| {
         execute_lines(session, &program.name, stream, None, depth + 1)
     });
     session.with_unnoted_spine(ado_spine::exit_program);
-    session.set_version(caller_version);
-    session.set_user_version(caller_user_version);
+    session.replace_own_dates(caller_own_dates);
+    session.set_versions(caller_versions);
+    session.select_rng(caller_rng);
     if let Some(saved) = sortpreserve {
         session.restore_at_program_end();
         end_sortpreserve(session, saved);
     }
-    session.pop_program_class(run_result.is_ok());
-    session.pop_local_frame();
+    session.pop_program_class();
+    session.drop_local_frame();
     run_result.map(|_| ())
 }
 
 fn tokenize_program_args(args: &str) -> Vec<String> {
     let mut out = Vec::new();
+    visit_program_args(args, |text| out.push(text.to_string()));
+    out
+}
+
+/// Hand each argument of the text `args` that a program is called with to `visit`.
+pub(crate) fn visit_program_args(args: &str, mut visit: impl FnMut(&str)) {
     let bytes = args.as_bytes();
     let mut i = 0usize;
     while i < bytes.len() {
@@ -4443,7 +4656,7 @@ fn tokenize_program_args(args: &str) -> Vec<String> {
                 } else if bytes[i..].starts_with(b"\"'") {
                     depth -= 1;
                     if depth == 0 {
-                        out.push(args[start..i].to_string());
+                        visit(&args[start..i]);
                         i += 2;
                         break;
                     }
@@ -4459,7 +4672,7 @@ fn tokenize_program_args(args: &str) -> Vec<String> {
             while i < bytes.len() && bytes[i] != b'"' {
                 i += 1;
             }
-            out.push(args[start..i].to_string());
+            visit(&args[start..i]);
             if i < bytes.len() {
                 i += 1;
             }
@@ -4468,10 +4681,9 @@ fn tokenize_program_args(args: &str) -> Vec<String> {
             while i < bytes.len() && !bytes[i].is_ascii_whitespace() {
                 i += 1;
             }
-            out.push(args[start..i].to_string());
+            visit(&args[start..i]);
         }
     }
-    out
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -4820,7 +5032,32 @@ fn exec_frame_command(
             if name.is_empty() {
                 return Err(SessionError::syntax("frame drop requires a frame name"));
             }
-            session.frame_drop(name)?;
+            // Black-box Stata 19.5: a condition, weight or option is an error, and each name may
+            // have quotes.
+            let parts = ado_loader::bind_command_line(session, "[anything]", tail)?;
+            let list = parts.iter().rev().find(|(part, _)| part == "anything");
+            let patterns = macros::unquoted_elements(list.map_or("", |(_, list)| list))?;
+            // Names and patterns without a frame count only if none has one. Nothing is dropped if
+            // the current frame is among them.
+            let mut names: Vec<String> = session.frame_names();
+            names.retain(|frame| {
+                (patterns.iter()).any(|pattern| crate::commands::wildcard_match(pattern, frame))
+            });
+            if names.is_empty() {
+                return Err(SessionError::runtime(
+                    111,
+                    format!("frame {name} not found"),
+                ));
+            }
+            if names
+                .iter()
+                .any(|frame| frame == session.current_frame_name())
+            {
+                return Err(SessionError::runtime(119, "cannot drop current frame"));
+            }
+            for frame in &names {
+                session.frame_drop(frame)?;
+            }
             Ok(Flow::Normal)
         }
         "rename" => {
@@ -4890,7 +5127,9 @@ fn exec_frame_command(
                     end.ok_or_else(|| SessionError::syntax("unterminated '(' in frame post"))?;
                 let inner = s[1..end].trim();
                 let ast = crate::runtime::expr::parse_expr(inner)?;
-                let v = crate::runtime::expr::eval_expr(&ast, session, None)?;
+                let v = session.with_own_dates(|session| {
+                    crate::runtime::expr::eval_expr(&ast, session, None)
+                })?;
                 vals.push(v);
                 s = s[end + 1..].trim();
             }
@@ -4930,10 +5169,12 @@ fn exec_frame_command(
             let (vars_raw, if_expr, in_range) = crate::commands::extract_if_in(main)?;
             let keep_vars =
                 crate::commands::resolve_varlist(session.dataset(), vars_raw.trim(), true)?;
-            let mask =
-                crate::commands::eval_row_mask(session, if_expr.as_deref(), in_range.as_ref())?;
+            let mask = session.with_own_dates(|session| {
+                crate::commands::eval_row_mask(session, if_expr.as_deref(), in_range.as_ref())
+            })?;
             let mut subset = session.dataset().clone();
             subset.retain_rows(&mask)?;
+            subset.set_active_sample(None)?;
             // A new frame without observations never had one.
             subset.set_former_row(crate::dataset::FormerRow::default());
             let all_names: Vec<String> =
@@ -5241,40 +5482,54 @@ fn exec_frlink(session: &mut StataSession, rest: &str) -> Result<(), SessionErro
     Ok(())
 }
 
-/// Execute `frget varlist [newvar=oldvar ...], from(linkvar) [prefix(...) suffix(...) exclude(...)]`.
+/// Execute `frget varlist, from(linkvar) [prefix(...) suffix(...) exclude(varlist)]` or
+/// `frget newvar = oldvar [...], from(linkvar)`.
+///
+/// Black-box Stata 19.5: either all new variables are made or none. `r(k)` counts them, `r(newlist)`
+/// and `r(srclist)` name them, `r(excluded)` names what the list had besides, and after r(110)
+/// `r(dups)` names the new ones that exist.
 fn exec_frget(session: &mut StataSession, rest: &str) -> Result<(), SessionError> {
     let (main, opts_raw) = crate::commands::split_options(rest);
-    let mut from_var: Option<String> = None;
-    let mut prefix = String::new();
-    let mut suffix = String::new();
-    let mut exclude_raw: Option<String> = None;
+    let mut options: [Option<String>; 4] = Default::default();
     for opt in crate::commands::parse_options(opts_raw)? {
-        let l = opt.name.to_ascii_lowercase();
-        if l == "from" && opt.arg.is_some() {
-            from_var = opt.arg.map(|s| s.trim().to_string());
-        } else if l.len() >= 4 && "prefix".starts_with(&l) {
-            prefix = opt.arg.unwrap_or_default().trim().to_string();
-        } else if l.len() >= 4 && "suffix".starts_with(&l) {
-            suffix = opt.arg.unwrap_or_default().trim().to_string();
-        } else if l.len() >= 4 && "exclude".starts_with(&l) {
-            exclude_raw = opt.arg.map(|s| s.trim().to_string());
-        } else {
-            return Err(SessionError::runtime(
-                198,
-                format!("option {} not allowed", opt.name),
-            ));
+        let forms = [("from", 4), ("prefix", 3), ("suffix", 3), ("exclude", 2)];
+        let is = |(full, least): &(&str, usize)| {
+            opt.raw_name.len() >= *least && full.starts_with(&opt.raw_name)
+        };
+        let place = forms.iter().position(is);
+        match (place.filter(|&at| options[at].is_none()), opt.arg) {
+            (Some(at), Some(text)) => {
+                let text = text.trim();
+                let inner = text.strip_prefix('"').and_then(|t| t.strip_suffix('"'));
+                let text = inner.unwrap_or(text);
+                // For a prefix or suffix, blanks in quotes are a wrong name and not an empty one.
+                let is_part = matches!(forms[at].0, "prefix" | "suffix");
+                let keep = is_part && text.trim().is_empty();
+                options[at] = Some(if keep { text } else { text.trim() }.to_string());
+            }
+            _ => return Err(SessionError::option_not_allowed(&opt.raw_name)),
         }
     }
-    let link_var = from_var
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| SessionError::syntax("frget requires option from()"))?;
+    let [link_var, prefix, suffix, exclude] = options.map(Option::unwrap_or_default);
+    if main.trim().is_empty() {
+        return Err(SessionError::runtime(100, "varlist required"));
+    }
+    if link_var.is_empty() {
+        return Err(SessionError::syntax("frget requires option from()"));
+    }
+    let links = crate::commands::resolve_varlist_repeats(session.dataset(), &link_var)?;
+    let [link_var] = links.try_into().map_err(|_| {
+        SessionError::runtime(
+            103,
+            format!("from({link_var}) names more than one variable"),
+        )
+    })?;
+    session.r_returns_mut().clear();
     let target_frame = session
         .dataset()
         .characteristic(&link_var, "frlink_frame")
         .map(str::to_string)
-        .ok_or_else(|| {
-            SessionError::runtime(111, format!("variable {link_var} is not a frame link"))
-        })?;
+        .ok_or_else(|| SessionError::syntax(format!("variable {link_var} is not a frame link")))?;
     let cur_keys: Vec<String> = session
         .dataset()
         .characteristic(&link_var, "frlink_cur_keys")
@@ -5320,48 +5575,55 @@ fn exec_frget(session: &mut StataSession, rest: &str) -> Result<(), SessionError
         (at_the_link.into_iter().map(|row| row.filter(is_there))).collect()
     };
 
-    let excluded: std::collections::HashSet<String> = match exclude_raw.as_deref() {
-        Some(s) if !s.is_empty() => crate::commands::resolve_varlist(&target_ds, s, false)?
-            .into_iter()
-            .collect(),
-        _ => std::collections::HashSet::new(),
+    let items = parse_eq_pairs(main)?;
+    // Black-box Stata 19.5: both have to be names by themselves, whatever the list is.
+    for text in [&prefix, &suffix] {
+        if !text.is_empty() && !crate::commands::is_confirmed_name(text) {
+            return Err(SessionError::syntax(format!("{text} invalid name")));
+        }
+    }
+    let (mappings, excluded) = if items.iter().any(|(_, old)| old.is_some()) {
+        if ![&prefix, &suffix, &exclude]
+            .iter()
+            .all(|text| text.is_empty())
+        {
+            return Err(SessionError::syntax(
+                "options prefix(), suffix() and exclude() are not allowed with newvar = oldvar",
+            ));
+        }
+        (frame_links::named_pairs(&target_ds, items)?, Vec::new())
+    } else {
+        let (wanted, excluded) = frame_links::wanted(&target_ds, main, &exclude, &tgt_keys)?;
+        let renamed = |old: String| (format!("{prefix}{old}{suffix}"), old);
+        (wanted.into_iter().map(renamed).collect(), excluded)
     };
-
-    // Parse varlist or `newvar = oldvar` pairs (allowing spaces around `=`) against `target_ds`.
-    let parsed_items = parse_eq_pairs(main)?;
-    let mut mappings: Vec<(String, String)> = Vec::new();
-    for (lhs, rhs_opt) in parsed_items {
-        if let Some(old_n) = rhs_opt {
-            let resolved = crate::commands::resolve_varlist(&target_ds, old_n.trim(), false)?;
-            let src = resolved
-                .first()
-                .ok_or_else(|| SessionError::runtime(111, format!("variable {old_n} not found")))?;
-            mappings.push((lhs, src.clone()));
-        } else {
-            for src in crate::commands::resolve_varlist(&target_ds, &lhs, false)? {
-                if excluded.contains(&src) {
-                    continue;
-                }
-                let dst = format!("{prefix}{src}{suffix}");
-                // Stata `frget` silently skips variables that already exist when copied via
-                // wildcard/varlist (e.g. match variables) unless explicitly renamed; if a single
-                // non-wildcard variable already exists, `add_variable` below checks `r(110)`.
-                if (lhs.contains('*') || lhs.contains('?') || lhs.contains('-'))
-                    && session.dataset().variable(&dst).is_some()
-                {
-                    continue;
-                }
-                mappings.push((dst, src));
-            }
-        }
+    let invalid = |(new, _): &&(String, String)| !crate::commands::is_valid_stata_varname(new);
+    if let Some((new, _)) = mappings.iter().find(invalid) {
+        return Err(SessionError::syntax(format!("{new} invalid name")));
     }
-
-    for (dst_name, _) in &mappings {
-        if !crate::commands::is_valid_stata_varname(dst_name) {
-            return Err(SessionError::syntax(format!("{dst_name} invalid name")));
-        }
+    let exists = |new: &&str| session.dataset().variable(new).is_some();
+    let new_names: Vec<&str> = mappings.iter().map(|(new, _)| new.as_str()).collect();
+    let old_names: Vec<&str> = mappings.iter().map(|(_, old)| old.as_str()).collect();
+    let existing: Vec<&str> = new_names.iter().copied().filter(exists).collect();
+    let (count, existing) = (new_names.len() as f64, existing.join(" "));
+    let lists = [
+        ("newlist", new_names.join(" ")),
+        ("srclist", old_names.join(" ")),
+        ("excluded", excluded.join(" ")),
+    ];
+    let mut seen = std::collections::HashSet::new();
+    let twice = new_names.iter().find(|name| !seen.insert(**name));
+    let twice = twice.map(|name| name.to_string());
+    if let Some(name) = twice {
+        let message = format!("{name} is named more than once; no variable was copied");
+        return Err(SessionError::runtime(110, message));
     }
-
+    if !existing.is_empty() {
+        let results = session.r_returns_mut();
+        results.set_macro("dups", existing.as_str());
+        let message = format!("{existing} already defined; no variable was copied");
+        return Err(SessionError::runtime(110, message));
+    }
     for (dst_name, src_name) in mappings {
         let src_var = target_ds
             .variable(&src_name)
@@ -5416,6 +5678,11 @@ fn exec_frget(session: &mut StataSession, rest: &str) -> Result<(), SessionError
                     .set_characteristic_bytes(dst_name.clone(), cname, bytes);
             }
         }
+    }
+    let results = session.r_returns_mut();
+    results.set_scalar("k", crate::session::StataScalar::Float(count));
+    for (name, list) in lists.into_iter().filter(|(_, list)| !list.is_empty()) {
+        results.set_macro(name, list);
     }
     Ok(())
 }

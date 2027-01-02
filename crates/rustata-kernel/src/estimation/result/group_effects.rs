@@ -42,6 +42,16 @@ impl GroupEffects {
         }))
     }
 
+    /// About how much memory this takes, also after somebody has read it as a map.
+    pub(crate) fn bytes(&self) -> usize {
+        let groups = match &self.0.cells {
+            Some(cells) => cells.groups.bytes() + size_of_val(cells.effects.as_slice()),
+            None => 0,
+        };
+        let keys = self.0.cells.as_ref().map(|cells| cells.effects.len());
+        groups + 100 * keys.unwrap_or_else(|| self.len())
+    }
+
     /// Whether no group has an effect. Asks the cells, as this needs no map.
     #[must_use]
     pub fn is_empty(&self) -> bool {

@@ -9,9 +9,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::derived::Derived;
-use super::{
-    ColumnData, FxBuildHasher, PackedCol, PackedNum, StataDataset, StataNum, StataVariable,
-};
+use super::{ColumnData, FxBuildHasher, PackedCol, PackedNum, StataDataset, StataNum};
 
 /// Data with fewer rows are always read through.
 const MIN_ROWS: usize = 64;
@@ -269,14 +267,13 @@ impl StataDataset {
         for (cells, index) in &theirs.columns {
             if ours.columns.len() < MAX_COLUMNS
                 && !ours.columns.iter().any(|(of, _)| of == cells)
-                && self.variables.iter().any(|v| v.cells_epoch() == *cells)
+                && self.tokens_unnoted().any(|token| token == *cells)
             {
                 ours.columns.push((*cells, index.clone()));
             }
         }
         for (&column, &asked) in &theirs.questions {
-            let is_here = |v: &StataVariable| v.cells_epoch() == asked.0;
-            if self.variables.get(column).is_some_and(is_here) {
+            if self.tokens_unnoted().nth(column) == Some(asked.0) {
                 ours.questions.insert(column, asked);
             }
         }
@@ -313,8 +310,8 @@ impl StataDataset {
             return None;
         }
         prepared.questions.remove(&column);
-        // Nobody asks for cells again that are gone.
-        let current = |of: u64| self.variables.iter().any(|v| v.cells_epoch() == of);
+        // Nobody asks for cells again that are gone. What the others hold is not read here.
+        let current = |of: u64| self.tokens_unnoted().any(|token| token == of);
         prepared.columns.retain(|(of, _)| current(*of));
         if prepared.columns.len() >= MAX_COLUMNS {
             prepared.columns.remove(0);

@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "case_id": "paired_t_test_of_huge_numbers",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": null,
+    "stdout": "0 . . . . .\n",
+    "output_files": {},
+    "completed": true
+  }
+}

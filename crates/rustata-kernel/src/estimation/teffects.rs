@@ -21,8 +21,8 @@ use crate::dataset::ts_ops::{
 };
 use crate::dataset::{StataNum, StataStorageType, StataValue};
 use crate::estimation::factor::{
-    ExpandedDesignMatrix, FittedComponent, FittedDesignSpec, expand_design_matrix,
-    expand_plain_wildcards, parse_factor_varlist,
+    ExpandedDesignMatrix, FactorAtom, FittedComponent, FittedDesignSpec, InteractionTerm,
+    ParsedTermList, expand_design_matrix, expand_plain_wildcards, parse_factor_varlist,
 };
 use crate::estimation::fixreg_bridge::extract_numeric_vec;
 use crate::estimation::ml_common::{
@@ -3036,18 +3036,31 @@ fn exec_nnmatch(
     let (weight, if_expr, in_range) = parse_tail_weights_if_in(&tail)?;
 
     // Parse clause1 = (ovar omvarlist), clause2 = (tvar)
-    let (ovar_raw, omvar_raw) =
-        clause1
-            .trim()
-            .split_once(char::is_whitespace)
-            .ok_or_else(|| {
-                SessionError::runtime(198, "nnmatch requires outcome and matching variables")
-            })?;
+    let clause1 = clause1.trim();
+    if clause1.is_empty() {
+        return Err(SessionError::syntax("nnmatch requires an outcome variable"));
+    }
+    let (ovar_raw, omvar_raw) = clause1
+        .split_once(char::is_whitespace)
+        .unwrap_or((clause1, ""));
     let omvar_raw = omvar_raw.trim();
-    if omvar_raw.is_empty() {
+    // Black-box Stata 19.5: the variables of `ematch()` are enough, and then no distance is measured.
+    let only_exact = omvar_raw.is_empty();
+    if only_exact && opts.ematch.is_none() {
         return Err(SessionError::runtime(
-            198,
-            "nnmatch requires at least one matching variable",
+            100,
+            "nnmatch requires matching variables or ematch()",
+        ));
+    }
+    // Black-box Stata 19.5: also where no distance is measured.
+    if opts.caliper.is_some_and(|c| c <= opts.dtolerance) {
+        return Err(SessionError::syntax(
+            "caliper() must be larger than dtolerance()",
+        ));
+    }
+    if only_exact && !matches!(opts.metric, NnMetric::Mahalanobis) {
+        return Err(SessionError::syntax(
+            "metric() requires matching variables after the outcome variable",
         ));
     }
 
@@ -3061,8 +3074,12 @@ fn exec_nnmatch(
             let tvar = resolve_sole_clause_var(session, &clause2, 101)?;
 
             let om_expanded_str = expand_plain_wildcards(session.dataset(), omvar_raw)?;
-            let parsed_om = parse_factor_varlist(&om_expanded_str)?;
-            if parsed_om.terms.is_empty() {
+            let parsed_om = if only_exact {
+                ParsedTermList::default()
+            } else {
+                parse_factor_varlist(&om_expanded_str)?
+            };
+            if parsed_om.terms.is_empty() && !only_exact {
                 return Err(SessionError::runtime(
                     198,
                     "nnmatch requires at least one matching variable",
@@ -3076,9 +3093,26 @@ fn exec_nnmatch(
                 ));
             }
 
+            // Black-box Stata 19.5: `biasadj(i.t)` and `biasadj(c.y#c.x)` are allowed.
+            let reject_outcome_and_treatment = |option: &str, list: &ParsedTermList| {
+                let is_taken = |term: &InteractionTerm| match term.atoms.as_slice() {
+                    [FactorAtom::Continuous { var, omitted, .. }] => {
+                        !omitted && (*var == ovar || *var == tvar)
+                    }
+                    _ => false,
+                };
+                if list.terms.iter().any(is_taken) {
+                    return Err(SessionError::syntax(format!(
+                        "{option}() may not contain the outcome or treatment variable"
+                    )));
+                }
+                Ok(())
+            };
+
             let parsed_ba = if let Some(ref ba_raw) = opts.biasadj {
                 let exp = expand_plain_wildcards(session.dataset(), ba_raw)?;
                 let p = parse_factor_varlist(&exp)?;
+                reject_outcome_and_treatment("biasadj", &p)?;
                 if p.terms.is_empty() {
                     return Err(SessionError::runtime(198, "biasadj() requires a varlist"));
                 }
@@ -3091,6 +3125,7 @@ fn exec_nnmatch(
             let parsed_em = if let Some(ref em_raw) = opts.ematch {
                 let exp = expand_plain_wildcards(session.dataset(), em_raw)?;
                 let p = parse_factor_varlist(&exp)?;
+                reject_outcome_and_treatment("ematch", &p)?;
                 if p.terms.is_empty() {
                     return Err(SessionError::runtime(198, "ematch() requires a varlist"));
                 }
@@ -3205,7 +3240,7 @@ fn exec_nnmatch(
             let active_cols = screen_collinear(&mut om_expanded, &all_rows, &w, true);
             let k_full = om_expanded.spec.columns.len();
             let p_act = active_cols.len();
-            if p_act == 0 {
+            if p_act == 0 && !only_exact {
                 return Err(SessionError::runtime(
                     122,
                     "no active matching variables after omitting collinear/constant levels",
@@ -3632,10 +3667,12 @@ fn exec_nnmatch(
                     mean_full.iter().map(|&v| cell(v)).collect(),
                 )
             };
-            extra_matrices.insert("mstats".to_string(), mstats_mat);
+            if !only_exact {
+                extra_matrices.insert("mstats".to_string(), mstats_mat);
+            }
 
             // `e(mscale)`: k_full x k_full symmetric PSD square root for `mahalanobis` & `matrix`.
-            if matches!(opts.metric, NnMetric::Mahalanobis | NnMetric::Matrix(_)) {
+            if !only_exact && matches!(opts.metric, NnMetric::Mahalanobis | NnMetric::Matrix(_)) {
                 let sq_act = sym_psd_sqrt(&s_mat, p_act);
                 let mut full_sq = vec![0.0; k_full * k_full];
                 for (ai, &ri) in active_cols.iter().enumerate() {
@@ -3727,12 +3764,19 @@ fn exec_nnmatch(
                     ("marginsnotok", "_ALL"),
                     ("properties", "b V"),
                     ("metric", &metric_s),
-                    ("mvarlist", &mvar_list),
-                    ("dvarlist", &mvar_list),
-                    ("fvdvarlist", &fvd_list),
                     ("cmdline", &cmdline),
                 ],
             );
+            if !only_exact {
+                put_macros(
+                    &mut macros,
+                    &[
+                        ("mvarlist", &mvar_list),
+                        ("dvarlist", &mvar_list),
+                        ("fvdvarlist", &fvd_list),
+                    ],
+                );
+            }
             if let TeffectsVce::Robust { .. } = opts.vce {
                 put_macros(&mut macros, &[("vce", "robust"), ("vcetype", "AI robust")]);
             }
@@ -5203,6 +5247,16 @@ pub(crate) fn predict_teffects(
         ));
     }
 
+    if stat == TeffectsPredictStat::Distance
+        && subcmd == "nnmatch"
+        && !est.macros.contains_key("mvarlist")
+    {
+        return Err(SessionError::runtime(
+            322,
+            "there is no distance without matching variables",
+        ));
+    }
+
     let expected_stub = match stat {
         TeffectsPredictStat::Te => 1,
         TeffectsPredictStat::Po | TeffectsPredictStat::Ps => {
@@ -5719,6 +5773,11 @@ fn exec_tebalance_summarize(
         return Err(SessionError::not_implemented(format!(
             "tebalance summarize after teffects {subcmd} is not implemented"
         )));
+    }
+    if varlist_raw.is_empty() && subcmd == "nnmatch" && !est.macros.contains_key("mvarlist") {
+        return Err(SessionError::syntax(
+            "a varlist is required after teffects nnmatch without matching variables",
+        ));
     }
     let mut baseline = false;
     for opt in split_option_tokens(opts_raw) {

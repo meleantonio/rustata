@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "case_id": "rank_tests_without_a_statistic",
+  "reference_engine": "stata-se",
+  "observation": {
+    "observed_rc": 0,
+    "scalars": {},
+    "matrices": {},
+    "sample": null,
+    "dataset": null,
+    "stdout": "kwallis c5, by(g3): 0\n    chi2=0 chi2_adj=. df=2 p=1 p_adj=.\nkwallis half, by(g3): 0\n    chi2=1.7114 chi2_adj=1.9516 df=2 p=.42498 p_adj=.37689\nkwallis x, by(g3): 0\n    chi2=5.8114 chi2_adj=5.85 df=2 p=.05471 p_adj=.05366\nranksum c5, by(g): 0\n    N=14 N_1=7 N_2=7 Var_a=0 group1=0 p=.\n    p_exact=1 p_l=. p_l_exact=1 p_u=. p_u_exact=1 sum_exp=52.5\n    sum_obs=52.5 z=.\nranksum c5 in 1/2, by(g): 0\n    N=2 N_1=1 N_2=1 Var_a=0 group1=0 p=.\n    p_exact=1 p_l=. p_l_exact=1 p_u=. p_u_exact=1 sum_exp=1.5\n    sum_obs=1.5 z=.\nsignrank c5 = 5: 0\n    N=14 N_neg=0 N_pos=0 N_tie=14 Var_a=0 p=.\n    p_exact=1 p_l=. p_l_exact=1 p_u=. p_u_exact=1 sum_neg=0\n    sum_pos=0 z=.\nsignrank x = y if 0: 2000\n   \nsignrank x = m: 2000\n   \nmedian c5, by(g): 0\n    N=14 chi2=. chi2_cc=. groups=2 p=. p1_exact=.\n    p_cc=. p_exact=.\nttest c5, by(g): 0\n    N_1=7 N_2=7 N_combined=14 df_t=12 lb_1=5 lb_2=5\n    lb_combined=5 lb_diff=0 level=95 mu_1=5 mu_2=5 mu_combined=5\n    mu_diff=0 p=. p_l=. p_u=. sd=0 sd_1=0\n    sd_2=0 se=0 se_1=0 se_2=0 se_combined=0 t=.\n    ub_1=5 ub_2=5 ub_combined=5 ub_diff=0\nttest x == y in 1: 0\n    N_1=1 N_2=1 df_t=0 lb_1=. lb_2=. lb_diff=.\n    level=95 mu_1=7.25 mu_2=3 mu_diff=4.25 p=. p_l=.\n    p_u=. sd_1=. sd_2=. sd_diff=. se=. se_1=.\n    se_2=. t=. ub_1=. ub_2=. ub_diff=.\nttesti 10 5 0 10 4 0, unequal: 0\n    N_1=10 N_2=10 N_combined=20 df_t=. lb_1=5 lb_2=4\n    lb_combined=4.2599 lb_diff=. level=95 mu_1=5 mu_2=4 mu_combined=4.5\n    mu_diff=1 p=. p_l=. p_u=. sd=.51299 sd_1=0\n    sd_2=0 se=0 se_1=0 se_2=0 se_combined=.11471 t=.\n    ub_1=5 ub_2=4 ub_combined=4.7401 ub_diff=.\nbitest none == .5: 0\n    N=14 P_p=.5 k=0 k_opp=14 p=.00012 p_l=6.1e-05\n    p_u=1\nbitest b == 1: 450\n   \n",
+    "output_files": {},
+    "completed": true
+  }
+}

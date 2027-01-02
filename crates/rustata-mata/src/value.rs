@@ -2453,6 +2453,22 @@ impl MataStruct {
         Self::from_layout(layout, values)
     }
 
+    /// Another instance, whose members begin with the values of this one.
+    pub(crate) fn another(&self) -> MataResult<Self> {
+        let mut values = alloc_elements(1, self.inner.values.len())?;
+        values.extend_from_slice(&self.inner.values);
+        Self::from_layout(Arc::clone(&self.inner.layout), values)
+    }
+
+    /// Whether this is an object of a class, or has one.
+    pub(crate) fn has_objects(&self) -> bool {
+        let in_member = |value: &MataValue| match value {
+            MataValue::Struct(m) => m.as_slice().iter().any(Self::has_objects),
+            _ => false,
+        };
+        self.is_class() || self.inner.values.iter().any(in_member)
+    }
+
     #[must_use]
     pub fn layout(&self) -> &Arc<StructLayout> {
         &self.inner.layout
@@ -2563,9 +2579,13 @@ impl MataStruct {
 
     /// Member `name`, if nobody else holds this instance. Never copies.
     pub(crate) fn unshared_field_mut(&mut self, name: &str) -> Option<&mut MataValue> {
-        let inner = Arc::get_mut(&mut self.inner)?;
-        let idx = inner.layout.field_index(name)?;
-        inner.values.get_mut(idx)
+        let idx = self.inner.layout.field_index(name)?;
+        self.unshared_field_mut_by_index(idx)
+    }
+
+    /// The member at layout position `idx`, if nobody else holds this instance. Never copies.
+    pub(crate) fn unshared_field_mut_by_index(&mut self, idx: usize) -> Option<&mut MataValue> {
+        Arc::get_mut(&mut self.inner)?.values.get_mut(idx)
     }
 
     /// Where this instance is stored.
@@ -3614,6 +3634,31 @@ pub struct VarSlotId {
     generation: u32,
 }
 
+/// Variables are looked up in sets at every pointer and object, and their numbers are our own: no
+/// need for a hash that withstands chosen keys.
+pub(crate) type SlotHash = std::hash::BuildHasherDefault<SlotHasher>;
+
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct SlotHasher(u64);
+
+impl std::hash::Hasher for SlotHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.write_u32(u32::from(byte));
+        }
+    }
+
+    #[inline]
+    fn write_u32(&mut self, x: u32) {
+        self.0 = (self.0.rotate_left(32) ^ u64::from(x)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 32)
+    }
+}
+
 impl VarSlotId {
     #[must_use]
     pub const fn index(self) -> u32 {
@@ -3679,12 +3724,15 @@ impl SlotStore {
         Ok(id)
     }
 
+    #[inline]
     fn entry(&self, id: VarSlotId) -> Option<&SlotEntry> {
         self.slots
             .get(id.index as usize)
             .filter(|e| e.generation == id.generation && e.value.is_some())
     }
 
+    #[cold]
+    #[inline(never)]
     fn stale(id: VarSlotId) -> MataError {
         MataError::runtime(
             3498,
@@ -3702,6 +3750,7 @@ impl SlotStore {
     }
 
     /// The value in slot `id`.
+    #[inline]
     pub fn get(&self, id: VarSlotId) -> MataResult<&MataValue> {
         self.entry(id)
             .and_then(|e| e.value.as_ref())

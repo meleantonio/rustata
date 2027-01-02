@@ -41,6 +41,7 @@ pub mod slopes;
 pub mod solve;
 pub mod stats;
 pub mod structure;
+pub mod sweeps;
 pub mod timing;
 pub mod vcov;
 

@@ -17,7 +17,7 @@ pub fn exec_infix(session: &mut StataSession, rest: &str) -> Result<(), SessionE
         let mut empty = StataDataset::new();
         empty.set_value_labels(session.dataset().shared_value_labels());
         empty.mark_clean();
-        *session.dataset_mut() = empty;
+        session.exchange_dataset(empty);
     } else if session.dataset().n_obs() > 0 || session.dataset().n_vars() > 0 {
         let message = "you must start with an empty dataset";
         return Err(SessionError::runtime(18, message));

@@ -735,6 +735,17 @@ pub(crate) fn ln_gamma_diffs(y: &[f64], m: &mut [f64]) {
 
 /// Replaces up to [`ROWS`] numbers `m` by [`digamma_diff`] of the outcomes `y` and them.
 pub(crate) fn digamma_diffs_of(y: &[f64], m: &mut [f64]) {
+    polygamma_diffs_of(y, m, digamma_diff, false);
+}
+
+/// Replaces up to [`ROWS`] numbers `m` by [`trigamma_diff`] of the outcomes `y` and them.
+pub(crate) fn trigamma_diffs_of(y: &[f64], m: &mut [f64]) {
+    polygamma_diffs_of(y, m, trigamma_diff, true);
+}
+
+/// `of_one` for each row. For a small whole number `y`, that is a sum of `y` terms: of `1 / (m + j)`,
+/// or of `-1 / (m + j)^2` if they are `squared`.
+fn polygamma_diffs_of(y: &[f64], m: &mut [f64], of_one: fn(f64, f64) -> f64, squared: bool) {
     // The outcomes for which it is a sum with so many terms.
     const MOST: usize = 64;
     let terms = |y: f64| {
@@ -747,7 +758,7 @@ pub(crate) fn digamma_diffs_of(y: &[f64], m: &mut [f64]) {
     for (&y, m) in y.iter().zip(&mut *m) {
         match terms(y) {
             Some(terms) => more[..terms].iter_mut().for_each(|more| *more += 1),
-            None => *m = digamma_diff(y, *m),
+            None => *m = of_one(y, *m),
         }
     }
     let mut next = more;
@@ -765,6 +776,7 @@ pub(crate) fn digamma_diffs_of(y: &[f64], m: &mut [f64]) {
     Arch::new().dispatch(Harmonic {
         m: &own,
         more: &more[..MOST],
+        squared,
         sums: &mut sums,
     });
     for (&k, sum) in rows[..listed].iter().zip(sums) {
@@ -772,10 +784,11 @@ pub(crate) fn digamma_diffs_of(y: &[f64], m: &mut [f64]) {
     }
 }
 
-/// Adds `1 / (m + j)` for each `j` to the first `more[j]` of the sums.
+/// Adds `1 / (m + j)`, or `-1 / (m + j)^2`, for each `j` to the first `more[j]` of the sums.
 struct Harmonic<'a> {
     m: &'a Column,
     more: &'a [usize],
+    squared: bool,
     sums: &'a mut Column,
 }
 
@@ -789,8 +802,16 @@ impl WithSimd for Harmonic<'_> {
             if rows == 0 {
                 return;
             }
-            for (sum, m) in self.sums[..rows].iter_mut().zip(self.m) {
-                *sum += 1.0 / (m + j as f64);
+            let sums = self.sums[..rows].iter_mut().zip(self.m);
+            if self.squared {
+                for (sum, m) in sums {
+                    let d = m + j as f64;
+                    *sum -= 1.0 / (d * d);
+                }
+            } else {
+                for (sum, m) in sums {
+                    *sum += 1.0 / (m + j as f64);
+                }
             }
         }
     }
@@ -1068,6 +1089,15 @@ mod tests {
                 let [first, second] = polygamma_diffs(y, m);
                 assert_same(first, digamma_diff(y, m), (y, m));
                 assert_same(second, trigamma_diff(y, m), (y, m));
+            }
+            let y = outcomes(kind, ROWS);
+            let m: Vec<f64> = draws(ROWS, 7).map(|u| 10f64.powf(20.0 * u - 8.0)).collect();
+            let [mut first, mut second] = [m.clone(), m.clone()];
+            digamma_diffs_of(&y, &mut first);
+            trigamma_diffs_of(&y, &mut second);
+            for (k, (&y, &m)) in y.iter().zip(&m).enumerate() {
+                assert_same(first[k], digamma_diff(y, m), (y, m));
+                assert_same(second[k], trigamma_diff(y, m), (y, m));
             }
         }
     }
