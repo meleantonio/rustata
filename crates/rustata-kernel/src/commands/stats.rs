@@ -3224,17 +3224,17 @@ fn oneprop_exact_binomial_alpha_a(p0: f64, pa: f64, n: usize, alpha: f64, onesid
     if onesided {
         let mut s = 0.0;
         if pa > p0 {
-            for k in (0..=n).rev() {
-                if s + p0s[k] <= alpha + 1e-12 {
-                    s += p0s[k];
+            for &p in p0s.iter().rev() {
+                if s + p <= alpha + 1e-12 {
+                    s += p;
                 } else {
                     break;
                 }
             }
         } else {
-            for k in 0..=n {
-                if s + p0s[k] <= alpha + 1e-12 {
-                    s += p0s[k];
+            for &p in &p0s {
+                if s + p <= alpha + 1e-12 {
+                    s += p;
                 } else {
                     break;
                 }
@@ -3244,17 +3244,17 @@ fn oneprop_exact_binomial_alpha_a(p0: f64, pa: f64, n: usize, alpha: f64, onesid
     } else {
         let half = 0.5 * alpha + 1e-12;
         let mut s = 0.0;
-        for k in 0..=n {
-            if s + p0s[k] <= half {
-                s += p0s[k];
+        for &p in &p0s {
+            if s + p <= half {
+                s += p;
             } else {
                 break;
             }
         }
         let mut s_hi = 0.0;
-        for k in (0..=n).rev() {
-            if s_hi + p0s[k] <= half {
-                s_hi += p0s[k];
+        for &p in p0s.iter().rev() {
+            if s_hi + p <= half {
+                s_hi += p;
             } else {
                 break;
             }
